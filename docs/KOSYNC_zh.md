@@ -52,3 +52,29 @@
 - **必须同一份文件**：内容指纹模式下文件字节需完全一致；否则改用「按文件名匹配」。
 - **私密书籍不参与**。
 - 自建服务器需自行保证可达（公网或局域网）。
+
+## 自建同步服务器
+
+默读内置的是 kosync 协议客户端，**需要另有一个 kosync 服务端**才能和 KOReader 互通
+（KOReader 本身不支持 WebDAV 同步进度，只认 kosync HTTP 协议）。
+
+常见选择：
+
+- 官方公共服务器 `https://sync.koreader.rocks` —— 直接用，无需自建；
+- 自建：可用任意 kosync 兼容实现（如 `koreader-sync-server`、`sync-server` 等 Node/Python 项目），
+  部署在 VPS、NAS 或路由器上均可，只要默读和 KOReader 都能访问到它。
+
+注意：**坚果云（WebDAV）不能充当 kosync 服务端**，它只提供文件存储。
+默读自己的 WebDAV 云同步与 kosync 是两套独立机制，可以同时开启。
+
+## 本 fork 的构建产物
+
+本仓库（`vision820/modureader`）通过 GitHub Actions 的 `Modu Packages` 工作流出包：
+
+- 安卓：`.github/workflows/build.yaml` → `modu-android` artifact（arm64 APK）
+- Windows：同工作流 → `modu-windows-x64` artifact（`*‑setup.exe` 安装包）
+
+Android 使用本 fork 自有的签名身份（keystore 仅以加密形式存放于仓库 Secrets，
+不落仓库、不进构建日志），证书指纹记录在 `docs/android-signing-certificate.sha256`。
+**后续升级必须沿用同一套 keystore**，否则安卓无法覆盖安装。
+
