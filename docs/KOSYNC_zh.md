@@ -64,8 +64,17 @@
 - 自建：可用任意 kosync 兼容实现（如 `koreader-sync-server`、`sync-server` 等 Node/Python 项目），
   部署在 VPS、NAS 或路由器上均可，只要默读和 KOReader 都能访问到它。
 
+本项目另附一个自建实现 **KosyncD**（`modu-bridge/kosyncd.py`），纯 Python 标准库，
+可直接跑在 OpenWrt / NAS 上，支持域名 + HTTPS 反代，并可选把进度快照备份到坚果云。
+详见 `modu-bridge/DEPLOY.md`。
+
 注意：**坚果云（WebDAV）不能充当 kosync 服务端**，它只提供文件存储。
 默读自己的 WebDAV 云同步与 kosync 是两套独立机制，可以同时开启。
+
+> 若「同步服务器地址」填了官方地址却报超时，多半是网络问题：
+> 可以先用 `curl https://sync.koreader.rocks/healthcheck` 测一下连通性
+> （返回 `{"state":"OK"}` 说明可达）。官方服务不可达时用自建服务替代。
+
 
 ## 本 fork 的构建产物
 

@@ -133,3 +133,9 @@ google_service_account.json
 # Example plugin builds are reproducible from the sources next to them; keep the
 # tree small and let "pack then import" stay the one way to obtain a package.
 /docs/examples/plugins/dist/
+
+# KosyncD runtime data
+tools/kosyncd/*.sqlite3
+tools/kosyncd/*.sqlite3-wal
+tools/kosyncd/*.sqlite3-shm
+tools/kosyncd/config.json
