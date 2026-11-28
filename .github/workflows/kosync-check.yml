@@ -1,0 +1,38 @@
+name: Kosync check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['kosync']
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - name: Prepare sources
+        run: |
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          npm ci --prefix assets/foliate-js
+          (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
+      - name: Analyze kosync integration
+        run: |
+          flutter analyze \
+            lib/service/kosync \
+            lib/page/settings_page/kosync_setting_page.dart \
+            lib/page/settings_page/sync.dart \
+            lib/page/book_player/epub_player.dart
