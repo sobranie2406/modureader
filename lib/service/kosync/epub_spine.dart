@@ -92,11 +92,8 @@ class EpubSpine {
   static Uint8List? _readBytes(Archive archive, String name) {
     for (final file in archive.files) {
       if (file.name != name && file.name != Uri.decodeFull(name)) continue;
-      try {
-        final data = file.readBytes();
-        if (data != null) return Uint8List.fromList(data);
-      } catch (_) {}
       final content = file.content;
+      if (content is Uint8List) return content;
       if (content is List<int>) return Uint8List.fromList(content);
     }
     return null;

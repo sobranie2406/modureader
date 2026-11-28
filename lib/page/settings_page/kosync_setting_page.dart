@@ -51,6 +51,7 @@ class _KosyncSettingPageState extends State<KosyncSettingPage> {
   }
 
   Future<void> _save() async {
+    final savedText = ModuStrings.text(context, '已保存', 'Saved');
     setState(() => _busy = true);
     try {
       await KosyncService.instance.saveSettings(
@@ -60,7 +61,7 @@ class _KosyncSettingPageState extends State<KosyncSettingPage> {
         enabled: _enabled,
         matchByName: _matchByName,
       );
-      _toast(ModuStrings.text(context, '已保存', 'Saved'));
+      _toast(savedText);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -70,9 +71,14 @@ class _KosyncSettingPageState extends State<KosyncSettingPage> {
     final server = _server.text.trim();
     final username = _username.text.trim();
     final password = _password.text;
+    final missingText = ModuStrings.text(
+        context, '请先填写服务器、用户名和密码', 'Fill in server, username and password');
+    final registeredText =
+        ModuStrings.text(context, '注册成功，已启用', 'Registered and enabled');
+    final signedInText =
+        ModuStrings.text(context, '登录成功，已启用', 'Signed in and enabled');
     if (server.isEmpty || username.isEmpty || password.isEmpty) {
-      _toast(ModuStrings.text(
-          context, '请先填写服务器、用户名和密码', 'Fill in server, username and password'));
+      _toast(missingText);
       return;
     }
     setState(() => _busy = true);
@@ -85,9 +91,7 @@ class _KosyncSettingPageState extends State<KosyncSettingPage> {
           _enabled = true;
           _password.clear();
         });
-        _toast(register
-            ? ModuStrings.text(context, '注册成功，已启用', 'Registered and enabled')
-            : ModuStrings.text(context, '登录成功，已启用', 'Signed in and enabled'));
+        _toast(register ? registeredText : signedInText);
       } else {
         _toast(error);
       }
