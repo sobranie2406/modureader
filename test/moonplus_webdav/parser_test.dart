@@ -69,7 +69,8 @@ void main() {
     });
 
     test('解析 zlib 压缩 JSON', () {
-      final bytes = ZLibEncoder().encode(utf8.encode(jsonEncode([entry])));
+      final bytes = Uint8List.fromList(
+          ZLibEncoder().encode(utf8.encode(jsonEncode([entry]))));
       expect(MoonplusBooksSync.decodeBytes(bytes).single.title, '测试书');
     });
 
