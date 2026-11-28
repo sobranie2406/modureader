@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:modu_reader/service/sync/row_sync_record.dart';
 import 'package:modu_reader/utils/reading_progress.dart';
 
+import 'moonplus_progress.dart';
 import 'moonplus_snapshot.dart';
 
 /// 月读快照 → Modu 同步记录。
@@ -28,6 +29,7 @@ class MoonplusRecordMapper {
  MoonplusRecordMapper({
     required this.hashFor,
     required this.filePathFor,
+    this.locatorFor,
   });
 
   /// 返回书内容的完整 MD5（小写）；拿不到书文件就返回 null，这本书跳过。
@@ -35,6 +37,11 @@ class MoonplusRecordMapper {
 
   /// 已导入到 Modu 资源目录的相对路径，必须以 `file/` 开头。
   final String Function(String relativePath) filePathFor;
+
+  /// 把月读的「章号 + 章内字符偏移」转成默读 CFI；失败时返回 null，
+  /// 只保留百分比，绝不写入无法解析的定位串。
+  final Future<String?> Function(String relativePath, MoonplusProgress progress)?
+      locatorFor;
 
   static String _hash(Object value) =>
       sha256.convert(utf8.encode(jsonEncode(value))).toString();
@@ -78,10 +85,12 @@ class MoonplusRecordMapper {
         'update_time': clock > 0 ? _timeText(clock) : null,
       });
       final progress = snapshot.progressFor(book);
-      // 阶段一先只同步百分比：月读的「章号 + 章内字符偏移」不是 CFI，
-      // 必须用同一本 EPUB 实测后才能可靠映射到 Modu 的 last_read_position。
+      String? cfi;
+      if (progress != null && locatorFor != null) {
+        cfi = await locatorFor!(book.filename, progress);
+      }
       add('position', key, progress?.updatedAtMs ?? clock, {
-        'last_read_position': '',
+        'last_read_position': cfi ?? '',
         'reading_percentage':
             normalizeReadingProgress(progress?.fraction ?? 0),
       });

@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:modu_reader/service/moonplus_webdav/moonplus_books_sync.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_epub_locator.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_mapper.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_paths.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_progress.dart';
@@ -128,6 +129,38 @@ void main() {
       expect(snapshot.books, hasLength(1));
       expect(snapshot.progress['测试书.epub']!.offset, 4826);
       expect(snapshot.stats, hasLength(2));
+    });
+  });
+
+  group('章内偏移与 CFI 互转', () {
+    test('同一本 EPUB 可双向定位', () {
+      final archive = Archive();
+      void add(String name, String text) {
+        final bytes = utf8.encode(text);
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
+      }
+
+      add('META-INF/container.xml',
+          '<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>');
+      add('OEBPS/content.opf',
+          '<?xml version="1.0"?><package><manifest>'
+          '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
+          '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+          '</manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>');
+      add('OEBPS/toc.ncx',
+          '<?xml version="1.0"?><ncx><navMap><navPoint><content src="c1.xhtml"/></navPoint></navMap></ncx>');
+      add('OEBPS/c1.xhtml',
+          '<?xml version="1.0"?><html><body><div><p>Hello世界</p><p>second</p></div></body></html>');
+
+      final encoded = ZipEncoder().encode(archive);
+      final locator = MoonplusEpubLocator.parse(Uint8List.fromList(encoded!));
+      expect(locator, isNotNull);
+      final cfi = locator!.moonToCfi(1, 3);
+      expect(cfi, 'epubcfi(/6/2!/4/2/2:3)');
+      final back = locator.cfiToMoon(cfi!);
+      expect(back, isNotNull);
+      expect(back!.chapterIndex, 1);
+      expect(back.offset, 3);
     });
   });
 

@@ -92,6 +92,22 @@ class MoonplusWebdavClient {
     return bytes.takeBytes();
   }
 
+  /// 写回月读边车（只用于显式确认的进度上行）。
+  Future<void> write(String relativePath, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > maxSidecarBytes) {
+      throw const FormatException('回写内容为空或超过大小限制');
+    }
+    final response = await _dio.putUri<void>(uri(relativePath),
+        data: Stream<Uint8List>.fromIterable([bytes]),
+        options: Options(
+          headers: {'Content-Type': 'text/plain; charset=utf-8'},
+          validateStatus: (code) => code == 200 || code == 201 || code == 204,
+        ));
+    if (response.statusCode == null || response.statusCode! >= 300) {
+      throw StateError('WebDAV 回写失败：${response.statusCode}');
+    }
+  }
+
   Future<bool> exists(String relativePath) async {
     try {
       final response = await _dio.headUri<void>(uri(relativePath),

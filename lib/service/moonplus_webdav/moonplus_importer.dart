@@ -9,6 +9,7 @@ import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
 
 import 'moonplus_books_sync.dart';
+import 'moonplus_epub_locator.dart';
 import 'moonplus_mapper.dart';
 import 'moonplus_notes.dart';
 import 'moonplus_paths.dart';
@@ -139,6 +140,7 @@ class MoonplusImporter {
 
     final hashes = <String, String>{};
     final paths = <String, String>{};
+    final locators = <String, MoonplusEpubLocator>{};
     final missing = <String>[];
     final cache = Directory('${targetRoot.path}/import-cache');
     await cache.create(recursive: true);
@@ -164,6 +166,11 @@ class MoonplusImporter {
         }
         hashes[book.filename] = hash;
         paths[book.filename] = hashedRelative;
+        if (safeExtension == '.epub') {
+          final locator = MoonplusEpubLocator.parse(
+              await hashedDestination.readAsBytes());
+          if (locator != null) locators[book.filename] = locator;
+        }
       } on Object catch (error) {
         missing.add(book.filename);
         warnings.add('书籍下载失败：${book.filename}：$error');
@@ -176,6 +183,8 @@ class MoonplusImporter {
     final mapped = await MoonplusRecordMapper(
       hashFor: (rel) async => hashes[rel],
       filePathFor: (rel) => paths[rel] ?? '',
+      locatorFor: (rel, position) async =>
+          locators[rel]?.moonToCfi(position.chapterIndex, position.offset ?? 0),
     ).map(snapshot);
     for (final entry in mapped.records) {
       RowSyncStore.validate(entry);

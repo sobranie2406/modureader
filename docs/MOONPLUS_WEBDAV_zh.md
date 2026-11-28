@@ -51,14 +51,24 @@ WebDAV 根目录下使用「静读天下」布局：
 核心同步代码没有改动。写入复用与 ANX 备份导入相同的
 `RowSyncStore.merge(importOnlyMissingRecords: true)`，重复同步不会覆盖 Modu 较新记录。
 
+## 双向定位与写回
+
+- `moonplus_epub_locator.dart` 解析 EPUB 的 OPF/NCX 与 XHTML 文本节点：
+  - 月读 `章号 + 章内字符偏移` → 默读 `epubcfi(/6/<itemref>!/4/<元素步>:<文本偏移>)`
+  - 默读 CFI → 月读章号与章内字符偏移
+- 导入时按同一本 EPUB 算出 CFI 写入 `tb_books.last_read_position`；
+  解析不出 EPUB 时退回「只同步百分比」，不写不可用的定位串。
+- `moonplus_exporter.dart` 把默读位置写回 `.Moon+/Cache/<文件名>.po`：
+  - 云端 `.po` 时间戳比默读同步记录更新时跳过，避免覆盖 Kindle 刚读过的位置；
+  - CFI 无法转换时只写百分比，章号写 0。
+- 设置入口：`设置 → 同步 → 月读 WebDAV 兼容`，复用「远程书库」里已配置的
+  WebDAV 地址与凭据，分别提供「从坚果云导入」与「把默读进度写回月读」。
+
 ## 当前限制
 
-1. 阶段一只导入**百分比**。`章号 + 章内字符偏移` 不是 CFI，必须拿同一本 EPUB
-   实测后才能可靠映射到 `tb_books.last_read_position`；目前写入空定位 + 百分比。
-2. 笔记先解析保留，尚未映射到 `tb_notes`。
-3. 设置入口：`设置 → 同步 → 月读 WebDAV 兼容 → 从月读 WebDAV 导入`，
-   直接复用「远程书库」里已配置的 WebDAV 地址与凭据。
-4. 夹具来自月读源码测试向量，不是用户真机文件。真机样本到位后再做双向定位回归。
+1. 笔记先解析保留，尚未映射到 `tb_notes`。
+2. 章号来自 NCX 目录；没有 NCX 时按 spine 序号兜底，可能与 KOReader 目录序号有偏差。
+3. 夹具来自月读源码测试向量与合成 EPUB，不是用户真机文件。真机样本到位后仍需做双向定位回归。
 
 ## 验证
 

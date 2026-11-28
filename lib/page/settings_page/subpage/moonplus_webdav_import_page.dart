@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/providers/book_list.dart';
@@ -7,6 +9,8 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/providers/sync_database_revision.dart';
 import 'package:modu_reader/providers/tb_groups.dart';
 import 'package:modu_reader/providers/tags.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_epub_locator.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_exporter.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_importer.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_webdav_client.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
@@ -31,6 +35,7 @@ class _MoonplusWebdavImportPageState
  String? _status;
  String? _error;
  MoonplusImportResult? _result;
+ MoonplusExportResult? _exportResult;
 
  bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
@@ -82,8 +87,51 @@ class _MoonplusWebdavImportPageState
    }
  }
 
- @override
- Widget build(BuildContext context) {
+  Future<void> _export() async {
+    if (_busy) return;
+    final connection = await LibraryConnectionStore.load();
+    if (connection == null) {
+      setState(() => _error = _t(
+          '请先在「书库 → 远程书库」配置 WebDAV 连接，再写回月读进度。',
+          'Configure a WebDAV connection in Library → Remote library first.'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = _t('正在把默读进度写回坚果云…',
+          'Writing Modu progress back to WebDAV…');
+    });
+    final client = MoonplusWebdavClient(connection);
+    try {
+      final root = await getAnxDocumentDir();
+      final result = await MoonplusExporter(
+        await DBHelper().database,
+        client,
+        (filePath) async {
+          final file = File('${root.path}/$filePath');
+          if (!await file.exists() || !filePath.toLowerCase().endsWith('.epub')) {
+            return null;
+          }
+          return MoonplusEpubLocator.parse(await file.readAsBytes());
+        },
+      ).exportAll();
+      if (mounted) {
+        setState(() {
+          _exportResult = result;
+          _status = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _t('写回失败：$error', 'Export failed: $error'));
+    } finally {
+      client.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
    final result = _result;
    return Scaffold(
      appBar: AppBar(
@@ -107,8 +155,25 @@ class _MoonplusWebdavImportPageState
            onPressed: _busy || result != null ? null : _import,
            icon: const Icon(Icons.cloud_download_outlined),
            label: Text(ModuStrings.text(
-               context, '开始导入', 'Start import')),
+               context, '从坚果云导入', 'Import from WebDAV')),
          ),
+         const SizedBox(height: 12),
+         OutlinedButton.icon(
+           onPressed: _busy ? null : _export,
+           icon: const Icon(Icons.cloud_upload_outlined),
+           label: Text(ModuStrings.text(
+               context, '把默读进度写回月读', 'Write Modu progress back to Moon+')),
+         ),
+         if (_exportResult != null) ...[
+           const SizedBox(height: 16),
+           Text(ModuStrings.format(
+               context, '已写回 {count} 本；跳过 {skip} 本（云端更新或无法转换）。',
+               'Wrote {count} books; skipped {skip} (newer cloud data or conversion failed).',
+               values: {
+                 'count': _exportResult!.written,
+                 'skip': _exportResult!.skipped.length
+               })),
+         ],
          if (_status != null) ...[
            const SizedBox(height: 16),
            Text(_status!),
