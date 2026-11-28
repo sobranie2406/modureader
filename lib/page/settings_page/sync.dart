@@ -7,6 +7,7 @@ import 'package:modu_reader/widgets/settings/reading_sync_settings.dart';
 import 'package:modu_reader/widgets/settings/database_backup_section.dart';
 import 'package:modu_reader/widgets/settings/settings_export_dialog.dart';
 import 'package:modu_reader/page/settings_page/global_settings.dart';
+import 'package:modu_reader/page/settings_page/kosync_setting_page.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 
 import 'package:modu_reader/dao/database.dart';
@@ -285,6 +286,24 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                 leading: const Icon(Icons.password_outlined),
                 onPressed: (_) => _changeAiSettingsSyncPassword(),
               ),
+          ],
+        ),
+        SettingsSection(
+          title: Text(ModuStrings.text(
+              context, 'KOReader 进度同步', 'KOReader progress sync')),
+          tiles: [
+            SettingsTile.navigation(
+              leading: const Icon(Icons.sync_alt),
+              title: Text(ModuStrings.text(context, 'KOReader / Kindle 进度同步',
+                  'KOReader / Kindle progress sync')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '接入 kosync 服务器，让 Kindle 上的 KOReader 与默读共用阅读进度。',
+                  'Connect a kosync server to share progress with KOReader on Kindle.')),
+              onPressed: (context) => Navigator.of(context).push(
+                  MotionCupertinoPageRoute(
+                      builder: (context) => const KosyncSettingPage())),
+            ),
           ],
         ),
         DatabaseBackupSection(
