@@ -46,8 +46,8 @@ abstract final class MoonplusProgressCodec {
     final match = _pattern.firstMatch(raw);
     if (match == null) return null;
     var timestamp = int.tryParse(match.group(1)!) ?? 0;
-    // 月读写毫秒；旧版可能只有秒。
-    if (timestamp > 1000000000000) timestamp = (timestamp / 1000).floor();
+    // 月读写毫秒；旧版 `{秒}*...` 才需要补成毫秒，不能丢掉原有毫秒精度。
+    if (timestamp <= 1000000000000) timestamp *= 1000;
     final chapter = int.tryParse(match.group(2)!) ?? 0;
     final volume = match.group(3) == null
         ? 0

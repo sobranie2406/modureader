@@ -7,7 +7,7 @@ import 'package:modu_reader/widgets/settings/reading_sync_settings.dart';
 import 'package:modu_reader/widgets/settings/database_backup_section.dart';
 import 'package:modu_reader/widgets/settings/settings_export_dialog.dart';
 import 'package:modu_reader/page/settings_page/global_settings.dart';
-import 'package:modu_reader/page/settings_page/kosync_setting_page.dart';
+import 'package:modu_reader/page/settings_page/subpage/moonplus_webdav_import_page.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 
 import 'package:modu_reader/dao/database.dart';
@@ -290,19 +290,20 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         ),
         SettingsSection(
           title: Text(ModuStrings.text(
-              context, 'KOReader 进度同步', 'KOReader progress sync')),
+              context, '月读 WebDAV 兼容', 'Moon+ WebDAV compatibility')),
           tiles: [
             SettingsTile.navigation(
-              leading: const Icon(Icons.sync_alt),
-              title: Text(ModuStrings.text(context, 'KOReader / Kindle 进度同步',
-                  'KOReader / Kindle progress sync')),
+              leading: const Icon(Icons.cloud_download_outlined),
+              title: Text(ModuStrings.text(context, '从月读 WebDAV 导入',
+                  'Import from Moon+ WebDAV')),
               description: Text(ModuStrings.text(
                   context,
-                  '接入 kosync 服务器，让 Kindle 上的 KOReader 与默读共用阅读进度。',
-                  'Connect a kosync server to share progress with KOReader on Kindle.')),
+                  '复用远程书库的 WebDAV 连接，读取 Kindle 上月读写出的书目、进度与统计。',
+                  'Reuse the remote-library WebDAV connection to read books, progress and statistics written by Moon+ on Kindle.')),
               onPressed: (context) => Navigator.of(context).push(
                   MotionCupertinoPageRoute(
-                      builder: (context) => const KosyncSettingPage())),
+                      builder: (context) =>
+                          const MoonplusWebdavImportPage())),
             ),
           ],
         ),

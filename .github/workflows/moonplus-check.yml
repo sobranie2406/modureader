@@ -30,6 +30,10 @@ jobs:
           npm ci --prefix assets/foliate-js
           (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
       - name: Analyze Moon+ WebDAV adapter
-        run: flutter analyze lib/service/moonplus_webdav
+        run: |
+          flutter analyze \
+            lib/service/moonplus_webdav \
+            lib/page/settings_page/subpage/moonplus_webdav_import_page.dart \
+            lib/page/settings_page/sync.dart
       - name: Test Moon+ WebDAV adapter
         run: flutter test test/moonplus_webdav
