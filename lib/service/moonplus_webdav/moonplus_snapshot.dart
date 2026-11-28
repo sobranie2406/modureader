@@ -86,8 +86,9 @@ class MoonplusSnapshot {
     // 只有进度边车、没有书目时也能导入（例如刚配好 WebDAV 的设备）。
     final seen = books.map((b) => MoonplusPaths.sidecarKey(b.filename)).toSet();
     for (final key in progress.keys) {
-      if (seen.contains(key) ||
-          !MoonplusPaths.isSafeRelativePath(key)) continue;
+      if (seen.contains(key) || !MoonplusPaths.isSafeRelativePath(key)) {
+        continue;
+      }
       books.add(MoonplusBookEntry(filename: key));
     }
     return MoonplusSnapshot(
