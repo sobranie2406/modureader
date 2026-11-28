@@ -56,7 +56,7 @@ abstract final class MoonplusProgressCodec {
         match.group(4) == null ? null : int.tryParse(match.group(4)!);
     final percent = double.tryParse(match.group(5)!) ?? 0;
     return MoonplusProgress(
-      updatedAtMs: timestamp * 1000,
+      updatedAtMs: timestamp,
       chapterIndex: chapter,
       volume: volume,
       offset: offset,
