@@ -1,0 +1,214 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:modu_reader/service/remote_library/webdav_library.dart';
+import 'package:modu_reader/service/sync/row_sync_store.dart';
+
+import 'moonplus_books_sync.dart';
+import 'moonplus_mapper.dart';
+import 'moonplus_notes.dart';
+import 'moonplus_paths.dart';
+import 'moonplus_progress.dart';
+import 'moonplus_snapshot.dart';
+import 'moonplus_stats.dart';
+import 'moonplus_webdav_client.dart';
+
+class MoonplusImportResult {
+ const MoonplusImportResult({
+    required this.addedBooks,
+    required this.addedTimeRecords,
+    required this.missingBooks,
+    required this.warnings,
+    required this.backupPath,
+  });
+
+  final int addedBooks;
+  final int addedTimeRecords;
+  final List<String> missingBooks;
+  final List<String> warnings;
+  final String backupPath;
+}
+
+/// 从坚果云上的月读数据导入 Modu。
+///
+/// 写入复用 `RowSyncStore.merge(importOnlyMissingRecords: true)`：与 ANX 备份
+/// 导入走同一条入口，重复同步不会覆盖 Modu 已有的较新记录，也不会重复计时。
+class MoonplusImporter {
+ MoonplusImporter(this.db, this.targetRoot);
+
+ final Database db;
+ final Directory targetRoot;
+
+ static Future<String> _hashFile(File file) async =>
+     (await md5.bind(file.openRead()).first).toString();
+
+ Future<MoonplusImportResult> import(MoonplusWebdavClient client) async {
+    final warnings = <String>[];
+    final books = <MoonplusBookEntry>[];
+    try {
+      books.addAll(MoonplusBooksSync.decodeBytes(
+          await client.read(MoonplusPaths.catalog)));
+    } on FormatException catch (error) {
+      warnings.add('书目读取失败：$error');
+    } on DioException catch (error) {
+      warnings.add('书目连接失败：$error');
+    }
+
+    final progress = <String, MoonplusProgress>{};
+    for (final entry in await _safeList(client, MoonplusPaths.cacheDir, warnings)) {
+      if (entry.isDirectory || !entry.name.endsWith('.po')) continue;
+      final key = entry.name.substring(0, entry.name.length - 3);
+      try {
+        final parsed = MoonplusProgressCodec.tryDecode(
+            utf8.decode(await client.read('${MoonplusPaths.cacheDir}/${entry.name}')));
+        if (parsed == null) {
+          warnings.add('进度格式无法识别：${entry.name}');
+        } else {
+          progress[key] = parsed;
+        }
+      } on Object catch (error) {
+        warnings.add('进度读取失败：${entry.name}：$error');
+      }
+    }
+
+    final notes = <String, List<MoonplusNoteBundle>>{};
+    for (final entry in await _safeList(client, MoonplusPaths.notesDir, warnings)) {
+      if (entry.isDirectory || !entry.name.endsWith('.json')) continue;
+      final key = entry.name.substring(0, entry.name.length - 5);
+      try {
+        notes[key] = MoonplusNoteBundle.decodeBytes(
+            await client.read('${MoonplusPaths.notesDir}/${entry.name}'));
+      } on Object catch (error) {
+        warnings.add('笔记读取失败：${entry.name}：$error');
+      }
+    }
+
+    final stats = <MoonplusStatRow>[];
+    for (final entry in await _safeList(client, MoonplusPaths.statsDir, warnings)) {
+      if (!entry.isDirectory || entry.name == 'devices') continue;
+      for (final child in await _safeList(
+          client, '${MoonplusPaths.statsDir}/${entry.name}', warnings)) {
+        if (child.isDirectory ||
+            !child.name.endsWith('.json') ||
+            child.name == 'index.json') {
+          continue;
+        }
+        try {
+          stats.addAll(MoonplusStats.decodeBytes(await client.read(
+              '${MoonplusPaths.statsDir}/${entry.name}/${child.name}')));
+        } on Object catch (error) {
+          warnings.add('统计读取失败：${child.name}：$error');
+        }
+      }
+    }
+    for (final entry in await _safeList(
+        client, '${MoonplusPaths.statsDir}/devices', warnings)) {
+      if (!entry.isDirectory) continue;
+      for (final child in await _safeList(
+          client, '${MoonplusPaths.statsDir}/devices/${entry.name}', warnings)) {
+        if (child.isDirectory ||
+            !child.name.endsWith('.json') ||
+            child.name == 'index.json') {
+          continue;
+        }
+        try {
+          stats.addAll(MoonplusStats.decodeBytes(await client.read(
+              '${MoonplusPaths.statsDir}/devices/${entry.name}/${child.name}')));
+        } on Object catch (error) {
+          warnings.add('统计读取失败：${child.name}：$error');
+        }
+      }
+    }
+
+    for (final key in progress.keys) {
+      if (books.any((b) => MoonplusPaths.sidecarKey(b.filename) == key) ||
+          !MoonplusPaths.isSafeRelativePath(key)) {
+        continue;
+      }
+      books.add(MoonplusBookEntry(filename: key));
+    }
+    final snapshot = MoonplusSnapshot(
+      books: books,
+      progress: progress,
+      stats: MoonplusStats.merge(stats),
+      notes: notes,
+      warnings: warnings,
+    );
+
+    final hashes = <String, String>{};
+    final paths = <String, String>{};
+    final missing = <String>[];
+    final cache = Directory('${targetRoot.path}/import-cache');
+    await cache.create(recursive: true);
+    final id = const Uuid().v4();
+    for (final book in books) {
+      final fileName = MoonplusPaths.sidecarKey(book.filename);
+      final temporary = File('${cache.path}/$id-$fileName');
+      try {
+        await client.downloadBook(book.filename, temporary);
+        final hash = await _hashFile(temporary);
+        final extension = fileName.contains('.')
+            ? '.${fileName.split('.').last.toLowerCase()}'
+            : '.epub';
+        final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
+            ? extension
+            : '.epub';
+        final relative = 'file/moonplus-$id-${hash.substring(0, 12)}$safeExtension';
+        final destination = File('${targetRoot.path}/$relative');
+        await destination.parent.create(recursive: true);
+        if (!await destination.exists()) await temporary.rename(destination.path);
+        hashes[book.filename] = hash;
+        paths[book.filename] = relative;
+      } on Object catch (error) {
+        missing.add(book.filename);
+        warnings.add('书籍下载失败：${book.filename}：$error');
+      } finally {
+        if (await temporary.exists()) await temporary.delete();
+      }
+    }
+    await cache.delete(recursive: true);
+
+    final mapped = await MoonplusRecordMapper(
+      hashFor: (rel) async => hashes[rel],
+      filePathFor: (rel) => paths[rel] ?? '',
+    ).map(snapshot);
+    for (final entry in mapped.records) {
+      RowSyncStore.validate(entry);
+    }
+
+    final recovery = Directory('${targetRoot.path}/import-backups');
+    await recovery.create(recursive: true);
+    final backup = '${recovery.path}/before-moonplus-$id.db';
+    await db.execute("VACUUM INTO '${backup.replaceAll("'", "''")}'");
+    final before = await RowSyncStore(db).snapshot();
+    final after = await RowSyncStore(db).merge(mapped.records,
+        importOnlyMissingRecords: true);
+    int count(String kind) => after
+        .where((r) => r.kind == kind && !r.deleted)
+        .length -
+        before.where((r) => r.kind == kind && !r.deleted).length;
+
+    return MoonplusImportResult(
+      addedBooks: count('book'),
+      addedTimeRecords: count('time'),
+      missingBooks: [...missing, ...mapped.missingBooks],
+      warnings: [...warnings, ...snapshot.warnings],
+      backupPath: backup,
+    );
+  }
+
+  static Future<List<LibraryEntry>> _safeList(MoonplusWebdavClient client,
+      String path, List<String> warnings) async {
+    try {
+      return await client.list(path);
+    } on Object catch (error) {
+      warnings.add('目录读取失败：$path：$error');
+      return const [];
+    }
+  }
+}

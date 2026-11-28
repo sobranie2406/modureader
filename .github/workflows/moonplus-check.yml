@@ -1,0 +1,35 @@
+name: Moon+ WebDAV check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['moon-webdav']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - name: Prepare sources
+        run: |
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          npm ci --prefix assets/foliate-js
+          (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
+      - name: Analyze Moon+ WebDAV adapter
+        run: flutter analyze lib/service/moonplus_webdav
+      - name: Test Moon+ WebDAV adapter
+        run: flutter test test/moonplus_webdav
