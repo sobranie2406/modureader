@@ -996,7 +996,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             reader.view.clearTranslations();
           }
         }
-        await reader.view.setTranslationMode(${jsonEncode(mode.code)}, $generation);
+        await reader.view.setTranslationMode(${jsonEncode(mode.code)}, $generation,
+          ${jsonEncode(classical ? 'zh-CN' : Prefs().fullTextTranslateTo.code)});
         return true;
       ''',
       );
@@ -1103,6 +1104,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         eInkDisableAnimations: ${Prefs().eInkDisableAnimations},
         readingNightMode: ${!Prefs().eInkMode && Prefs().readingNightMode},
         mobileImageFit: ${AnxPlatform.isMobile},
+        readerPlatform: ${jsonEncode(AnxPlatform.type.name)},
         mobileTouchPaging: ${AnxPlatform.isMobile},
         desktopPageInput: ${AnxPlatform.isDesktop},
         desktopZoomModifier: '${AnxPlatform.isMacOS ? 'meta' : 'ctrl'}',

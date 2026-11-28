@@ -20,7 +20,7 @@ import { ReaderAutoScroll } from './reader-auto-scroll.js'
 import { applyCustomHighlights } from './custom-highlight.js'
 import { applyVerticalPageChrome } from './vertical-page-chrome.js'
 import { installSettledSelection } from './settled-selection.js'
-import { installSmartSelection, isInitialSmartSelection } from './smart-selection.js'
+import { installSmartSelection, isInitialSmartSelection, selectionLanguage } from './smart-selection.js'
 import { installSelectionNavigation } from './selection-navigation.js'
 import { analyzeEpubSection, samplePageIndices, summarizePages, checkCancelled } from './document-analysis.js'
 import { resolveReflowRegion } from './pdf-reading-layout.js'
@@ -134,7 +134,19 @@ const _collapseWhitespace = (text) =>
     ? text.replace(/\s+/g, ' ').trim()
     : '';
 
-const buildRangeContextText = (range) => {
+const textWithoutRuby = (range, original) => {
+  const container = range.commonAncestorContainer;
+  const el = container.nodeType === 1 ? container : container.parentElement;
+  if (el?.closest('rt,rp')) return '';
+  if (container.nodeType === 3 || !el?.querySelector('rt,rp')) return original ?? range.toString();
+  const fragment = range.cloneContents();
+  const readings = fragment.querySelectorAll('rt,rp');
+  if (!readings.length) return original ?? range.toString();
+  for (const reading of readings) reading.remove();
+  return fragment.textContent;
+};
+
+const buildRangeContextText = (range, selectedText) => {
   if (!range) return '';
   const block = node => {
     const element = node.nodeType === 1 ? node : node.parentElement;
@@ -148,8 +160,8 @@ const buildRangeContextText = (range) => {
   const after = range.cloneRange();
   after.selectNodeContents(block(range.endContainer));
   after.setStart(range.endContainer, range.endOffset);
-  const text = before.toString().slice(-CONTEXT_WINDOW_CHARS)
-    + range.toString() + after.toString().slice(0, CONTEXT_WINDOW_CHARS);
+  const text = textWithoutRuby(before).slice(-CONTEXT_WINDOW_CHARS)
+    + (selectedText ?? textWithoutRuby(range)) + textWithoutRuby(after).slice(0, CONTEXT_WINDOW_CHARS);
   return _collapseWhitespace(text).slice(0, MAX_CONTEXT_CHARS);
 };
 
@@ -162,7 +174,7 @@ const handleSelection = (view, doc, index) => {
 
   const position = getPosition(range);
   const cfi = view.getCFI(index, range);
-  const lang = 'en-US'
+  const lang = selectionLanguage(range.startContainer, view.language?.canonical || style.selectionLocale);
 
   let text = selection.toString();
   if (!text) {
@@ -172,7 +184,8 @@ const handleSelection = (view, doc, index) => {
     text = newSelection.toString();
   }
 
-  const contextText = buildRangeContextText(range);
+  text = textWithoutRuby(range, text);
+  const contextText = buildRangeContextText(range, text);
 
   onSelectionEnd({
     index,
@@ -188,8 +201,13 @@ const handleSelection = (view, doc, index) => {
 
 
 const setSelectionHandler = (view, doc, index) => {
-  const appleTouch = /iPhone|iPad|iPod/.test(navigator.platform + ' ' + navigator.userAgent)
-    || (navigator.platform.includes('Mac') && navigator.maxTouchPoints > 1);
+  const platform = style.readerPlatform;
+  const harmony = platform ? platform === 'ohos' : /OpenHarmony/i.test(navigator.userAgent);
+  const android = platform ? platform === 'android' : !harmony && navigator.userAgent.includes('Android');
+  const mac = platform ? platform === 'macos' : navigator.platform.includes('Mac');
+  const windows = platform ? platform === 'windows' : navigator.platform.includes('Win');
+  const appleTouch = platform ? platform === 'ios' : /iPhone|iPad|iPod/.test(navigator.platform + ' ' + navigator.userAgent)
+    || (mac && navigator.maxTouchPoints > 1);
   // Release UIKit's recognizer before a long press starts, not after it has
   // already captured the finger. Fixed-layout/PDF selection remains native.
   if (appleTouch) callFlutter('onReaderTextInteraction', view.isFixedLayout);
@@ -203,13 +221,13 @@ const setSelectionHandler = (view, doc, index) => {
   smartSelectionDocuments.set(doc, installSmartSelection(doc, {
     enabled: () => !view.isFixedLayout,
     paragraph: () => style.longPressSelectParagraph === true,
-    locale: () => style.selectionLocale,
-    nativeTouchSelection: navigator.userAgent.includes('Android'),
+    locale: () => view.language?.canonical || style.selectionLocale,
+    nativeTouchSelection: android,
     textSelectionHighlight: !view.isFixedLayout,
     selectionNavigation,
-    segmentWord: navigator.userAgent.includes('Android')
+    segmentWord: android
       ? request => callFlutter('onReaderWordBounds', request) : undefined,
-    segmentParagraph: navigator.userAgent.includes('Android')
+    segmentParagraph: android
       ? request => callFlutter('onReaderParagraphWords', request) : undefined,
     onAdjusted: () => selectionNavigation.reset(),
   }));
@@ -239,125 +257,48 @@ const setSelectionHandler = (view, doc, index) => {
 
   doc.addEventListener('selectionchange', handleSelectionStateChange);
 
-  const rangesEqual = (a, b) => (
-    a.startContainer === b.startContainer
-    && a.startOffset === b.startOffset
-    && a.endContainer === b.endContainer
-    && a.endOffset === b.endOffset
-  );
-
-  const shouldSkipPointerUp = () => {
-    const selectionRange = getSelectionRange(doc.getSelection());
-    if (!selectionRange) return false;
-
-    if (lastPointerUpRange && rangesEqual(lastPointerUpRange, selectionRange)) {
-      return true;
-    }
-
-    lastPointerUpRange = selectionRange.cloneRange();
-    return false;
+  const publishSelection = () => {
+    const range = getSelectionRange(doc.getSelection());
+    if (!range || doc.__moduSelectionDragging || doc.__moduQuickMarkEnabled) return;
+    if (lastPointerUpRange && lastPointerUpRange.startContainer === range.startContainer &&
+        lastPointerUpRange.startOffset === range.startOffset && lastPointerUpRange.endContainer === range.endContainer &&
+        lastPointerUpRange.endOffset === range.endOffset) return;
+    lastPointerUpRange = range.cloneRange();
+    handleSelection(view, doc, index);
   };
 
-  // iPadOS can report MacIntel. Native handles may change the range without
-  // delivering pointerup to the page, so publish settled selection changes.
-  if (appleTouch) {
-    settledSelectionDocuments.get(doc)?.();
-    settledSelectionDocuments.set(doc, installSettledSelection(doc, {
+  // Native touch handles may move without delivering pointerup to the chapter.
+  settledSelectionDocuments.get(doc)?.();
+  const cleanups = [() => doc.removeEventListener('selectionchange', handleSelectionStateChange)];
+  const on = (name, listener) => {
+    doc.addEventListener(name, listener);
+    cleanups.push(() => doc.removeEventListener(name, listener));
+  };
+  if (appleTouch || (!mac && !windows)) {
+    cleanups.push(installSettledSelection(doc, {
       getRange: () => getSelectionRange(doc.getSelection()),
       beforeSelection: () => smartSelectionDocuments.get(doc)?.beforeSelection?.(),
       onSelection: () => handleSelection(view, doc, index),
+      delay: harmony ? 600 : 200,
     }));
-  } else if (navigator.platform.includes('Mac')) {
-    doc.addEventListener('pointerup', () => {
-      if (shouldSkipPointerUp()) return;
-      handleSelection(view, doc, index);
-    });
+  } else {
+    if (windows) on('contextmenu', e => e.preventDefault());
+    if (windows && navigator.maxTouchPoints > 0) {
+      let mouseDown = false, timer;
+      on('pointerdown', e => { mouseDown = e.pointerType === 'mouse'; clearTimeout(timer); });
+      on('pointerup', e => {
+        mouseDown = false;
+        if (e.pointerType !== 'touch') publishSelection();
+      });
+      on('pointercancel', () => { mouseDown = false; });
+      on('selectionchange', () => {
+        clearTimeout(timer);
+        if (!mouseDown && getSelectionRange(doc.getSelection())) timer = setTimeout(publishSelection, 500);
+      });
+      cleanups.push(() => clearTimeout(timer));
+    } else on('pointerup', publishSelection);
   }
-  else if (navigator.platform.includes('Win')) {
-    // Prevent the default WebView2 context menu (back, reload, save as, print)
-    // from appearing on right-click inside the book content frame.
-    doc.addEventListener('contextmenu', e => {
-      e.preventDefault();
-    });
-
-    if (navigator.maxTouchPoints > 0) {
-      // In Edge, the longpress by touch generates following touch event sequence:
-      // pointerover -> enter -> down -> move(n) -> cancel -> out -> leave
-      // While on the flutter webview, it generates:
-      // pointerover -> enter -> down -> move(n) -> up -> out -> leave
-      // Besides above event difference (cancle/up),
-      // the touch event is not triggered when change text selection range.
-      // Thus cannot use pointerup to detect the end of touch selection.
-      // Instead, we use selectionchange event to detect the end of touch selection
-      // for Edge and flutter webview.
-
-      // for mouse pointerup, handle selection directly
-      doc.addEventListener('pointerup', (e) => {
-        if (e.pointerType === 'touch') return;
-        if (shouldSkipPointerUp()) return;
-        handleSelection(view, doc, index);
-      });
-
-      // filter out selectionchange event cause by mouse
-      var isMouseSelecting = false;
-      doc.addEventListener('pointerdown', (e) => {
-        if (e.pointerType !== 'mouse') return;
-        isMouseSelecting = true;
-      });
-      doc.addEventListener('pointerup', (e) => {
-        if (e.pointerType !== 'mouse') return;
-        isMouseSelecting = false;
-      });
-
-      var debounceTimerId = undefined;
-      doc.addEventListener('selectionchange', () => {
-        if (isMouseSelecting) return;
-
-        const selRange = getSelectionRange(doc.getSelection())
-        if (!selRange) return;
-
-        clearTimeout(debounceTimerId);
-        let delay = 500;
-        debounceTimerId = setTimeout(() => {
-          handleSelection(view, doc, index);
-        }, delay);
-      });
-
-    } else {
-      doc.addEventListener('pointerup', () => {
-        if (shouldSkipPointerUp()) return;
-        handleSelection(view, doc, index);
-      });
-    }
-  }
-
-  else if (navigator.userAgent.includes('Phone; OpenHarmony')) {
-    doc.addEventListener('contextmenu', e => {
-      e.preventDefault();
-    });
-
-    var debounceTimerId = undefined;
-    doc.addEventListener('selectionchange', () => {
-      const selRange = getSelectionRange(doc.getSelection());
-      if (!selRange) return;
-
-      clearTimeout(debounceTimerId);
-      // Wait for selection to settle (e.g. 600ms after last change)
-      // This handles the case where pointerup/touchend is swallowed by native handles
-      debounceTimerId = setTimeout(() => {
-        smartSelectionDocuments.get(doc)?.beforeSelection?.();
-        handleSelection(view, doc, index);
-      }, 600);
-    });
-  } else { // Android
-    settledSelectionDocuments.get(doc)?.();
-    settledSelectionDocuments.set(doc, installSettledSelection(doc, {
-      getRange: () => getSelectionRange(doc.getSelection()),
-      beforeSelection: () => smartSelectionDocuments.get(doc)?.beforeSelection?.(),
-      onSelection: () => handleSelection(view, doc, index),
-    }));
-  }
-  // doc.addEventListener('selectionchange', () => handleSelection(view, doc, index));
+  settledSelectionDocuments.set(doc, () => cleanups.forEach(remove => remove()));
 
 }
 const isZip = async file => {

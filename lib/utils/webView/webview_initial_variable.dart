@@ -46,6 +46,7 @@ Future<void> webviewInitialVariable(
           readerShortcuts: ${jsonEncode(Prefs().readerShortcuts.actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage))},
           mobileTouchPaging: ${AnxPlatform.isMobile},
           mobileImageFit: ${AnxPlatform.isMobile},
+          readerPlatform: ${jsonEncode(AnxPlatform.type.name)},
           tapOnlyPageTurn: ${Prefs().tapOnlyPageTurn},
           longPressSelectParagraph: ${Prefs().longPressSelectParagraph},
           selectionLocale: ${jsonEncode(Prefs().effectiveLocale.toLanguageTag())},

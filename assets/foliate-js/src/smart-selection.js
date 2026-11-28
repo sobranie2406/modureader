@@ -18,6 +18,21 @@ const hidden = element => {
   return element.hidden || element.getAttribute('aria-hidden') === 'true' ||
     css?.display === 'none' || css?.visibility === 'hidden' || css?.userSelect === 'none';
 };
+const selectableText = (doc, node) => node?.nodeType === 3 && doc.body?.contains(node) &&
+  !blocked(node.parentElement) && !node.parentElement.closest('rt,rp,script,style,[hidden],[aria-hidden="true"]') &&
+  !hidden(node.parentElement);
+
+export function selectionLanguage(node, fallback) {
+  for (let el = node?.nodeType === 1 ? node : node?.parentElement; el; el = el.parentElement) {
+    const value = (el.getAttribute('lang') || el.getAttribute('xml:lang'))?.trim();
+    if (value && value.toLowerCase() !== 'und') {
+      try { return globalThis.Intl?.getCanonicalLocales?.(value)[0] ?? value; }
+      catch { /* Try the parent language. */ }
+    }
+  }
+  return fallback;
+}
+
 const isBlock = element => element.matches(paragraphTags) ||
   /^(block|list-item|table-cell|flex|grid)$/.test(element.ownerDocument.defaultView?.getComputedStyle(element).display);
 
@@ -59,7 +74,12 @@ export function wordBounds(text, offset, locale) {
     let segmenter;
     try { segmenter = new Intl.Segmenter(locale || undefined, { granularity: 'word' }); }
     catch { segmenter = new Intl.Segmenter(undefined, { granularity: 'word' }); }
-    for (const segment of segmenter.segment(text)) {
+    const segments = segmenter.segment(text);
+    if (segments.containing) {
+      const segment = segments.containing(index);
+      return segment?.isWordLike ? [segment.index, segment.index + segment.segment.length] : null;
+    }
+    for (const segment of segments) {
       if (segment.index <= index && index < segment.index + segment.segment.length)
         return segment.isWordLike ? [segment.index, segment.index + segment.segment.length] : null;
     }
@@ -92,7 +112,7 @@ export function smartSelectionRange(doc, { node, offset }, { paragraph = false, 
     while (start < end && /\s/u.test(text[start])) start++;
     while (end > start && /\s/u.test(text[end - 1])) end--;
     bounds = start < end ? [start, end] : null;
-  } else bounds = wordBounds(text, anchor, locale);
+  } else bounds = wordBounds(text, anchor, selectionLanguage(node, locale));
   return rangeForBounds(doc, context, bounds, !paragraph);
 }
 
@@ -111,6 +131,15 @@ function rangeForBounds(doc, { text, positions, anchor }, bounds, containsAnchor
   return range;
 }
 
+function previousGlyphLength(text, offset) {
+  if (!offset) return 0;
+  return offset > 1 && text.codePointAt(offset - 2) > 0xffff ? 2 : 1;
+}
+function nextGlyphLength(text, offset) {
+  if (offset === text.length) return 0;
+  return text.codePointAt(offset) > 0xffff ? 2 : 1;
+}
+
 function textHit(doc, x, y) {
   let caret;
   try {
@@ -122,18 +151,20 @@ function textHit(doc, x, y) {
   if (caret.node?.nodeType !== 3 || !caret.node.isConnected || blocked(caret.node.parentElement) ||
       !Number.isInteger(caret.offset) || caret.offset < 0 || caret.offset > caret.node.length) return null;
   const probe = doc.createRange();
-  probe.selectNodeContents(caret.node);
   const contains = r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-  if (![...probe.getClientRects()].some(contains)) return null; // Do not snap margins to text.
-  if (caret.offset > 0) {
-    const previous = Array.from(caret.node.data.slice(0, caret.offset)).at(-1);
-    probe.setStart(caret.node, caret.offset - previous.length);
+  const previous = previousGlyphLength(caret.node.data, caret.offset);
+  if (previous) {
+    probe.setStart(caret.node, caret.offset - previous);
     probe.setEnd(caret.node, caret.offset);
     // Caret APIs return insertion points: a tap on the right half of a final
     // glyph must still target that glyph, not the following punctuation.
-    if ([...probe.getClientRects()].some(contains)) caret.offset -= previous.length;
+    if ([...probe.getClientRects()].some(contains)) return { node: caret.node, offset: caret.offset - previous };
   }
-  return caret;
+  const next = nextGlyphLength(caret.node.data, caret.offset);
+  if (!next) return null;
+  probe.setStart(caret.node, caret.offset);
+  probe.setEnd(caret.node, caret.offset + next);
+  return [...probe.getClientRects()].some(contains) ? caret : null;
 }
 
 export function isInitialSmartSelection(doc, range) {
@@ -147,9 +178,15 @@ export function isInitialSmartSelection(doc, range) {
 // setBaseAndExtent and live Range edits). Use one set of reader touch handles
 // for mobile text selections, without the native drag magnifier.
 function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighlight, selectionNavigation }) {
-  let host, highlight, selectionStyle, controls = [], owned, drag, disposed = false;
+  let host, highlight, selectionStyle, controls = [], owned, painted, drag, moveFrame, pendingPoint, disposed = false;
   const win = doc.defaultView, listeners = [];
+  const cancelMove = () => {
+    if (moveFrame != null) win.cancelAnimationFrame(moveFrame);
+    moveFrame = pendingPoint = null;
+  };
   const hide = () => {
+    cancelMove();
+    painted = null;
     if (drag) selectionNavigation?.stop();
     drag = null; owned = null;
     host?.remove(); host = null; controls = [];
@@ -178,8 +215,7 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
     const probe = doc.createRange();
     // Use the boundary glyph, not the whole range's bounding box: wrapped and
     // vertical paragraphs can have their endpoints on different lines/columns.
-    const previous = Array.from(node.data.slice(0, offset)).at(-1)?.length ?? 0;
-    const next = Array.from(node.data.slice(offset))[0]?.length ?? 0;
+    const previous = previousGlyphLength(node.data, offset), next = nextGlyphLength(node.data, offset);
     const after = boundary ?? (end && previous > 0 || !next);
     probe.setStart(node, after ? offset - previous : offset);
     probe.setEnd(node, after ? offset : offset + next);
@@ -225,6 +261,7 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
   };
   const paint = () => {
     if (!owned || !sameRange(owned, activeRange(doc))) { hide(); return; }
+    painted = owned.cloneRange();
     paintHighlight(owned);
     const bounds = selectionNavigation?.handleBounds() ?? {
       left: 0, top: 0, right: win.innerWidth, bottom: win.innerHeight,
@@ -286,7 +323,7 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
     onDragStart();
     // Keep the opposite endpoint fixed, but allow crossing it without snapping
     // to a word again. Preserve the finger-to-text offset within the hit target.
-    drag = { id: event.pointerId, control,
+    drag = { id: event.pointerId, control, x: event.clientX, y: event.clientY,
       node: end ? owned.startContainer : owned.endContainer,
       offset: end ? owned.startOffset : owned.endOffset,
       dx: point.hitX - event.clientX, dy: point.hitY - event.clientY };
@@ -316,28 +353,41 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
         offset: position?.offset ?? range?.startOffset };
     } catch { return; }
     finally { host.style.removeProperty('visibility'); }
+    const selection = doc.getSelection();
     if (!Number.isInteger(caret.offset) || caret.offset < 0 || caret.offset > caret.node?.length ||
-        !contextAt(doc, caret.node, caret.offset)) return;
+        !selectableText(doc, caret.node)) return;
     const range = doc.createRange();
     range.setStart(drag.node, drag.offset); range.collapse(true);
     if (range.comparePoint(caret.node, caret.offset) < 0) range.setStart(caret.node, caret.offset);
     else range.setEnd(caret.node, caret.offset);
-    if (range.collapsed) return;
+    if (range.collapsed || sameRange(range, owned)) return;
     owned = range.cloneRange();
-    doc.getSelection().setBaseAndExtent(drag.node, drag.offset, caret.node, caret.offset);
+    selection.setBaseAndExtent(drag.node, drag.offset, caret.node, caret.offset);
     paint();
     doc.dispatchEvent(new win.Event('selectionchange'));
+  };
+  const flushMove = () => {
+    const point = pendingPoint;
+    cancelMove();
+    if (!drag || !point) return;
+    const caret = { x: point.x + drag.dx, y: point.y + drag.dy };
+    if (!selectionNavigation?.move(caret, point)) extend(caret.x, caret.y);
   };
   const move = event => {
     if (!drag || event.pointerId !== drag.id) return;
     consume(event);
-    const point = { x: event.clientX + drag.dx, y: event.clientY + drag.dy };
-    if (selectionNavigation?.move(point, { x: event.clientX, y: event.clientY })) return;
-    extend(point.x, point.y);
+    drag.x = event.clientX; drag.y = event.clientY;
+    pendingPoint = { x: event.clientX, y: event.clientY };
+    if (!win.requestAnimationFrame) flushMove();
+    else if (moveFrame == null) moveFrame = win.requestAnimationFrame(flushMove);
   };
   const end = event => {
     if (!drag || event.pointerId !== drag.id) return;
     consume(event);
+    if (event.type === 'pointerup' && (event.clientX !== drag.x || event.clientY !== drag.y))
+      pendingPoint = { x: event.clientX, y: event.clientY };
+    flushMove();
+    if (!drag) return;
     selectionNavigation?.stop();
     const previous = drag; drag = null;
     try { previous.control.releasePointerCapture(previous.id); } catch { /* Already released. */ }
@@ -353,7 +403,9 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
   // quick-mark, smart-selection or the native long-press recognizer.
   for (const name of ['touchstart', 'touchmove', 'touchend', 'click', 'contextmenu'])
     on(doc, name, event => { if (isHandle(event)) consume(event); });
-  on(doc, 'selectionchange', paint);
+  on(doc, 'selectionchange', () => {
+    if (owned && (!sameRange(owned, activeRange(doc)) || !sameRange(owned, painted))) paint();
+  });
   on(doc, 'scroll', paint); on(win, 'resize', paint);
   on(doc, 'keydown', hide);
   on(doc, 'visibilitychange', hide); on(win, 'pagehide', hide);
@@ -364,12 +416,13 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
 // Android owns touch selection and can publish its initial character after
 // pointercancel, action-mode creation or scroll-to-selection. Do not compete
 // with it using a caret hit/timer: normalize the actual, settled native range.
-function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentWord, segmentParagraph, onAdjusted, now, textSelectionHighlight, selectionNavigation, setTimer, clearTimer }) {
+function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentWord, segmentParagraph, onAdjusted, now, textSelectionHighlight, selectionNavigation, nativeDelay, setTimer, clearTimer }) {
   let session = null, hadSelection = !!activeRange(doc), excluded = false;
   let disposed = false, touch = null, suppressClickUntil = 0;
   let touchHandlesAllowed = true;
   let pendingPenSelection = false;
-  let wordCache = null;
+  let wordCache = null, warmTimer;
+  const cancelWarmup = () => { clearTimer(warmTimer); warmTimer = undefined; };
   const listeners = [];
   const handles = installExpandedSelectionHandles(doc, { textSelectionHighlight, selectionNavigation, onDragStart: () => {
     session = null; touch = null; excluded = true; hadSelection = true;
@@ -406,7 +459,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     return entry;
   };
   const capture = range => {
-    if (!permitted() || !range || !contextAt(doc, range.startContainer, range.startOffset) ||
+    if (!permitted() || !range || !selectableText(doc, range.startContainer) ||
         blocked(range.endContainer.parentElement)) return;
     session = { seed: range.cloneRange(), anchor: containsHit(range, touch?.anchor)
       ? touch.anchor : { node: range.startContainer, offset: range.startOffset },
@@ -414,9 +467,10 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
   };
   const change = (normalize = true, confirmPress = false) => {
     const range = activeRange(doc);
-    handles.paintHighlight(touchHandlesAllowed && !disposed && !doc.__moduQuickMarkEnabled && range &&
-      contextAt(doc, range.startContainer, range.startOffset) &&
-      contextAt(doc, range.endContainer, range.endOffset) ? range : null);
+    if (!handles.ownsSelection()) {
+      handles.paintHighlight(touchHandlesAllowed && !disposed && !doc.__moduQuickMarkEnabled && range &&
+        selectableText(doc, range.startContainer) && selectableText(doc, range.endContainer) ? range : null);
+    }
     if (!range) {
       // Handle collapse alone must not re-arm expansion; a fresh physical press is required.
       if (hadSelection) excluded = true;
@@ -444,6 +498,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     }
   };
   const cancel = ({ preserveActiveSelection = false } = {}) => {
+    cancelWarmup();
     const range = activeRange(doc);
     if (preserveActiveSelection && handles.ownsSelection()) return;
     if (preserveActiveSelection && pendingPenSelection && range) return;
@@ -461,7 +516,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     const current = session;
     if (!current || current.finished || !permitted()) return Promise.resolve();
     if (current.pending) return current.pending;
-    const mode = paragraph(), language = locale();
+    const mode = paragraph(), language = selectionLanguage(current.anchor.node, locale());
     const context = contextAt(doc, current.anchor.node, current.anchor.offset);
     if (!context || !sameRange(current.seed, activeRange(doc))) return Promise.resolve();
     current.pending = (async () => {
@@ -490,7 +545,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
         range ??= smartSelectionRange(doc, current.anchor, { locale: language });
       }
       const live = contextAt(doc, current.anchor.node, current.anchor.offset);
-      if (session !== current || !permitted() || mode !== paragraph() || language !== locale() ||
+      if (session !== current || !permitted() || mode !== paragraph() || language !== selectionLanguage(current.anchor.node, locale()) ||
           !sameRange(current.seed, activeRange(doc)) || live?.text !== context.text ||
           live?.anchor !== context.anchor) return;
       current.finished = true;
@@ -512,8 +567,8 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     const range = activeRange(doc);
     if (disposed || !touchHandlesAllowed || doc.__moduQuickMarkEnabled ||
         handles.ownsSelection() || !range ||
-        !contextAt(doc, range.startContainer, range.startOffset) ||
-        !contextAt(doc, range.endContainer, range.endOffset)) return;
+        !selectableText(doc, range.startContainer) ||
+        !selectableText(doc, range.endContainer)) return;
     // Reset even an unchanged native word/paragraph: otherwise Chromium keeps
     // its OEM-coloured handles and magnifier alongside the reader controls.
     const selection = doc.getSelection(), owned = range.cloneRange();
@@ -555,8 +610,12 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
       pen: e.pointerType === 'pen', anchor, restart: !!anchor && hadSelection,
       previous: activeRange(doc)?.cloneRange() };
     delete doc.__moduInitialSmartSelectionRange;
-    if (permitted() && !paragraph() && segmentParagraph) {
-      if (anchor) prepareWords(contextAt(doc, anchor.node, anchor.offset), locale());
+    cancelWarmup();
+    if (anchor && !paragraph() && segmentParagraph) {
+      warmTimer = setTimer(() => {
+        if (!disposed && permitted() && !paragraph() && touch?.anchor === anchor && !touch.handles)
+          prepareWords(contextAt(doc, anchor.node, anchor.offset), selectionLanguage(anchor.node, locale()));
+      }, nativeDelay);
     }
   };
   const move = e => {
@@ -570,7 +629,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     }
   };
   const menu = () => nativeLongPress();
-  const end = () => { if (touch) touch.endedAt ??= now(); };
+  const end = () => { cancelWarmup(); if (touch) touch.endedAt ??= now(); };
   const click = e => {
     if (now() < suppressClickUntil) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
@@ -579,7 +638,7 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     listeners.push(() => target?.removeEventListener(name, handler, true));
   };
   for (const [name, handler] of Object.entries({ pointerdown: start, touchstart: start,
-    pointerup: end, touchend: end,
+    pointerup: end, touchend: end, pointercancel: cancelWarmup, touchcancel: cancelWarmup,
     pointermove: move, touchmove: move, selectionchange: change, contextmenu: menu, click,
     keydown: () => cancel(), scroll: () => { cancel({ preserveActiveSelection: true }); change(); },
     visibilitychange: () => cancel() })) on(doc, name, handler);
@@ -598,7 +657,7 @@ export function installSmartSelection(doc, {
   setTimer = setTimeout, clearTimer = clearTimeout,
 } = {}) {
   if (nativeTouchSelection)
-    return installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentWord, segmentParagraph, onAdjusted, now, textSelectionHighlight, selectionNavigation, setTimer, clearTimer });
+    return installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentWord, segmentParagraph, onAdjusted, now, textSelectionHighlight, selectionNavigation, nativeDelay, setTimer, clearTimer });
   let gesture = null, timer, expiry, suppressClickUntil = 0;
   let touchHandlesAllowed = false;
   const listeners = [];
@@ -612,8 +671,8 @@ export function installSmartSelection(doc, {
   const adoptHandles = () => {
     const range = activeRange(doc);
     if (!handles || !touchHandlesAllowed || !enabled() || doc.__moduQuickMarkEnabled ||
-        handles.ownsSelection() || !range || !contextAt(doc, range.startContainer, range.startOffset) ||
-        !contextAt(doc, range.endContainer, range.endOffset)) return;
+        handles.ownsSelection() || !range || !selectableText(doc, range.startContainer) ||
+        !selectableText(doc, range.endContainer)) return;
     const owned = range.cloneRange(), selection = doc.getSelection();
     selection.removeAllRanges(); selection.addRange(owned);
     handles.show(owned);
@@ -633,7 +692,7 @@ export function installSmartSelection(doc, {
     // that happened while it was pending.
     if (current.waitingRange && !sameRange(current.waitingRange, native)) { cancel(); return; }
     let range = smartSelectionRange(doc, current.anchor, { paragraph: paragraph(), locale: locale() });
-    if (!range && !paragraph() && current.nativeWord?.locale === locale()) {
+    if (!range && !paragraph() && current.nativeWord?.locale === selectionLanguage(current.anchor.node, locale())) {
       const context = contextAt(doc, current.anchor.node, current.anchor.offset);
       if (context?.text === current.nativeWord.text && context.anchor === current.nativeWord.anchor)
         range = rangeForBounds(doc, context, current.nativeBounds);
@@ -672,7 +731,7 @@ export function installSmartSelection(doc, {
     if (!paragraph() && typeof Intl?.Segmenter !== 'function' && segmentWord) {
       const context = contextAt(doc, anchor.node, anchor.offset);
       if (context) {
-        current.nativeWord = { text: context.text, anchor: context.anchor, locale: locale() };
+        current.nativeWord = { text: context.text, anchor: context.anchor, locale: selectionLanguage(anchor.node, locale()) };
         // Start local segmentation before the long-press deadline, so an older
         // Android WebView does not add a second wait to the gesture.
         Promise.resolve().then(() => {

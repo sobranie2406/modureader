@@ -81,6 +81,7 @@ String generateUrl(
         .actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage),
     'mobileTouchPaging': AnxPlatform.isMobile,
     'mobileImageFit': AnxPlatform.isMobile,
+    'readerPlatform': AnxPlatform.type.name,
     'tapOnlyPageTurn': Prefs().tapOnlyPageTurn,
     'longPressSelectParagraph': Prefs().longPressSelectParagraph,
     'selectionLocale': Prefs().effectiveLocale.toLanguageTag(),

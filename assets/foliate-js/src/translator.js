@@ -31,6 +31,7 @@ export class Translator {
   #translatedElements = new WeakMap()
   #observer = null
   #generation = 0
+  #targetLanguage
   #sessionId = null
   #queue = []
   #prefetchQueue = []
@@ -101,7 +102,7 @@ export class Translator {
     )
   }
 
-  async setTranslationMode(mode, sessionId) {
+  async setTranslationMode(mode, sessionId, targetLanguage) {
     if (this.#destroyed) return
     this.#pruneDocuments()
     if (!Object.values(TranslationMode).includes(mode)) {
@@ -112,6 +113,7 @@ export class Translator {
     const oldMode = this.#translationMode
     this.#translationMode = mode
     this.#sessionId = sessionId
+    this.#targetLanguage = targetLanguage
     if (mode === TranslationMode.OFF) {
       this.#generation++
       this.#queue = []
@@ -420,6 +422,7 @@ export class Translator {
     // Create translation wrapper
     const wrapper = element.ownerDocument.createElement('span')
     wrapper.className = 'translated-text'
+    if (this.#targetLanguage && this.#targetLanguage !== 'auto') wrapper.lang = this.#targetLanguage
     wrapper.setAttribute('data-translation-mark', '1')
     wrapper.style.display = 'block'
     // wrapper.style.fontSize = '0.9em'

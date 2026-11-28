@@ -321,7 +321,7 @@ export class View extends HTMLElement {
   }
 
   #setChapterLanguage(doc) {
-    doc.documentElement.lang ||= this.language.canonical ?? ''
+    doc.documentElement.lang ||= doc.documentElement.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang') || this.language.canonical || ''
     if (!this.language.isCJK)
       doc.documentElement.dir ||= this.language.direction ?? ''
   }
@@ -952,8 +952,8 @@ export class View extends HTMLElement {
   }
   
   // Translation control methods
-  async setTranslationMode(mode, sessionId) {
-    await this.#translator.setTranslationMode(mode, sessionId)
+  async setTranslationMode(mode, sessionId, targetLanguage) {
+    await this.#translator.setTranslationMode(mode, sessionId, targetLanguage)
     if (this.#translationPrefetchPages) this.#scheduleTranslationPrefetch()
   }
   setTranslationPrefetchPages(pages) {

@@ -62,7 +62,8 @@ test('selection event carries intersecting annotation IDs to Flutter', async () 
   const end = book.indexOf('\nconst setSelectionHandler', start)
   const range = {}, events = []
   const select = runInNewContext(`${book.slice(start, end)}\nhandleSelection`, {
-    getSelectionRange: () => range,
+    getSelectionRange: () => range, style: {}, selectionLanguage: () => 'zh',
+    textWithoutRuby: (_range, text) => text,
     getPosition: () => ({ left: 0, right: 1, top: 0, bottom: 1 }),
     buildRangeContextText: () => 'context', onSelectionEnd: e => events.push(e),
   })

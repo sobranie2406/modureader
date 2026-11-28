@@ -14,7 +14,7 @@ const moduleURL = async name => {
   return `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 };
 const load = async name => import(await moduleURL(name));
-const { wordBounds, smartSelectionRange, installSmartSelection, isInitialSmartSelection } = await load('smart-selection');
+const { wordBounds, smartSelectionRange, installSmartSelection, isInitialSmartSelection, selectionLanguage } = await load('smart-selection');
 const { installSettledSelection } = await load('settled-selection');
 const { installSelectionNavigation } = await load('selection-navigation');
 
@@ -524,11 +524,49 @@ const withLegacyEngine = async action => {
 };
 const flushBridge = () => new Promise(resolve => setImmediate(resolve));
 
+test('quick Android gestures skip the ICU bridge and a held word uses its own language', async () => {
+  const requests = [];
+  const f = fixture('<p xml:lang="ja"><span lang="en-GB">example</span>東京</p>', {
+    nativeTouchSelection: true, locale: () => 'zh-CN',
+    segmentParagraph: async request => { requests.push(request); return [[0,7], [7,9]]; },
+  });
+  const p = f.doc.querySelector('p'), node = p.firstChild.firstChild;
+  f.hit(node, 2);
+  assert.equal(selectionLanguage(p.lastChild, 'zh-CN'), 'ja');
+  for (const event of ['pointerup', 'pointermove', 'pointercancel']) {
+    f.send('pointerdown'); f.advance(80); f.send(event, {clientX: 200}); f.advance(500);
+  }
+  await flushBridge(); assert.equal(requests.length, 0);
+  f.send('pointerdown'); f.advance(250); await flushBridge();
+  assert.deepEqual(requests, [{text:'example東京',locale:'en-GB'}]);
+  f.close();
+});
+
+test('handle movements coalesce in one frame and pointerup applies the final position', async () => {
+  const f = fixture(undefined, {nativeTouchSelection:true});
+  f.select(3,4); await f.control.beforeSelection();
+  const win = f.dom.window, frames = new Map();
+  win.requestAnimationFrame = fn => { frames.set(1, fn); return 1; };
+  win.cancelAnimationFrame = id => frames.delete(id);
+  f.send('pointerdown', {pointerId:1}, handleAt(f, 'end'));
+  const hit = f.doc.caretPositionFromPoint.bind(f.doc);
+  let probes = 0;
+  f.doc.caretPositionFromPoint = (...args) => { probes++; return hit(...args); };
+  const node = f.doc.querySelector('p').firstChild;
+  for (const offset of [4,5,6]) { f.hit(node, offset); f.send('pointermove', {pointerId:1}); }
+  assert.equal(frames.size,1); assert.equal(probes,0);
+  frames.get(1)(); assert.equal(probes,1); assert.equal(f.text(),'中国文');
+  f.hit(node,5); f.send('pointermove', {pointerId:1});
+  f.hit(node,7); f.send('pointerup', {pointerId:1});
+  assert.equal(probes,2); assert.equal(frames.size,0); assert.equal(f.text(),'中国文化');
+  f.close();
+});
+
 test('Android prewarms one paragraph and immediately selects cached words across repeated presses', () => withLegacyEngine(async () => {
   const requests = [];
   const f = fixture(undefined, { nativeTouchSelection: true, locale: () => 'zh-CN',
     segmentParagraph: async request => { requests.push(request); return [[0, 1], [1, 3], [3, 5], [5, 7]]; } });
-  f.send('pointerdown'); await flushBridge();
+  f.send('pointerdown'); f.advance(250); await flushBridge();
   assert.equal(f.text(), '');
   assert.deepEqual(requests, [{ text: '我喜欢中国文化。', locale: 'zh-CN' }]);
   f.advance(600); f.select(3, 4);
@@ -602,7 +640,7 @@ test('late paragraph cache never changes a manual round-handle selection or its 
   let resolve;
   const f = fixture(undefined, { nativeTouchSelection: true,
     segmentParagraph: () => new Promise(done => { resolve = done; }) });
-  f.send('pointerdown'); await flushBridge(); f.select(3, 4);
+  f.send('pointerdown'); f.advance(250); await flushBridge(); f.select(3, 4);
   assert.equal(f.text(), '中国'); // Synchronous local segmentation while ICU is pending.
   const handle = handleAt(f, 'end'); assert.ok(handle);
   f.send('pointerdown', { pointerId: 1 }, handle);
@@ -623,7 +661,7 @@ test('cached UTF-16 boundaries map across inline nodes and survive paragraph DOM
     segmentParagraph: async request => { requests.push(request); return [[2, 3], [3, 4], [4, 6], [6, 8]]; },
   });
   let node = f.doc.querySelector('span').firstChild;
-  f.hit(node, 0); f.send('pointerdown'); await flushBridge(); f.select(0, 1, node);
+  f.hit(node, 0); f.send('pointerdown'); f.advance(250); await flushBridge(); f.select(0, 1, node);
   assert.equal(f.text(), '中国');
   f.select(0, 0, node);
   f.doc.querySelector('p').innerHTML = '😀我爱<b>中国</b>文化。';
@@ -638,7 +676,7 @@ test('legacy WebView caches late results for the next press without moving the c
   let resolve;
   const f = fixture(undefined, { nativeTouchSelection: true,
     segmentParagraph: () => new Promise(done => { resolve = done; }) });
-  f.send('pointerdown'); await flushBridge(); f.select(3, 4);
+  f.send('pointerdown'); f.advance(250); await flushBridge(); f.select(3, 4);
   assert.equal(f.text(), '中'); assert.ok(handleAt(f, 'end'));
   resolve([[3, 5]]); await flushBridge(); await f.control.beforeSelection();
   assert.equal(f.text(), '中');
@@ -651,12 +689,12 @@ test('paragraph cache invalidates on text or locale changes and ignores stale re
   const requests = [], resolves = [];
   const f = fixture(undefined, { nativeTouchSelection: true, locale: () => language,
     segmentParagraph: request => { requests.push(request); return new Promise(done => resolves.push(done)); } });
-  f.send('pointerdown'); await flushBridge();
-  language = 'zh-TW'; f.advance(100); f.send('pointerdown'); await flushBridge();
+  f.send('pointerdown'); f.advance(250); await flushBridge();
+  language = 'zh-TW'; f.advance(100); f.send('pointerdown'); f.advance(250); await flushBridge();
   resolves[1]([[3, 5]]); resolves[0]([[0, 7]]); await flushBridge();
   f.select(3, 4); assert.equal(f.text(), '中国');
   f.select(0, 0); f.doc.querySelector('p').firstChild.data = '我喜欢中华文化。';
-  f.advance(100); f.send('pointerdown'); await flushBridge();
+  f.advance(100); f.send('pointerdown'); f.advance(250); await flushBridge();
   assert.deepEqual(requests.map(r => [r.text, r.locale]), [
     ['我喜欢中国文化。', 'zh-CN'], ['我喜欢中国文化。', 'zh-TW'], ['我喜欢中华文化。', 'zh-TW']]);
   resolves[2]([[3, 5]]); await flushBridge(); f.select(3, 4);
@@ -666,7 +704,7 @@ test('paragraph cache invalidates on text or locale changes and ignores stale re
 test('paragraph cache rejects malformed boundaries and does not recreate selection after disposal', () => withLegacyEngine(async () => {
   for (const words of [null, [[-1, 5]], [[3, 99]], [[3, 3]], [[3.5, 5]], [[3, 5], [4, 7]], [[5, 7], [3, 5]]]) {
     const f = fixture(undefined, { nativeTouchSelection: true, segmentParagraph: async () => words });
-    f.send('pointerdown'); await flushBridge(); f.select(3, 4);
+    f.send('pointerdown'); f.advance(250); await flushBridge(); f.select(3, 4);
     assert.equal(f.text(), '中'); f.close();
   }
   let calls = 0;
@@ -1026,7 +1064,8 @@ test('Apple native handle changes refresh text, CFI and annotations without poin
       getSelectionAnnotationIds: cfi => cfi.includes(':3:4:') ? [42] : [],
     };
     const setup = runInNewContext(`${publish}\n${handler}\nsetSelectionHandler;`, {
-      ...maps, navigator, style: {}, installSmartSelection,
+      ...maps, navigator, style: {}, installSmartSelection, selectionLanguage,
+      textWithoutRuby: (range, text) => text,
       installSettledSelection: (doc, options) => installSettledSelection(doc, { ...options, delay: 5 }),
       getSelectionRange: sel => sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null,
       getPosition: range => ({ left: range.startOffset, right: range.endOffset }),
@@ -1096,6 +1135,42 @@ test('Apple native handle changes refresh text, CFI and annotations without poin
       maps.settledSelectionDocuments.get(f.doc)?.();
       maps.smartSelectionDocuments.get(f.doc)?.destroy(); f.close();
     }
+  }
+});
+
+test('the host chooses selection handling on all platforms and a Windows pen publishes one result', async () => {
+  const source = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
+  const handler = source.slice(source.indexOf('const setSelectionHandler ='), source.indexOf('const isZip ='));
+  for (const platform of ['android','ios','macos','windows','ohos','linux']) {
+    const f = fixture(); f.control.destroy();
+    const smartSelectionDocuments = new WeakMap(), settledSelectionDocuments = new WeakMap();
+    let options, settle, scheduled, calls = 0;
+    const setup = runInNewContext(handler + '\nsetSelectionHandler', {
+      style: {readerPlatform:platform, selectionLocale:'en'}, navigator: {platform:'MacIntel', userAgent:'Android', maxTouchPoints:5},
+      smartSelectionDocuments, settledSelectionDocuments, selectionNavigationDocuments:new WeakMap(),
+      installSmartSelection: (_doc,o) => { options = o; return {destroy(){}}; },
+      installSettledSelection: (_doc,o) => { settle = o; return () => {}; },
+      installSelectionNavigation: () => ({reset(){}, destroy(){}}), isInitialSmartSelection, callFlutter(){},
+      getSelectionRange: sel => !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null,
+      handleSelection: () => { calls++; }, clearTimeout: () => { scheduled = undefined; },
+      setTimeout: cb => { scheduled = cb; return 1; },
+    });
+    const view = {isFixedLayout:false};
+    setup(view, f.doc, 0);
+    assert.equal(options.locale(), 'en');
+    view.language = {canonical:'ja'};
+    assert.equal(options.locale(), 'ja');
+    assert.equal(options.nativeTouchSelection, platform === 'android', platform);
+    assert.equal(typeof options.segmentParagraph === 'function', platform === 'android', platform);
+    assert.equal(settle?.delay, ['macos','windows'].includes(platform) ? undefined : platform === 'ohos' ? 600 : 200, platform);
+    if (platform === 'windows') {
+      f.send('pointerdown', {pointerType:'pen'}); f.select(1,3);
+      f.send('pointerup', {pointerType:'pen'}); scheduled();
+      assert.equal(calls, 1);
+      f.select(1,4); scheduled();
+      assert.equal(calls, 2);
+    }
+    settledSelectionDocuments.get(f.doc)(); f.close();
   }
 });
 
@@ -1303,11 +1378,10 @@ test('reader integration resolves settings live and guards automatic cross-page 
   const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
   assert.match(book, /enabled: \(\) => !view\.isFixedLayout/);
   assert.match(book, /paragraph: \(\) => style\.longPressSelectParagraph === true/);
-  assert.match(book, /locale: \(\) => style\.selectionLocale/);
-  assert.match(book, /segmentWord: navigator\.userAgent\.includes\('Android'\)/);
+  assert.match(book, /segmentWord: android/);
   assert.match(book, /callFlutter\('onReaderWordBounds', request\)/);
   assert.match(book, /isInitialSelection: range => isInitialSmartSelection\(doc, range\)/);
-  assert.match(book, /nativeTouchSelection: navigator\.userAgent\.includes\('Android'\)/);
+  assert.match(book, /nativeTouchSelection: android/);
   assert.match(book, /beforeSelection: \(\) => smartSelectionDocuments\.get\(doc\)\?\.beforeSelection\?\.\(\)/);
   assert.match(book, /preserveActiveSelection: detail\.reason === 'scroll'\s*\|\| selectionNavigationDocuments\.get\(doc\)\?\.active/);
   assert.match(book, /window\.onNativeReaderLongPress =/);

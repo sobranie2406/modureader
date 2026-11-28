@@ -57,7 +57,7 @@ test('actual chapter loader stays hidden until custom font metrics are ready, on
   const method = paginator.slice(paginator.indexOf('  async load(src,'), paginator.indexOf('\n  render(layout, timing) {'));
   const Harness = runInNewContext(`class Harness {
     #destroyed = false; #cancelLoad; #cleanup = [];
-    #iframe; #vertical; #rtl; #writingMode; #layout = {};
+    #iframe; #vertical; #rtl; #writingMode; #coverImage; #layout = {};
     #contentRange = {selectNodeContents(){}}; #observer = {observe(){}};
     constructor(doc) {this.#iframe = new EventTarget(); this.#iframe.style = {}; this.doc = doc; this.renders = [];}
     get document() {return this.doc} get frame() {return this.#iframe}

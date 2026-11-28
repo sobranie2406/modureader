@@ -6,8 +6,8 @@ import { runInNewContext } from 'node:vm';
 
 const { JSDOM } = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
 const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
-const context = runInNewContext(book.slice(book.indexOf('const CONTEXT_WINDOW_CHARS'),
-  book.indexOf('const handleSelection =')) + '\nbuildRangeContextText');
+const [context, selectionText] = runInNewContext(book.slice(book.indexOf('const CONTEXT_WINDOW_CHARS'),
+  book.indexOf('const handleSelection =')) + '\n[buildRangeContextText, textWithoutRuby]');
 const layout = await readFile(new URL('../assets/foliate-js/src/text-page-layout.js', import.meta.url), 'utf8');
 const { preparePageRuns } = await import(`data:text/javascript;base64,${Buffer.from(layout).toString('base64')}`);
 
@@ -61,4 +61,15 @@ test('cross-paragraph and element-boundary selections do not duplicate selected 
     range.selectNodeContents(doc.querySelector('p'));
     assert.equal(context(range), '前文甲乙');
   }
+});
+test('dictionary text and its context omit ruby readings without moving either selection endpoint', () => {
+  const {window} = new JSDOM('<p>(地名) <ruby>東<rp>(</rp><rt>とう</rt><rp>)</rp></ruby>京と<ruby>山<rt>やま</rt></ruby></p>');
+  const doc = window.document, range = doc.createRange();
+  const start = doc.querySelector('ruby').firstChild, end = doc.querySelector('ruby').nextSibling;
+  range.setStart(start, 0); range.setEnd(end, 1);
+  assert.equal(selectionText(range), '東京');
+  assert.equal(context(range), '(地名) 東京と山');
+  assert.equal(range.startContainer, start); assert.equal(range.endContainer, end);
+  assert.equal(range.toString(), '東(とう)京');
+  window.close();
 });

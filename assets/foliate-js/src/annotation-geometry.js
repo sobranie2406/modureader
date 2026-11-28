@@ -40,15 +40,25 @@ export const annotationRangeRects = (range, textOnly = false) => {
     const root = range.commonAncestorContainer
     const walker = doc.createTreeWalker(root, 4 | 8)
     const rects = []
-    for (let node = root.nodeType === 3 || root.nodeType === 4 ? root : walker.nextNode();
-        node; node = walker.nextNode()) {
-        if (!range.intersectsNode(node)) continue
+    const isText = node => node.nodeType === 3 || node.nodeType === 4
+    let first = range.startContainer
+    if (!isText(first)) {
+        if (range.startOffset < first.childNodes.length) first = first.childNodes[range.startOffset]
+        else {
+            while (first !== root && !first.nextSibling) first = first.parentNode
+            if (first === root) return []
+            first = first.nextSibling
+        }
+    }
+    walker.currentNode = first
+    for (let node = isText(first) ? first : walker.nextNode(); node; node = walker.nextNode()) {
+        if (range.comparePoint(node, 0) > 0) break
         const part = doc.createRange()
-        part.selectNodeContents(node)
-        if (part.compareBoundaryPoints(0, range) < 0) part.setStart(range.startContainer, range.startOffset)
-        if (part.compareBoundaryPoints(2, range) > 0) part.setEnd(range.endContainer, range.endOffset)
+        part.setStart(node, node === range.startContainer ? range.startOffset : 0)
+        part.setEnd(node, node === range.endContainer ? range.endOffset : node.length)
         if (!part.collapsed) for (const r of part.getClientRects())
             if (r.width > 0 && r.height > 0) rects.push(annotationRect(r, p => p))
+        if (node === range.endContainer) break
     }
     const merged = []
     for (const r of rects.sort((a, b) => a.top - b.top || a.left - b.left)) {

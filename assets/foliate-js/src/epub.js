@@ -512,6 +512,31 @@ class Encryption {
     }
 }
 
+function markStandaloneCover(doc, item, { firstLinearId, declaredCover }) {
+    const body = doc.body
+    if (!body) return
+    body.removeAttribute('data-modu-standalone-cover')
+    const coverType = el => (el.getAttributeNS(NS.EPUB, 'type') ?? el.getAttribute('epub:type') ?? '').split(/\s+/).includes('cover')
+        || el.getAttribute('role') === 'doc-cover'
+    const namedCover = !declaredCover && item.id === firstLinearId
+        && (/^cover$/i.test(item.id) || /(?:^|\/)cover\.x?html?$/i.test(item.href))
+    const declared = item.isCoverPage || item === declaredCover || namedCover || coverType(body)
+        || Array.from(body.querySelectorAll('[*|type~="cover"], [epub\\:type~="cover"], [role="doc-cover"]')).some(coverType)
+    if (!declared && (item.id !== firstLinearId || !declaredCover)) return
+    const pictures = [...body.querySelectorAll('img, svg')].filter(el => !el.parentElement?.closest('svg'))
+    if (pictures.length !== 1 || body.querySelector('video, audio, object, iframe, table, math, canvas, input, button, hr')) return
+    if (!declared) {
+        const picture = pictures[0]
+        const image = picture.localName === 'img' ? picture : picture.querySelector('image')
+        const src = image?.getAttribute('src') || image?.getAttribute('href') || image?.getAttributeNS(NS.XLINK, 'href')
+        if (!src || resolveURL(src, item.href) !== declaredCover.href) return
+    }
+    const walker = doc.createTreeWalker(body, 4)
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+        if (node.data.trim() && !node.parentElement.closest('svg, style, script')) return
+    body.setAttribute('data-modu-standalone-cover', '')
+}
+
 class Resources {
     constructor({ opf, resolveHref }) {
         this.opf = opf
@@ -531,6 +556,7 @@ class Resources {
         this.spine = $$itemref
             .map(getAttributes('idref', 'id', 'linear', 'properties'))
             .map(item => (item.properties = item.properties?.split(/\s/), item))
+        this.firstLinearId = this.spine.find(item => item.linear !== 'no')?.idref
         this.pageProgressionDirection = $spine
             .getAttribute('page-progression-direction')
 
@@ -548,12 +574,12 @@ class Resources {
             }))
 
         // Try to find cover image, store XHTML cover page separately
-        const coverCandidate = this.getItemByProperty('cover-image')
+        this.declaredCover = this.getItemByProperty('cover-image')
             // EPUB 2 compat
             ?? this.getItemByID($$$(opf, 'meta')
                 .find(filterAttribute('name', 'cover'))
                 ?.getAttribute('content'))
-            // Guide reference
+        const coverCandidate = this.declaredCover
             ?? this.getItemByHref(this.guide
                 ?.find(ref => ref.type.includes('cover'))?.href)
             // Common cover ID patterns (case-insensitive)
@@ -626,6 +652,7 @@ class Loader {
     constructor({ loadText, loadBlob, resources }) {
         this.loadText = loadText
         this.loadBlob = loadBlob
+        this.resources = resources
         this.manifest = resources.manifest
         this.assets = resources.manifest
         this.resolveKindleFont = createKindleFontResolver(this.manifest)
@@ -765,6 +792,7 @@ class Loader {
                 doc = new DOMParser().parseFromString(str, item.mediaType)
             }
             sanitizeBookDocument(doc, this.allowScript)
+            markStandaloneCover(doc, item, this.resources)
             // replace hrefs in XML processing instructions
             // this is mainly for SVGs that use xml-stylesheet
             if ([MIME.XHTML, MIME.SVG].includes(item.mediaType)) {
@@ -785,7 +813,7 @@ class Loader {
             // TODO: srcset?
             const replace = async (el, attr) => el.setAttribute(attr,
                 await this.loadHref(el.getAttribute(attr), href, parents))
-            for (const el of doc.querySelectorAll('link[href]')) await replace(el, 'href')
+            for (const el of doc.querySelectorAll('link[href], svg image[href]')) await replace(el, 'href')
             for (const el of doc.querySelectorAll('[src]')) await replace(el, 'src')
             for (const el of doc.querySelectorAll('[poster]')) await replace(el, 'poster')
             for (const el of doc.querySelectorAll('object[data]')) await replace(el, 'data')
@@ -1007,6 +1035,11 @@ ${doc.querySelector('parsererror').innerText}`)
             console.warn(e)
         }
         this.landmarks ??= this.resources.guide
+        for (const ref of [...(this.resources.guide ?? []), ...(this.landmarks ?? [])]) {
+            if (!ref.type?.includes('cover') || !ref.href) continue
+            const item = this.resources.getItemByHref(ref.href.split('#')[0])
+            if (item) item.isCoverPage = true
+        }
 
         const { metadata, rendition, media } = getMetadata(opf)
         this.rendition = rendition

@@ -22,7 +22,7 @@ function fixture(ready = Promise.resolve(), waitForFonts = waitForReaderFonts) {
   const timers = new Map(); let id = 0;
   const Harness = runInNewContext(`class Harness {
     #destroyed = false; #cancelLoad; #cleanup = [];
-    #iframe; #vertical; #rtl; #writingMode; #layout = {};
+    #iframe; #vertical; #rtl; #writingMode; #coverImage; #layout = {};
     #contentRange = {selectNodeContents(){}}; #observer = {observe(){}};
     constructor(doc) {
       this.#iframe = new EventTarget(); this.#iframe.style = {};

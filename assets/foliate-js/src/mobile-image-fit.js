@@ -1,4 +1,3 @@
-// Only the mobile Flutter host enables this reflowable-book adaptation.
 const originals = new WeakMap();
 const properties = ['width', 'height', 'min-width', 'min-height', 'max-width',
   'max-height', 'object-fit', 'box-sizing', 'break-inside', 'page-break-inside', 'overflow'];
@@ -40,7 +39,7 @@ export function fitMobileImages(doc, layout, vertical = false) {
     for (let parent = el.parentElement; parent && parent !== doc.body; parent = parent.parentElement) {
       // Do not resize general text containers or tables. Figure captions are
       // allowed; fixed figure boxes otherwise crop the image even after fitting.
-      if (!['DIV', 'P', 'SPAN', 'A', 'FIGURE', 'PICTURE'].includes(parent.tagName)) break;
+      if (!['div', 'p', 'span', 'a', 'figure', 'picture'].includes(parent.localName)) break;
       const walker = doc.createTreeWalker(parent, doc.defaultView.NodeFilter.SHOW_TEXT);
       let hasText = false;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -79,4 +78,36 @@ export function fitMobileImages(doc, layout, vertical = false) {
       'break-inside': 'avoid', 'page-break-inside': 'avoid',
     });
   }
+}
+
+// The image keeps its own hit area so taps in the letterbox still reach the page.
+export function fitStandaloneCover(image, { width, height }) {
+  const body = image.ownerDocument.body;
+  const svg = image.localName === 'svg';
+  let w = image.naturalWidth, h = image.naturalHeight;
+  if (svg) {
+    const box = image.viewBox?.baseVal;
+    w = box?.width; h = box?.height;
+    const rasters = image.querySelectorAll('image');
+    const raster = rasters.length === 1 ? rasters[0] : null;
+    if (!(w > 0 && h > 0)) {
+      const dimension = axis => [image, raster].map(el => el?.[axis]?.baseVal)
+        .find(value => value && value.unitType !== 2 && value.value > 0)?.value;
+      w = dimension('width'); h = dimension('height');
+      if (w > 0 && h > 0) image.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    }
+    image.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    raster?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }
+  const scale = w > 0 && h > 0 ? Math.min(width / w, height / h) : 0;
+  set(body, { position: 'relative', display: 'block', margin: '0', padding: '0', border: '0',
+    width: `${width}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0',
+    'max-width': 'none', 'max-height': 'none', 'box-sizing': 'border-box' });
+  for (let el = image.parentElement; el && el !== body; el = el.parentElement)
+    set(el, { display: 'contents', position: 'static', transform: 'none' });
+  set(image, { position: 'absolute', top: '0', right: '0', bottom: '0', left: '0',
+    display: 'block', margin: 'auto', padding: '0', border: '0', transform: 'none',
+    width: `${scale ? w * scale : width}px`, height: `${scale ? h * scale : height}px`,
+    'min-width': '0', 'min-height': '0', 'max-width': '100%', 'max-height': '100%',
+    'object-fit': 'contain', 'object-position': 'center', 'box-sizing': 'border-box' });
 }

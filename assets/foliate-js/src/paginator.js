@@ -1,4 +1,4 @@
-import { fitMobileImages } from './mobile-image-fit.js'
+import { fitMobileImages, fitStandaloneCover } from './mobile-image-fit.js'
 import { touchPageDirection } from './touch-paging.js'
 import { waitForReaderFonts, clearReaderFontFallback } from './reader-font-ready.js'
 import { captureBookFontFamilies } from './reader-fonts.js'
@@ -232,6 +232,7 @@ class View {
   #element = document.createElement('div')
   #iframe = document.createElement('iframe')
   #contentRange = document.createRange()
+  #coverImage
   #overlayer
   #vertical = false
   #rtl = false
@@ -274,6 +275,7 @@ class View {
   get document() {
     return this.#iframe.contentDocument
   }
+  get standaloneCover() { return !!this.#coverImage }
   get layoutRevision() { return this.#layoutRevision }
   cancelLoad() { this.#cancelLoad?.() }
   async load(src, afterLoad, beforeRender) {
@@ -312,6 +314,8 @@ class View {
           processing = true
           timing('chapter_document', started)
           const preparing = Date.now()
+          this.#coverImage = doc.body.hasAttribute?.('data-modu-standalone-cover')
+            ? doc.body.querySelector('img, svg') : null
           afterLoad?.(doc)
 
           // it needs to be visible for Firefox to get computed style
@@ -350,7 +354,7 @@ class View {
           this.#cleanup.push(() => doc.removeEventListener('modu-translation-layout', translationChanged))
           // Lazy images can obtain their intrinsic dimensions after pagination.
           const refit = () => {
-            if (this.#layout.mobileImageFit) { this.setImageSize(); this.expand(); }
+            if (this.#coverImage || this.#layout.mobileImageFit) { this.setImageSize(); this.expand(); }
           }
           doc.addEventListener('load', refit, true)
           doc.addEventListener('loadedmetadata', refit, true)
@@ -393,6 +397,8 @@ class View {
     const resetting = Date.now()
     for (const animation of this.#element.getAnimations?.() ?? []) animation.cancel()
     resetPageAlignment(this.document)
+    if (this.#coverImage) layout = { ...layout, columnWidth: this.#vertical ? layout.height : layout.width,
+      topMargin: 0, bottomMargin: 0, margin: 0, gap: 0, divisor: 1 }
     this.#column = layout.flow !== 'scrolled'
     this.#layout = layout
     timing?.('layout_reset', resetting)
@@ -419,7 +425,7 @@ class View {
     this.setImageSize()
     timing?.('layout_styles', styling)
     const spacing = Date.now()
-    if (!vertical && !this.#rtl) fitTextLineSpacing(doc, height)
+    if (!this.#coverImage && !vertical && !this.#rtl) fitTextLineSpacing(doc, height)
     timing?.('layout_spacing', spacing)
     const expanding = Date.now()
     this.expand()
@@ -462,20 +468,22 @@ class View {
     this.setImageSize()
     timing?.('layout_styles', styling)
     const spacing = Date.now()
-    if (!vertical && !this.#rtl) fitTextLineSpacing(doc)
+    if (!this.#coverImage && !vertical && !this.#rtl) fitTextLineSpacing(doc)
     timing?.('layout_spacing', spacing)
-    const extent = alignPaginatedText(doc, { width, height, gap, columnWidth, topMargin, bottomMargin },
+    const extent = this.#coverImage ? this.#size : alignPaginatedText(doc, { width, height, gap, columnWidth, topMargin, bottomMargin },
       vertical || this.#rtl, timing, () => this.#measureColumnExtent())
     const expanding = Date.now()
     this.expand(true, extent)
     timing?.('layout_expand', expanding)
   }
   setImageSize() {
+    if (this.#coverImage) return fitStandaloneCover(this.#coverImage, this.#layout)
     if (this.#layout.mobileImageFit) {
       fitMobileImages(this.document, this.#layout, this.#vertical)
       return
     }
-    const { width, height, margin, columnWidth } = this.#layout
+    const { width, height, topMargin, bottomMargin, columnWidth } = this.#layout
+    const inset = topMargin + bottomMargin
     const vertical = this.#vertical
     const doc = this.document
     for (const el of doc.body.querySelectorAll('img, svg, video')) {
@@ -484,14 +492,14 @@ class View {
       // Cap max-width to the column width to prevent images from overflowing
       // into the next page when the EPUB embeds a large inline max-width value.
       const effectiveMaxWidth = vertical
-        ? `${width - margin * 2}px`
+        ? `${Math.max(1, width - inset)}px`
         : columnWidth
           ? `${columnWidth}px`
           : (maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%')
       setStylesImportant(el, {
         'max-height': vertical
           ? (maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%')
-          : `${height - margin * 2}px`,
+          : `${Math.max(1, height - inset)}px`,
         'max-width': effectiveMaxWidth,
         'object-fit': 'contain',
         'page-break-inside': 'avoid',
@@ -516,7 +524,7 @@ class View {
     if (this.#column) {
       const side = this.#vertical ? 'height' : 'width'
       const otherSide = this.#vertical ? 'width' : 'height'
-      const contentSize = measuredExtent ?? this.#measureColumnExtent()
+      const contentSize = this.#coverImage ? this.#size : measuredExtent ?? this.#measureColumnExtent()
       const pageCount = Math.ceil(contentSize / this.#size)
       const expandedSize = pageCount * this.#size
       this.#element.style.padding = '0'
@@ -719,6 +727,9 @@ export class Paginator extends HTMLElement {
             grid-column: 1 / -1;
             grid-row: 2;
             overflow: auto;
+        }
+        :host([flow="scrolled"]) #top.standalone-cover #container {
+            grid-row: 1 / -1;
         }
         #header {
             grid-column: 3 / 4;
@@ -937,6 +948,8 @@ export class Paginator extends HTMLElement {
     this.#vertical = vertical
     this.#rtl = rtl
     this.#top.classList.toggle('vertical', vertical)
+    const current = this.#continuous?.current?.view ?? this.#view
+    this.#top.classList.toggle('standalone-cover', !!current?.standaloneCover)
 
     // set background to `doc` background
     // this is needed because the iframe does not fill the whole element
@@ -953,7 +966,7 @@ export class Paginator extends HTMLElement {
 
     const layout = this.#measureLayout(vertical, width, height)
     const { flow, margin, gap, maxInlineSize, divisor } = layout
-    this.#margin = margin
+    this.#margin = current?.standaloneCover ? 0 : margin
     if (flow === 'scrolled') {
       // Notes scroll along their block axis only: extra vertical-text columns
       // extend left/right; horizontal text extends down. Leave book flow alone.
@@ -2092,6 +2105,8 @@ export class Paginator extends HTMLElement {
       activate: entry => {
         this.#view = entry.view
         this.#index = entry.index
+        if (entry === this.#continuous.current)
+          this.#top.classList.toggle('standalone-cover', entry.view.standaloneCover)
         const detail = { doc: entry.view.document, index: entry.index }
         if (!entry.activated) {
           this.dispatchEvent(new CustomEvent('load', { detail }))

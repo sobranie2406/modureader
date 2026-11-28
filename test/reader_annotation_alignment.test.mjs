@@ -7,6 +7,24 @@ const read=name=>readFile(new URL(`../assets/foliate-js/src/${name}.js`,import.m
 const geometry=await read('annotation-geometry');
 const {annotationPointMapper,annotationRect,annotationRangeRects}=await import(`data:text/javascript;base64,${Buffer.from(geometry).toString('base64')}`);
 const {JSDOM}=createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+test('small ranges in long paragraphs measure only the selected inline nodes', () => {
+  const {window} = new JSDOM('<p>' + '<span>ab</span>'.repeat(300) + '</p>');
+  const doc = window.document, spans = doc.querySelectorAll('span');
+  const tree = doc.createTreeWalker.bind(doc);
+  let steps = 0;
+  doc.createTreeWalker = (...args) => {
+    const walker = tree(...args), next = walker.nextNode.bind(walker);
+    walker.nextNode = () => { steps++; return next(); };
+    return walker;
+  };
+  const fragments = [];
+  window.Range.prototype.getClientRects = function () { fragments.push(this.toString()); return []; };
+  const range = doc.createRange();
+  range.setStart(spans[199], 1); range.setEnd(spans[201].firstChild, 1);
+  annotationRangeRects(range, true);
+  assert.deepEqual(fragments, ['ab','a']); assert.ok(steps <= 3, String(steps));
+  window.close();
+});
 test('PDF overlays inside the page use local coordinates, not the cropped/rotated outer iframe',()=>{
   const doc={defaultView:{frameElement:{getBoundingClientRect:()=>{throw Error('must not apply outer transform twice')}}}};
   const svg={ownerDocument:doc,getScreenCTM:()=>({inverse:()=>({a:1,b:0,c:0,d:1,e:0,f:72})})};
