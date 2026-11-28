@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:dio/dio.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
@@ -53,10 +52,8 @@ class MoonplusImporter {
     try {
       books.addAll(MoonplusBooksSync.decodeBytes(
           await client.read(MoonplusPaths.catalog)));
-    } on FormatException catch (error) {
+    } on Object catch (error) {
       warnings.add('书目读取失败：$error');
-    } on DioException catch (error) {
-      warnings.add('书目连接失败：$error');
     }
 
     final progress = <String, MoonplusProgress>{};
@@ -149,21 +146,24 @@ class MoonplusImporter {
     for (final book in books) {
       final fileName = MoonplusPaths.sidecarKey(book.filename);
       final temporary = File('${cache.path}/$id-$fileName');
+      final extension = fileName.contains('.')
+          ? '.${fileName.split('.').last.toLowerCase()}'
+          : '.epub';
+      final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
+          ? extension
+          : '.epub';
+      await Directory('${targetRoot.path}/file').create(recursive: true);
       try {
         await client.downloadBook(book.filename, temporary);
         final hash = await _hashFile(temporary);
-        final extension = fileName.contains('.')
-            ? '.${fileName.split('.').last.toLowerCase()}'
-            : '.epub';
-        final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
-            ? extension
-            : '.epub';
-        final relative = 'file/moonplus-$id-${hash.substring(0, 12)}$safeExtension';
-        final destination = File('${targetRoot.path}/$relative');
-        await destination.parent.create(recursive: true);
-        if (!await destination.exists()) await temporary.rename(destination.path);
+        final hashedRelative =
+            'file/moonplus-$id-${hash.substring(0, 12)}$safeExtension';
+        final hashedDestination = File('${targetRoot.path}/$hashedRelative');
+        if (!await hashedDestination.exists()) {
+          await temporary.rename(hashedDestination.path);
+        }
         hashes[book.filename] = hash;
-        paths[book.filename] = relative;
+        paths[book.filename] = hashedRelative;
       } on Object catch (error) {
         missing.add(book.filename);
         warnings.add('书籍下载失败：${book.filename}：$error');

@@ -60,7 +60,7 @@ abstract final class MoonplusProgressCodec {
       chapterIndex: chapter,
       volume: volume,
       offset: offset,
-      fraction: (percent.clamp(0, 100) as num) / 100,
+      fraction: percent.clamp(0, 100) / 100,
     );
   }
 

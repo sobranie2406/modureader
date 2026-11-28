@@ -17,7 +17,7 @@ class MoonplusStatRow {
     required this.duration,
     required this.totalPages,
     this.eventCount,
-    this.lastTime,
+    this.lastTime = 0,
   });
 
   final String filename;
