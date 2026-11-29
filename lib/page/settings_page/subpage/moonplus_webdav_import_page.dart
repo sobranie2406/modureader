@@ -54,6 +54,15 @@ class _MoonplusWebdavImportPageState
 
   String _t(String zh, String en) => _zh ? zh : en;
 
+  /// 只在出错时显示前几帧，便于定位「type 'Null' is not a subtype...」来自哪里。
+  String _stackHint(StackTrace stack) => stack
+      .toString()
+      .split('\n')
+      .where((line) => line.trim().isNotEmpty)
+      .take(4)
+      .map((line) => line.trim())
+      .join('\n');
+
   void _clearReports() {
     _result = null;
     _exportResult = null;
@@ -85,10 +94,11 @@ class _MoonplusWebdavImportPageState
         return null;
       }
       return (client, connection);
-    } catch (error) {
+    } catch (error, stack) {
       client.close();
       if (mounted) {
-        setState(() => _error = _t('连接坚果云失败：$error', 'WebDAV failed: $error'));
+        setState(() => _error = _t('连接坚果云失败：$error\n${_stackHint(stack)}',
+            'WebDAV failed: $error\n${_stackHint(stack)}'));
       }
       return null;
     }
@@ -146,9 +156,10 @@ class _MoonplusWebdavImportPageState
       ref.invalidate(bookmarkProvider);
       ref.invalidate(tagListProvider);
       ref.read(syncDatabaseRevisionProvider.notifier).state++;
-    } catch (error) {
+    } catch (error, stack) {
       if (mounted) {
-        setState(() => _error = _t('导入失败：$error', 'Import failed: $error'));
+        setState(() => _error = _t('导入失败：$error\n${_stackHint(stack)}',
+            'Import failed: $error\n${_stackHint(stack)}'));
       }
     } finally {
       client.close();
@@ -194,9 +205,10 @@ class _MoonplusWebdavImportPageState
           _status = null;
         });
       }
-    } catch (error) {
+    } catch (error, stack) {
       if (mounted) {
-        setState(() => _error = _t('写回失败：$error', 'Export failed: $error'));
+        setState(() => _error =
+            _t('写回失败：$error\n${_stackHint(stack)}', 'Export failed: $error\n${_stackHint(stack)}'));
       }
     } finally {
       client.close();

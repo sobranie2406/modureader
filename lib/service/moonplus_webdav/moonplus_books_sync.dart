@@ -94,19 +94,60 @@ abstract final class MoonplusBooksSync {
   }
 
   static List<MoonplusBookEntry> decodeText(String text) =>
-      decodeBytes(utf8.encode(text));
+      decodeBytes(Uint8List.fromList(utf8.encode(text)));
 
+  /// 服务端可能给明文、zlib、gzip，或带 BOM 的 JSON；逐个试。
+  ///
+  /// 都不行时把长度和开头字节写进异常，这样真机样本对不上时一眼能看出是
+  /// HTML 错误页、UTF-16，还是别的压缩格式，而不用猜。
   static Object? _decodeJson(Uint8List bytes) {
-    try {
-      return jsonDecode(utf8.decode(bytes, allowMalformed: true));
-    } on FormatException {
-      // 明文解析失败再按 zlib 解压；解压尺寸未知，由 archive 逐步扩容。
+    final candidates = <String, List<int>>{'原文': bytes};
+
+    if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
       try {
-        final inflated = ZLibDecoder().decodeBytes(bytes);
-        return jsonDecode(utf8.decode(inflated, allowMalformed: true));
+        candidates['gzip'] = GZipDecoder().decodeBytes(bytes);
       } on Object {
-        throw const FormatException('月读书目既不是 JSON 也不是 zlib 压缩 JSON');
+        // 不是 gzip，继续试别的。
       }
     }
+    if (bytes.length > 2 && (bytes[0] & 0x0f) == 8) {
+      try {
+        candidates['zlib'] = ZLibDecoder().decodeBytes(bytes);
+      } on Object {
+        // 不是 zlib，继续试别的。
+      }
+    }
+
+    final errors = <String>[];
+    for (final entry in candidates.entries) {
+      final text = _utf8Text(Uint8List.fromList(entry.value));
+      try {
+        return jsonDecode(text);
+      } on Object catch (error) {
+        errors.add('${entry.key}:${error.runtimeType}');
+      }
+    }
+    throw FormatException(
+        '月读书目无法识别（${bytes.length} 字节，开头 ${_hex(bytes)}；${errors.join(' ')}）');
   }
+
+  /// 去掉 UTF-8 BOM 与首尾空白；没有可打印内容时保留原文让错误更明显。
+  static String _utf8Text(Uint8List bytes) {
+    var start = 0;
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xef &&
+        bytes[1] == 0xbb &&
+        bytes[2] == 0xbf) {
+      start = 3;
+    }
+    return utf8
+        .decode(bytes, allowMalformed: true, start: start)
+        .replaceFirst(RegExp(r'^\uFEFF'), '')
+        .trim();
+  }
+
+  static String _hex(Uint8List bytes) => bytes
+      .take(12)
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join(' ');
 }

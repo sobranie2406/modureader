@@ -58,6 +58,16 @@ abstract final class MoonplusPaths {
   static String stableId(String relativePath) =>
       '$stableIdPrefix$relativePath';
 
+  /// 月读 WebDAV 连通性测试会留下 `__probe.po`，书目版本标记也不是书。
+  /// 这些文件不能被当成一本书导入。
+  static bool isIgnoredSidecar(String filename) {
+    final name = sidecarKey(filename).toLowerCase();
+    return name.startsWith('__probe') ||
+        name.startsWith('books_sync_version') ||
+        name == 'thumbs.db' ||
+        name == '.ds_store';
+  }
+
   /// 与月读 `safeRel` 一致：拒绝绝对路径、反斜杠、空段和 `.`/`..`。
   static bool isSafeRelativePath(String value) {
     if (value.isEmpty ||

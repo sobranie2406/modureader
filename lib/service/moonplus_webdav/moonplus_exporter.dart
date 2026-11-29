@@ -82,7 +82,9 @@ class MoonplusExporter {
     for (final row in rows) {
       final filePath = (row['file_path'] as String?) ?? '';
       final name = filePath.split('/').last;
-      if (name.isEmpty || !MoonplusPaths.isSafeRelativePath(name)) {
+      if (name.isEmpty ||
+          !MoonplusPaths.isSafeRelativePath(name) ||
+          MoonplusPaths.isIgnoredSidecar(name)) {
         skipped.add(filePath);
         continue;
       }

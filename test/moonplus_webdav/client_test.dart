@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:modu_reader/service/moonplus_webdav/moonplus_books_sync.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_layout.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_ledger.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_paths.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_webdav_client.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 
@@ -96,6 +102,35 @@ void main() {
     test('没找到时 summary 明确说明', () {
       const layout = MoonplusLayout(prefix: '', found: false, lines: []);
       expect(layout.summary, contains('没有找到'));
+    });
+  });
+
+  group('书目解码容错', () {
+    test('UTF-8 BOM 与首尾空白不影响解析', () {
+      final json = utf8.encode('  [{"filename":"a.epub","bookName":"A"}]  ');
+      final bytes = Uint8List.fromList(<int>[0xef, 0xbb, 0xbf, ...json]);
+      expect(MoonplusBooksSync.decodeBytes(bytes).single.filename, 'a.epub');
+    });
+
+    test('gzip 压缩的 JSON 也能读', () {
+      final json = utf8.encode('[{"filename":"b.epub"}]');
+      final bytes = Uint8List.fromList(GZipEncoder().encode(json));
+      expect(MoonplusBooksSync.decodeBytes(bytes).single.filename, 'b.epub');
+    });
+
+    test('认不出来时异常里带字节前缀，便于定位真机样本', () {
+      final bytes = Uint8List.fromList(utf8.encode('<html>404</html>'));
+      expect(
+        () => MoonplusBooksSync.decodeBytes(bytes),
+        throwsA(isA<FormatException>().having(
+            (e) => e.toString(), 'message', contains('3c 68 74'))),
+      );
+    });
+
+    test('WebDAV 探测文件不会被当成一本书', () {
+      expect(MoonplusPaths.isIgnoredSidecar('__probe.po'), isTrue);
+      expect(MoonplusPaths.isIgnoredSidecar('books_sync_version'), isTrue);
+      expect(MoonplusPaths.isIgnoredSidecar('测试.epub'), isFalse);
     });
   });
 

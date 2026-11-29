@@ -64,7 +64,11 @@ class MoonplusImporter {
 
     final progress = <String, MoonplusProgress>{};
     for (final entry in await _safeList(client, MoonplusPaths.cacheDir, warnings)) {
-      if (entry.isDirectory || !entry.name.endsWith('.po')) continue;
+      if (entry.isDirectory ||
+          !entry.name.endsWith('.po') ||
+          MoonplusPaths.isIgnoredSidecar(entry.name)) {
+        continue;
+      }
       final key = entry.name.substring(0, entry.name.length - 3);
       try {
         final raw =

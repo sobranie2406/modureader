@@ -60,7 +60,11 @@ class MoonplusPuller {
     final signatures = <String, String>{};
 
     for (final entry in await client.list(MoonplusPaths.cacheDir)) {
-      if (entry.isDirectory || !entry.name.endsWith('.po')) continue;
+      if (entry.isDirectory ||
+          !entry.name.endsWith('.po') ||
+          MoonplusPaths.isIgnoredSidecar(entry.name)) {
+        continue;
+      }
       final name = entry.name.substring(0, entry.name.length - 3);
       final known = ledger[name];
       final mtime = entry.modifiedAt?.millisecondsSinceEpoch;
