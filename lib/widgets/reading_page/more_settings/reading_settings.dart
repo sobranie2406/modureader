@@ -905,7 +905,6 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                       padding: const EdgeInsets.all(12),
                       child: Column(children: [
                         writingMode(),
-                        translationMode(),
                         columnCount(),
                         columnThreshold(),
                         convertChinese(),

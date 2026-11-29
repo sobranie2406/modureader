@@ -48,6 +48,9 @@ void main() {
         if (!readerMenu && section != 'other') {
           expect(find.byType(Divider), findsWidgets);
         }
+        if (section == 'reading') {
+          expect(find.text('翻译模式'), readerMenu ? findsNothing : findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
       });
     }
