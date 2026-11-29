@@ -140,8 +140,9 @@ abstract final class MoonplusBooksSync {
         bytes[2] == 0xbf) {
       start = 3;
     }
+    final body = start == 0 ? bytes : Uint8List.sublistView(bytes, start);
     return utf8
-        .decode(bytes, allowMalformed: true, start: start)
+        .decode(body, allowMalformed: true)
         .replaceFirst(RegExp(r'^\uFEFF'), '')
         .trim();
   }
