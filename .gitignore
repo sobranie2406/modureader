@@ -134,3 +134,6 @@ google_service_account.json
 # tree small and let "pack then import" stay the one way to obtain a package.
 /docs/examples/plugins/dist/
 
+
+# Local build outputs handed to the user; keep them out of the public repo.
+/modu-build-moonplus/
