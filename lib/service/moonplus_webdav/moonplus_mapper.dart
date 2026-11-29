@@ -118,7 +118,7 @@ class MoonplusRecordMapper {
       // 用专属前缀标记「这是从月读导入的时长」：
       //
       // - 写回月读时按这个前缀排除，避免 Kindle 把同一段时长算两遍；
-      // - 不与迁移期的 `legacy:` 基线撞同一个 sync_id，导入时长不会被
+      // - 不与迁移期的 `moonplus:` 基线撞同一个 sync_id，导入时长不会被
       //   「旧基线取最大值」的规则吞掉。
       final id = '${MoonplusIdentity.importedTimePrefix}${_hash([key, date])}';
       final bucket = totals.putIfAbsent(
