@@ -9,10 +9,12 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/providers/sync_database_revision.dart';
 import 'package:modu_reader/providers/tb_groups.dart';
 import 'package:modu_reader/providers/tags.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_auto_sync.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_epub_locator.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_exporter.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_importer.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_layout.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_ledger.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_webdav_client.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
@@ -38,6 +40,15 @@ class _MoonplusWebdavImportPageState
   MoonplusLayout? _layout;
   MoonplusImportResult? _result;
   MoonplusExportResult? _exportResult;
+  bool? _autoSync;
+
+  @override
+  void initState() {
+    super.initState();
+    MoonplusAutoSync.isEnabled().then((value) {
+      if (mounted) setState(() => _autoSync = value);
+    });
+  }
 
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
@@ -119,8 +130,10 @@ class _MoonplusWebdavImportPageState
     }
     final client = handle.$1;
     try {
+      final ledger = await MoonplusLedger.load(handle.$2);
       final result = await MoonplusImporter(
-              await DBHelper().database, await getAnxDocumentDir())
+              await DBHelper().database, await getAnxDocumentDir(),
+              ledger: ledger)
           .import(client);
       if (!mounted) return;
       setState(() {
@@ -159,6 +172,7 @@ class _MoonplusWebdavImportPageState
     }
     final client = handle.$1;
     try {
+      final ledger = await MoonplusLedger.load(handle.$2);
       final root = await getAnxDocumentDir();
       final result = await MoonplusExporter(
         await DBHelper().database,
@@ -171,7 +185,9 @@ class _MoonplusWebdavImportPageState
           }
           return MoonplusEpubLocator.parse(await file.readAsBytes());
         },
+        ledger: ledger,
       ).exportAll();
+      await ledger.save();
       if (mounted) {
         setState(() {
           _exportResult = result;
@@ -231,6 +247,23 @@ class _MoonplusWebdavImportPageState
             icon: const Icon(Icons.travel_explore),
             label: Text(ModuStrings.text(
                 context, '检查 WebDAV 目录', 'Check WebDAV layout')),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _autoSync ?? false,
+            onChanged: _autoSync == null
+                ? null
+                : (value) async {
+                    await MoonplusAutoSync.setEnabled(value);
+                    if (mounted) setState(() => _autoSync = value);
+                  },
+            title: Text(ModuStrings.text(
+                context, '回到前台时自动同步位置', 'Sync positions when app resumes')),
+            subtitle: Text(ModuStrings.text(
+                context,
+                '只交换阅读位置：不下载书、不动书目与统计，最短间隔 3 分钟。',
+                'Positions only: no book downloads, no catalog or stats changes, at most every 3 minutes.')),
           ),
           if (layout != null) ...[
             const SizedBox(height: 8),

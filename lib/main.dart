@@ -1,4 +1,5 @@
 import 'package:modu_reader/service/sync/app_lifecycle_sync.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_auto_sync.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/service/receive_file/external_book_inbox.dart';
@@ -462,6 +463,8 @@ class _MyAppState extends ConsumerState<MyApp>
       if (AnxPlatform.isIOS) {
         Server().start();
       }
+      // 月读兼容模块自己判断开关、凭据和间隔；这里只是给它一个时机。
+      unawaited(MoonplusAutoSync.runIfDue());
     }
     _lifecycleSync.update(state);
   }

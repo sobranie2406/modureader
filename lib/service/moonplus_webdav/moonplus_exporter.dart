@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'moonplus_books_sync.dart';
 import 'moonplus_epub_locator.dart';
+import 'moonplus_ledger.dart';
 import 'moonplus_paths.dart';
 import 'moonplus_progress.dart';
 import 'moonplus_webdav_client.dart';
@@ -14,6 +15,7 @@ class MoonplusExportResult {
     required this.written,
     required this.skipped,
     this.notInCatalog = 0,
+    this.unchanged = 0,
     this.failed = const [],
   });
 
@@ -25,6 +27,9 @@ class MoonplusExportResult {
   /// 月读书目里没有这本，写 `.po` 也没人能读到。
   final int notInCatalog;
 
+  /// 位置没变，连请求都没发。
+  final int unchanged;
+
   /// 写入报错的书（附原因）；单本失败不影响其余书。
   final List<String> failed;
 }
@@ -34,13 +39,16 @@ class MoonplusExportResult {
 /// 只在默读位置比云端更新时覆盖，避免 Kindle 刚读过的数据被旧位置拉回。
 /// 转换失败时退化为「只写百分比」，不把错误 CFI 塞进月读。
 class MoonplusExporter {
-  MoonplusExporter(this.db, this.client, this.locatorFor);
+  MoonplusExporter(this.db, this.client, this.locatorFor, {this.ledger});
 
   final Database db;
   final MoonplusWebdavClient client;
 
   /// 输入 `tb_books.file_path`（相对资源路径），返回可解析的 EPUB 定位器。
   final Future<MoonplusEpubLocator?> Function(String filePath) locatorFor;
+
+  /// 记录了「上次写出去的位置」时，没变的书直接跳过，不发请求。
+  final MoonplusLedger? ledger;
 
   Future<MoonplusExportResult> exportAll() async {
     // 只写月读书目里有的书：`books.sync` 才是月读的入口，凭空建 `.po`
@@ -70,6 +78,7 @@ class MoonplusExporter {
     final failed = <String>[];
     var written = 0;
     var notInCatalog = 0;
+    var unchanged = 0;
     for (final row in rows) {
       final filePath = (row['file_path'] as String?) ?? '';
       final name = filePath.split('/').last;
@@ -81,12 +90,23 @@ class MoonplusExporter {
         notInCatalog++;
         continue;
       }
+      final cfi = (row['position'] as String?) ?? '';
+      final fraction = ((row['fraction'] as num?) ?? 0).clamp(0, 1).toDouble();
+      final signature = '$cfi|${fraction.toStringAsFixed(4)}';
+      final known = ledger?[name];
+      if (known != null && known.po.isNotEmpty && known.sig == signature) {
+        unchanged++;
+        continue;
+      }
+
       final remotePath = '${MoonplusPaths.cacheDir}/$name.po';
       final localClock = (row['clock'] as num?)?.toInt() ?? 0;
       try {
         final remoteRaw = await client.read(remotePath);
         final remote = MoonplusProgressCodec.tryDecode(utf8.decode(remoteRaw));
         if (remote != null && remote.updatedAtMs > localClock) {
+          // Kindle 上的进度更新更晚，保留云端版本并把签名对齐，下次不再重试。
+          ledger?.record(name, po: utf8.decode(remoteRaw), sig: signature);
           skipped.add('$name（云端更新更晚）');
           continue;
         }
@@ -102,8 +122,6 @@ class MoonplusExporter {
         continue;
       }
 
-      final cfi = (row['position'] as String?) ?? '';
-      final fraction = ((row['fraction'] as num?) ?? 0).clamp(0, 1).toDouble();
       MoonplusProgress? progress;
       if (cfi.isNotEmpty) {
         final locator = await locatorFor(filePath);
@@ -121,9 +139,11 @@ class MoonplusExporter {
         offset: progress.offset,
         fraction: progress.fraction,
       );
+      final body = MoonplusProgressCodec.encode(progress);
       try {
-        await client.write(remotePath,
-            Uint8List.fromList(utf8.encode(MoonplusProgressCodec.encode(progress))));
+        await client.write(
+            remotePath, Uint8List.fromList(utf8.encode(body)));
+        ledger?.record(name, po: body, sig: signature);
         written++;
       } on MoonplusWebdavException catch (error) {
         failed.add('$name：${error.zh}');
@@ -135,6 +155,7 @@ class MoonplusExporter {
       written: written,
       skipped: skipped,
       notInCatalog: notInCatalog,
+      unchanged: unchanged,
       failed: failed,
     );
   }

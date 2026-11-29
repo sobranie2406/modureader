@@ -10,6 +10,7 @@ import 'package:modu_reader/service/sync/row_sync_store.dart';
 
 import 'moonplus_books_sync.dart';
 import 'moonplus_epub_locator.dart';
+import 'moonplus_ledger.dart';
 import 'moonplus_mapper.dart';
 import 'moonplus_notes.dart';
 import 'moonplus_paths.dart';
@@ -39,15 +40,19 @@ class MoonplusImportResult {
 /// 写入复用 `RowSyncStore.merge(importOnlyMissingRecords: true)`：与 ANX 备份
 /// 导入走同一条入口，重复同步不会覆盖 Modu 已有的较新记录，也不会重复计时。
 class MoonplusImporter {
- MoonplusImporter(this.db, this.targetRoot);
+  MoonplusImporter(this.db, this.targetRoot, {this.ledger});
 
- final Database db;
- final Directory targetRoot;
+  final Database db;
+  final Directory targetRoot;
 
- static Future<String> _hashFile(File file) async =>
-     (await md5.bind(file.openRead()).first).toString();
+  /// 导入完把「书名 → MD5 / 本地路径 / 进度原文」记下来，日常同步就不用再下载
+  /// 整本书去算 MD5 了。
+  final MoonplusLedger? ledger;
 
- Future<MoonplusImportResult> import(MoonplusWebdavClient client) async {
+  static Future<String> _hashFile(File file) async =>
+      (await md5.bind(file.openRead()).first).toString();
+
+  Future<MoonplusImportResult> import(MoonplusWebdavClient client) async {
     final warnings = <String>[];
     final books = <MoonplusBookEntry>[];
     try {
@@ -62,8 +67,11 @@ class MoonplusImporter {
       if (entry.isDirectory || !entry.name.endsWith('.po')) continue;
       final key = entry.name.substring(0, entry.name.length - 3);
       try {
-        final parsed = MoonplusProgressCodec.tryDecode(
-            utf8.decode(await client.read('${MoonplusPaths.cacheDir}/${entry.name}')));
+        final raw =
+            utf8.decode(await client.read('${MoonplusPaths.cacheDir}/${entry.name}'));
+        final parsed = MoonplusProgressCodec.tryDecode(raw);
+        ledger?.record(key,
+            po: raw, mtime: entry.modifiedAt?.millisecondsSinceEpoch);
         if (parsed == null) {
           warnings.add('进度格式无法识别：${entry.name}');
         } else {
@@ -170,6 +178,7 @@ class MoonplusImporter {
         }
         hashes[book.filename] = hash;
         paths[book.filename] = hashedRelative;
+        ledger?.record(fileName, md5: hash.toLowerCase(), path: hashedRelative);
         if (safeExtension == '.epub') {
           final locator = MoonplusEpubLocator.parse(
               await hashedDestination.readAsBytes());
@@ -205,6 +214,8 @@ class MoonplusImporter {
         .where((r) => r.kind == kind && !r.deleted)
         .length -
         before.where((r) => r.kind == kind && !r.deleted).length;
+
+    await ledger?.save();
 
     return MoonplusImportResult(
       addedBooks: count('book'),

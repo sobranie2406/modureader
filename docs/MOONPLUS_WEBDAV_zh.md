@@ -49,6 +49,9 @@ WebDAV 根目录下使用「静读天下」布局：
 - `moonplus_mapper.dart`：快照 → `RowSyncRecord`
 - `moonplus_importer.dart`：下载、去重、备份、调用 `RowSyncStore.merge`
 - `moonplus_exporter.dart`：把默读位置写回 `.po`
+- `moonplus_ledger.dart`：本机台账（书名 → MD5 / 本地路径 / 上次进度），避免重复下载与无效请求
+- `moonplus_puller.dart`：只读 `.po` 的轻量拉取
+- `moonplus_auto_sync.dart`：回到前台时的双向位置同步
 
 核心同步代码没有改动。写入复用与 ANX 备份导入相同的
 `RowSyncStore.merge(importOnlyMissingRecords: true)`，重复同步不会覆盖 Modu 较新记录。
@@ -82,6 +85,22 @@ WebDAV 根目录下使用「静读天下」布局：
 | `404`，边车全读不到 | 根地址与月读同步目录不一致，或月读还没同步过 | 先定位 `.Moon+`；仍找不到就说明根目录内容与下一步建议 |
 | `409`，写回失败 | 坚果云对「父目录不存在」的 PUT 回 409 | 写入前按层 MKCOL（`405`/`409` 都当作已存在再确认），失败重试一次 |
 | `404`，单本 `.po` 读不到 | 月读还没为这本书建进度文件 | 视为可新建，继续写 |
+
+## 自动同步
+
+「回到前台时自动同步位置」默认关闭，在月读同步页里打开后：
+
+1. App 回到前台时触发（`MoonplusAutoSync.runIfDue()`，最短间隔 3 分钟）；
+2. 先**拉**：列一次 `.Moon+/Cache`，只读 `getlastmodified` 变了的 `.po`，
+   按台账里的文件名 → MD5 映射找到本地书，只写 `position` 一种记录；
+3. 再**推**：位置签名（CFI + 百分比）没变的书直接跳过，连 EPUB 都不打开。
+
+因此日常一次同步通常是「1 次 PROPFIND + 0～2 次 GET + 0～2 次 PUT」，
+不下载书、不动书目与统计、不改 Modu 的同步数据库之外的东西。
+
+台账 `moonplusLedger` 存在本机 SharedPreferences：
+`{url, books: {文件名: {m: md5, p: path, o: 上次 .po, s: 位置签名, t: 云端 mtime}}}`。
+换服务器地址时自动作废，避免把另一台服务器的书对上号。
 
 ## 当前限制
 

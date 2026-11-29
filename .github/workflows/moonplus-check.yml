@@ -34,6 +34,7 @@ jobs:
           flutter analyze \
             lib/service/moonplus_webdav \
             lib/page/settings_page/subpage/moonplus_webdav_import_page.dart \
-            lib/page/settings_page/sync.dart
+            lib/page/settings_page/sync.dart \
+            lib/main.dart
       - name: Test Moon+ WebDAV adapter
         run: flutter test test/moonplus_webdav

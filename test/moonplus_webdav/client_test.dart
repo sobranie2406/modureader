@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:modu_reader/service/moonplus_webdav/moonplus_layout.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_ledger.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_webdav_client.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 
@@ -95,6 +96,38 @@ void main() {
     test('没找到时 summary 明确说明', () {
       const layout = MoonplusLayout(prefix: '', found: false, lines: []);
       expect(layout.summary, contains('没有找到'));
+    });
+  });
+
+  group('同步台账', () {
+    test('字段能往返，缺字段不会炸', () {
+      const book = MoonplusLedgerBook(
+        md5: 'abc',
+        path: 'file/moonplus-1-abc.epub',
+        po: '1700000200000*4@0#4826:45.7%',
+        sig: 'epubcfi(/6/2!/4/2/2:3)|0.4570',
+        mtime: 1700000200000,
+      );
+      final again = MoonplusLedgerBook.fromJson(book.toJson());
+      expect(again.md5, 'abc');
+      expect(again.path, 'file/moonplus-1-abc.epub');
+      expect(again.po, '1700000200000*4@0#4826:45.7%');
+      expect(again.sig, endsWith('|0.4570'));
+      expect(again.mtime, 1700000200000);
+      expect(MoonplusLedgerBook.fromJson(null).md5, '');
+      expect(MoonplusLedgerBook.fromJson({'m': 1}).md5, '');
+    });
+
+    test('record 只覆盖传入的字段', () {
+      final ledger = MoonplusLedger(url: 'https://dav.example/dav/');
+      ledger.record('a.epub', md5: 'hash', path: 'file/a.epub', mtime: 5);
+      ledger.record('a.epub', po: '1*2:3.0%');
+      final book = ledger['a.epub']!;
+      expect(book.md5, 'hash');
+      expect(book.path, 'file/a.epub');
+      expect(book.po, '1*2:3.0%');
+      expect(book.mtime, 5);
+      expect(ledger['missing.epub'], isNull);
     });
   });
 }
