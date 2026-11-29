@@ -1,5 +1,11 @@
 name: Modu Packages
 
+# Fork note: this repository signs Android with its own release identity, so the
+# expected certificate fingerprint in docs/android-signing-certificate.sha256
+# differs from the upstream project's. The matching keystore is provided through
+# the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS
+# repository secrets and is never committed to this public repository.
+
 on:
   workflow_dispatch:
     inputs:

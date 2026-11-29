@@ -133,3 +133,7 @@ google_service_account.json
 # Example plugin builds are reproducible from the sources next to them; keep the
 # tree small and let "pack then import" stay the one way to obtain a package.
 /docs/examples/plugins/dist/
+
+
+# Local build outputs handed to the user; keep them out of the public repo.
+/modu-build-moonplus/

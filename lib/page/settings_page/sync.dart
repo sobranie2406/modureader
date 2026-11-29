@@ -7,6 +7,7 @@ import 'package:modu_reader/widgets/settings/reading_sync_settings.dart';
 import 'package:modu_reader/widgets/settings/database_backup_section.dart';
 import 'package:modu_reader/widgets/settings/settings_export_dialog.dart';
 import 'package:modu_reader/page/settings_page/global_settings.dart';
+import 'package:modu_reader/page/settings_page/subpage/moonplus_webdav_import_page.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 
 import 'package:modu_reader/dao/database.dart';
@@ -285,6 +286,25 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                 leading: const Icon(Icons.password_outlined),
                 onPressed: (_) => _changeAiSettingsSyncPassword(),
               ),
+          ],
+        ),
+        SettingsSection(
+          title: Text(ModuStrings.text(
+              context, '月读 WebDAV 同步', 'Moon+ WebDAV sync')),
+          tiles: [
+            SettingsTile.navigation(
+              leading: const Icon(Icons.cloud_sync_outlined),
+              title: Text(ModuStrings.text(
+                  context, '月读同步与写回', 'Sync with Moon+')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '复用远程书库的 WebDAV 连接：导入 Kindle 上月读写出的书目、进度与统计，也能把默读的阅读位置写回月读。',
+                  'Reuse the remote-library WebDAV connection to import books, progress and statistics from Moon+ on Kindle, and write Modu reading positions back.')),
+              onPressed: (context) => Navigator.of(context).push(
+                  MotionCupertinoPageRoute(
+                      builder: (context) =>
+                          const MoonplusWebdavImportPage())),
+            ),
           ],
         ),
         DatabaseBackupSection(

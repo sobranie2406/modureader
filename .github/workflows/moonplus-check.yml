@@ -1,0 +1,41 @@
+name: Moon+ WebDAV check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['moon-webdav']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - name: Prepare sources
+        run: |
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          npm ci --prefix assets/foliate-js
+          (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
+      - name: Analyze Moon+ WebDAV adapter
+        run: |
+          flutter analyze \
+            lib/service/moonplus_webdav \
+            lib/page/settings_page/subpage/moonplus_webdav_import_page.dart \
+            lib/page/settings_page/sync.dart
+          # lib/main.dart 由 build.yaml 的全量 analyze 覆盖：单独分析时
+          # riverpod_lint 在隔离插件上下文里会误报 missing_provider_scope。
+      - name: Test Moon+ WebDAV adapter
+        run: flutter test test/moonplus_webdav

@@ -20,6 +20,7 @@ import 'dart:async';
 import 'package:modu_reader/widgets/webview/recoverable_webview.dart';
 import 'package:modu_reader/models/narration_position.dart';
 import 'package:modu_reader/service/eink_refresh.dart';
+import 'package:modu_reader/service/kosync/kosync_service.dart';
 import 'package:modu_reader/widgets/reading_page/reading_info_line.dart';
 import 'package:modu_reader/widgets/reading_page/vertical_page_chrome.dart';
 import 'package:modu_reader/service/translate/ai.dart';
@@ -1931,6 +1932,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             enabled: pdfPanelReading);
       }
       ref.read(bookListProvider.notifier).refresh();
+      // 阅读位置变化时上报给 KOReader 的同步服务器（内部节流、失败静默）。
+      unawaited(KosyncService.instance.pushProgress(
+          book: widget.book, position: position, percentage: fraction));
     } catch (error) {
       AnxLog.warning('Reading action save failed: ${error.runtimeType}');
     }
@@ -2091,6 +2095,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             changeStyle(null);
           }
           await refreshReadingAfterSync();
+          if (!mounted) return;
+          await _applyKosyncProgress();
           if (!mounted) return;
           await restoreNarration(_progress.current?.narration);
           if (!mounted) return;
@@ -2793,6 +2799,19 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       },
     );
     super.initState();
+  }
+
+  /// 打开书时，如果 KOReader 那边有更新的进度，就接续过去。
+  Future<void> _applyKosyncProgress() async {
+    if (!_readerReady || widget.cfi != null) return;
+    final jump = await KosyncService.instance.pullForOpen(widget.book);
+    if (jump == null || !mounted) return;
+    final target = jump.cfi;
+    if (target != null && target.isNotEmpty) {
+      goToCfi(target);
+    } else {
+      await goToPercentage(jump.percentage);
+    }
   }
 
   Future<void> saveReadingProgress({bool captureVisiblePage = false}) async {
