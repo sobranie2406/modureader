@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_network.dart';
+import 'package:modu_reader/service/remote_library/webdav_library.dart';
 
 /// Validation and encoding for the per-plugin `pluginConfig_<id>` preference.
 ///
@@ -146,11 +147,31 @@ class PluginConfig {
 class PluginRequestSettings {
   PluginRequestSettings(PluginManifest manifest, Map<String, dynamic> values) {
     final request = manifest.network?.request;
-    if (request == null) throw const FormatException('No plugin request rules');
     final defaults = {
       for (final spec in manifest.settings) spec.key: spec.defaultValue
     };
     Object? read(String key) => values[key] ?? defaults[key];
+    if (request == null) {
+      if (!manifest.capabilities.contains(kMoonplusImportCapability)) {
+        throw const FormatException('No plugin request rules');
+      }
+      final url = read('server_url');
+      final username = read('username') ?? '';
+      if (url is! String ||
+          username is! String ||
+          username.length > 256 ||
+          username.contains(RegExp(r'[:\x00-\x1f\x7f]'))) {
+        throw const FormatException('Invalid Moon+ WebDAV settings');
+      }
+      base = LibraryConnection(url: url).root;
+      headers['username'] = username.trim();
+      secretHeaders['authorization'] = 'password';
+      scope = sha256
+          .convert(utf8
+              .encode(jsonEncode([base.toString(), headers, secretHeaders])))
+          .toString();
+      return;
+    }
     final url = read(request.baseUrlSetting);
     if (url is! String) throw const FormatException('Missing plugin server');
     base = PluginAuthenticatedRequest.baseUri(url);

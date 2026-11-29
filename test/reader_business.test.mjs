@@ -261,3 +261,19 @@ test('fixed-layout navigation reports the requested side, including within the s
   layout.destroy()
   dom.window.close()
 })
+
+test('an imported percentage resumes through the same section mapping as a reader jump', async () => {
+  const source = await readFile(new URL('../assets/foliate-js/src/view.js', import.meta.url), 'utf8')
+  const method = source.slice(source.indexOf('  resolveNavigation(target) {'),
+    source.indexOf('  #recordNavigation('))
+  const View = runInNewContext(`class View {
+    #sectionProgress = {getSection: value => [Math.floor(value * 10), value]}
+    ${method}
+  }; View`)
+  const view = new View()
+  const target = view.resolveNavigation('modu-fraction:0.420000000000')
+  assert.equal(target.index, 4)
+  assert.equal(target.anchor, .42)
+  for (const malformed of ['1.3', '-0.1', 'Infinity', '0.5x', ''])
+    assert.equal(view.resolveNavigation('modu-fraction:' + malformed), undefined)
+})

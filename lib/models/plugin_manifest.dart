@@ -63,6 +63,8 @@ const Set<String> kP1SupportedCapabilities = {
   'reading:read',
   kReadingPositionReadCapability,
   kReadingPositionWriteCapability,
+  kReadingEpubPositionCapability,
+  kMoonplusImportCapability,
   'ai:invoke',
   'translate:invoke',
   'tts:invoke',
@@ -102,6 +104,8 @@ const Set<String> kKnownCapabilities = {
   'reading:read',
   kReadingPositionReadCapability,
   kReadingPositionWriteCapability,
+  kReadingEpubPositionCapability,
+  kMoonplusImportCapability,
   'ai:invoke',
   'translate:invoke',
   'tts:invoke',
@@ -145,6 +149,8 @@ const String kLibraryWriteCapability = 'library:write';
 const String kReadingReadCapability = 'reading:read';
 const String kReadingPositionReadCapability = 'reading:position-read';
 const String kReadingPositionWriteCapability = 'reading:position-write';
+const String kReadingEpubPositionCapability = 'reading:epub-position';
+const String kMoonplusImportCapability = 'library:moonplus-import';
 const String kAiInvokeCapability = 'ai:invoke';
 const String kTranslateInvokeCapability = 'translate:invoke';
 const String kTtsInvokeCapability = 'tts:invoke';
@@ -1280,6 +1286,11 @@ class PluginManifest {
           PluginErrorCode.invalidSetting, 'Too many settings entries.');
     }
     final settings = <PluginSettingSpec>[];
+    final moonplus = capabilities.contains(kMoonplusImportCapability);
+    if (moonplus && declaresNet) {
+      throw const PluginInstallError(PluginErrorCode.capabilityUnavailable,
+          'Moon+ uses a dedicated read-only connection.');
+    }
     final settingKeys = <String>{};
     for (var index = 0; index < rawSettings.length; index++) {
       final setting = PluginSettingSpec.parse(rawSettings[index], index);
@@ -1289,7 +1300,11 @@ class PluginManifest {
       }
       // A secret is only meaningful when the package can transmit it, and a
       // package without net:http must not accumulate credentials at all.
-      if (setting.isSecret && !declaresNet) {
+      if (setting.isSecret &&
+          !declaresNet &&
+          !(moonplus &&
+              setting.key == 'password' &&
+              setting.secretTransform == null)) {
         throw PluginInstallError(PluginErrorCode.invalidSetting,
             "settings[$index] is a secret, which requires the 'net:http' capability.");
       }
@@ -1310,6 +1325,16 @@ class PluginManifest {
     // Every {setting.<key>} and {secret.<key>} a source references must exist,
     // so a typo is an install error rather than a silently empty request.
     final settingByKey = {for (final setting in settings) setting.key: setting};
+    if (moonplus &&
+        (settingByKey['server_url']?.type != PluginSettingType.text ||
+            settingByKey['server_url']?.isDevice != true ||
+            settingByKey['username']?.type != PluginSettingType.text ||
+            settingByKey['username']?.isDevice != true ||
+            settingByKey['password']?.isSecret != true ||
+            settingByKey['password']?.secretTransform != null)) {
+      throw const PluginInstallError(PluginErrorCode.invalidSetting,
+          'Moon+ WebDAV requires a device-only address, username and password.');
+    }
     if (authenticated != null) {
       const invalid = PluginInstallError(PluginErrorCode.invalidSetting,
           'Authenticated networking must use declared local settings.');

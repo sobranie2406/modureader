@@ -475,8 +475,10 @@ Future<void> _showImportDialog(
       });
 }
 
-Future<void> importBook(File file, WidgetRef ref,
+Future<void> importBook(File file, WidgetRef? ref,
     {void Function()? onImported,
+    bool Function()? canCommit,
+    String? sourceName,
     FolderImportCollections? collections,
     String? collectionName}) async {
   if (await FileSystemEntity.type(file.path) != FileSystemEntityType.file) {
@@ -484,6 +486,7 @@ Future<void> importBook(File file, WidgetRef ref,
   }
   String? md5 = await MD5Service.calculateFileMd5(file.path);
   String? sourceMd5;
+  final incoming = file;
 
   final extension =
       path.extension(file.path).replaceFirst('.', '').toLowerCase();
@@ -504,18 +507,25 @@ Future<void> importBook(File file, WidgetRef ref,
     file = tempFile;
   }
 
-  await getBookMetadata(file,
-      md5: md5,
-      sourceMd5: sourceMd5,
-      sourceFormat: extension,
-      collections: collections,
-      collectionName: collectionName,
-      inspectDocumentOnImport:
-          {'epub', 'pdf', 'mobi', 'azw3', 'fb2'}.contains(extension));
+  try {
+    await getBookMetadata(file,
+        md5: md5,
+        sourceMd5: sourceMd5,
+        sourceFormat: extension,
+        sourceName: sourceName,
+        canCommit: canCommit,
+        collections: collections,
+        collectionName: collectionName,
+        inspectDocumentOnImport:
+            {'epub', 'pdf', 'mobi', 'azw3', 'fb2'}.contains(extension));
+  } catch (_) {
+    if (file != incoming && await file.exists()) await file.delete();
+    rethrow;
+  }
   if (await file.exists()) await file.delete();
   if (onImported != null) {
     onImported();
-  } else {
+  } else if (ref != null) {
     if (collections?.groupIds.isNotEmpty == true) {
       ref.invalidate(groupDaoProvider);
     }
@@ -647,6 +657,7 @@ Future<void> saveBook(
   String? sourceFormat,
   Object? documentReadingMode,
   String? linkedPath,
+  bool Function()? canCommit,
   String? sourceName,
   FolderImportCollections? collections,
   String? collectionName,
@@ -701,6 +712,9 @@ Future<void> saveBook(
       await PrivateLibrary.instance.registerImportedId(provideBook);
     }
     await PrivateLibrary.instance.onImported(book, isNew: provideBook == null);
+    if (canCommit?.call() == false) {
+      throw StateError('Book import was cancelled');
+    }
     book.id = await bookDao.insertBook(book,
         sourceMd5: sourceMd5,
         collections: collections,
@@ -767,6 +781,7 @@ Future<void> getBookMetadata(
   bool coverOnly = false,
   bool classificationOnly = false,
   bool inspectDocumentOnImport = true,
+  bool Function()? canCommit,
   String? linkedPath,
   String? sourceName,
   FolderImportCollections? collections,
@@ -850,6 +865,9 @@ Future<void> getBookMetadata(
       await bookDao.updateBook(book.copyWith(coverPath: coverPath));
       return;
     }
+    if (canCommit?.call() == false) {
+      throw StateError('Book import was cancelled');
+    }
     final rawAuthor = metadata['author'];
     final author = rawAuthor is List
         ? rawAuthor
@@ -868,6 +886,7 @@ Future<void> getBookMetadata(
         sourceMd5: sourceMd5,
         sourceFormat: sourceFormat,
         linkedPath: linkedPath,
+        canCommit: canCommit,
         sourceName: sourceName,
         collections: collections,
         collectionName: collectionName,

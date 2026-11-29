@@ -589,6 +589,11 @@ export class View extends HTMLElement {
   resolveNavigation(target) {
     try {
       if (typeof target === 'number') return { index: target }
+      if (typeof target === 'string' && target.startsWith('modu-fraction:')) {
+        const fraction = target.slice('modu-fraction:'.length)
+        if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(fraction)) return
+        target = { fraction: Number(fraction) }
+      }
       if (typeof target.fraction === 'number') {
         const [index, anchor] = this.#sectionProgress.getSection(target.fraction)
         return { index, anchor }

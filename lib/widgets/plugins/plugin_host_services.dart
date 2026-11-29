@@ -23,6 +23,8 @@ PluginHostServices buildPluginHostServices(
   ChapterContentByHrefFetcher? chapterByHref,
   Future<PluginReadingPosition> Function()? readingPosition,
   PluginReadingPositionApplier? applyReadingPosition,
+  Future<String?> Function(String)? currentEpubXPointer,
+  Future<String?> Function(String)? resolveEpubXPointer,
   required bool Function() isCurrent,
 }) {
   String t(String zh, String en) => ModuStrings.text(context, zh, en);
@@ -36,6 +38,8 @@ PluginHostServices buildPluginHostServices(
             chapterByHref: chapterByHref,
             readingPosition: readingPosition,
             applyReadingPosition: applyReadingPosition,
+            currentEpubXPointer: currentEpubXPointer,
+            resolveEpubXPointer: resolveEpubXPointer,
             isCurrent: isCurrent,
           ),
     copyToClipboard: (text) => Clipboard.setData(ClipboardData(text: text)),

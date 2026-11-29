@@ -41,6 +41,8 @@ export 'package:modu_reader/models/plugin_manifest.dart'
         kReadingReadCapability,
         kReadingPositionReadCapability,
         kReadingPositionWriteCapability,
+        kReadingEpubPositionCapability,
+        kMoonplusImportCapability,
         kScriptRunCapability,
         kSearchLibraryCapability,
         kSelectionActionCapability,
@@ -152,7 +154,21 @@ const List<PluginPermissionSpec> kPluginPermissions = [
       zh: '检索本地向量索引',
       en: 'Search the local vector index'),
 
+  PluginPermissionSpec(
+      token: kReadingEpubPositionCapability,
+      tier: PluginPermissionTier.user,
+      group: PluginPermissionGroup.content,
+      zh: '转换当前 EPUB 的阅读位置',
+      en: 'Convert the current EPUB reading position'),
+
   // Library mutations.
+  PluginPermissionSpec(
+      token: kMoonplusImportCapability,
+      tier: PluginPermissionTier.user,
+      group: PluginPermissionGroup.library,
+      zh: '从月读 WebDAV 读取并导入选中的书',
+      en: 'Read Moon+ WebDAV and import the selected book',
+      danger: true),
   PluginPermissionSpec(
       token: kLibraryWriteCapability,
       tier: PluginPermissionTier.user,

@@ -36,6 +36,7 @@ const Set<String> kPluginServiceMethods = {
   'reading.history',
   'reading.position',
   'reading.applyPosition',
+  'reading.epubPosition',
   'search.library',
   'knowledge.search',
   'dictionary.lookup',
@@ -77,6 +78,8 @@ const Set<String> kPluginInteractiveMethods = {
   'translate.text',
   'tts.speak',
   'permissions.request',
+  'library.moonplusRead',
+  'library.moonplusImport',
 };
 
 /// The capability every bridge method requires.
@@ -102,6 +105,9 @@ const Map<String, String> kPluginMethodCapabilities = {
   'reading.history': kReadingReadCapability,
   'reading.position': kReadingPositionReadCapability,
   'reading.applyPosition': kReadingPositionWriteCapability,
+  'reading.epubPosition': kReadingEpubPositionCapability,
+  'library.moonplusRead': kMoonplusImportCapability,
+  'library.moonplusImport': kMoonplusImportCapability,
   'search.library': kSearchLibraryCapability,
   'knowledge.search': kKnowledgeQueryCapability,
   'ai.complete': kAiInvokeCapability,
@@ -381,7 +387,9 @@ class PluginScriptRuntime with WidgetsBindingObserver {
                             'permissions.status'
                           }.contains(method) ||
                           (method == 'http.request' &&
-                              args['method'] == 'GET'))) ||
+                              args['method'] == 'GET') ||
+                          (method == 'reading.epubPosition' &&
+                              args.containsKey('xpointer')))) ||
                   article ||
                   importPolicy ||
                   action.surface == PluginScriptSurface.dictionary
@@ -495,7 +503,11 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       _ScriptJob job) async {
     _check(id, job);
     _bounded(args, maxInputBytes);
-    if (++job.calls > 16 || job.callBusy) {
+    // A bounded Moon+ snapshot is paged to stay within the per-message cap.
+    final withinBudget = method == 'library.moonplusRead'
+        ? ++job.moonplusReads <= 140
+        : ++job.calls <= 16;
+    if (!withinBudget || job.callBusy) {
       throw const PluginScriptFailure('quota');
     }
     final permission = kPluginMethodCapabilities[method] ??
@@ -837,7 +849,7 @@ class _ScriptJob {
   Timer? timer;
   Duration remaining = Duration.zero, nativeRemaining = Duration.zero;
   final executionClock = Stopwatch(), nativeClock = Stopwatch();
-  int calls = 0, requests = 0;
+  int calls = 0, requests = 0, moonplusReads = 0;
   String? authenticatedScope;
   bool callBusy = false;
 }

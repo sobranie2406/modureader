@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/dao/book.dart';
@@ -12,6 +13,10 @@ import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_permissions.dart';
 import 'package:modu_reader/page/plugins/article_capture_page.dart';
 import 'package:modu_reader/providers/chapter_content_bridge.dart';
+import 'package:modu_reader/providers/sync_database_revision.dart';
+import 'package:modu_reader/service/remote_library/moonplus_webdav_source.dart';
+import 'package:modu_reader/service/remote_library/webdav_library.dart';
+import 'package:modu_reader/service/plugins/plugin_moonplus_import.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
@@ -34,6 +39,8 @@ Future<void> runPluginAction(BuildContext context,
     ChapterContentByHrefFetcher? chapterByHref,
     Future<PluginReadingPosition> Function()? readingPosition,
     PluginReadingPositionApplier? applyReadingPosition,
+    Future<String?> Function(String)? currentEpubXPointer,
+    Future<String?> Function(String)? resolveEpubXPointer,
     bool Function()? isReaderCurrent,
     ValueChanged<int>? onNoteCreated,
     PluginScriptRuntime? scriptRuntime,
@@ -56,6 +63,7 @@ Future<void> runPluginAction(BuildContext context,
       runtime.host.isScriptRunnable(pluginId);
   Book? book;
   PluginPrivateLibraryBridge? privateBridge;
+  PluginMoonplusImport? moonplus;
   final exposedBooks = <Book>[];
   ModalRoute<dynamic>? resultRoute;
   NavigatorState? resultNavigator;
@@ -154,6 +162,8 @@ Future<void> runPluginAction(BuildContext context,
             chapterByHref: chapterByHref,
             readingPosition: readingPosition,
             applyReadingPosition: applyReadingPosition,
+            currentEpubXPointer: currentEpubXPointer,
+            resolveEpubXPointer: resolveEpubXPointer,
             isCurrent: () => current() && readable(),
           ),
         ),
@@ -162,6 +172,75 @@ Future<void> runPluginAction(BuildContext context,
             throw const PluginScriptFailure('cancelled');
           }
           switch (method) {
+            case 'library.moonplusRead':
+            case 'library.moonplusImport':
+              if (action.surface != PluginScriptSurface.library) {
+                throw const PluginScriptFailure('permission');
+              }
+              if (moonplus == null) {
+                try {
+                  final host = runtime.host;
+                  final settings = host.requestSettingsFor(pluginId);
+                  final username = settings.headers['username'] ?? '';
+                  final password =
+                      host.requestSecretFor(pluginId, 'password', settings);
+                  if (username.isNotEmpty && password == null) {
+                    return {'status': 'configuration'};
+                  }
+                  moonplus = PluginMoonplusImport(
+                    MoonplusWebdavSource(LibraryConnection(
+                        url: settings.base.toString(),
+                        username: username,
+                        password: password ?? '')),
+                    isCurrent: () {
+                      if (!current() ||
+                          !host.hasPermission(
+                              pluginId, kMoonplusImportCapability)) {
+                        return false;
+                      }
+                      try {
+                        final active = host.requestSettingsFor(pluginId);
+                        return active.scope == settings.scope &&
+                            host.requestSecretFor(
+                                    pluginId, 'password', active) ==
+                                password;
+                      } on FormatException {
+                        return false;
+                      }
+                    },
+                  );
+                } on FormatException {
+                  return {'status': 'configuration'};
+                }
+              }
+              if (method == 'library.moonplusRead') return moonplus!.read(args);
+              final container =
+                  ProviderScope.containerOf(context, listen: false);
+              final result =
+                  await moonplus!.importBook(args, confirm: (filename) async {
+                if (!context.mounted) return false;
+                return await showDialog<bool>(
+                      context: context,
+                      builder: (dialog) => AlertDialog(
+                        title: Text(t('从月读导入', 'Import from Moon+')),
+                        content: Text(filename),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(dialog, false),
+                              child: Text(t('取消', 'Cancel'))),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(dialog, true),
+                              child: Text(t('导入', 'Import'))),
+                        ],
+                      ),
+                    ) ==
+                    true;
+              });
+              if (context.mounted &&
+                  const {'imported', 'updated'}.contains(result['status'])) {
+                container.read(syncDatabaseRevisionProvider.notifier).state++;
+              }
+              return result;
             case 'articles.capture':
               if (args.isNotEmpty) {
                 throw const PluginScriptFailure('permission');
@@ -383,6 +462,7 @@ Future<void> runPluginAction(BuildContext context,
             ),
     ));
   } finally {
+    moonplus?.close();
     invocationActive = false;
     privateBridge?.dispose();
     runtime.host.removeListener(ownerChanged);
