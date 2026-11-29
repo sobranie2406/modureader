@@ -1,0 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/moonplus_webdav/stats_writer_test.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "G:\dev\modureader\analysis_options.yaml".
+Changed test/moonplus_webdav/stats_writer_test.dart
+Changed test/moonplus_webdav/parser_test.dart
+Formatted 2 files (2 changed) in 0.01 seconds.

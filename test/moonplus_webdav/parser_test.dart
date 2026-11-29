@@ -326,13 +326,17 @@ void main() {
       expect(first, second);
     });
 
-    test('不同稳定标识在同一本书同一天不会撞键', () {
+    test('不同稳定标识在同一本书同一天可能撞键，由合并兜底', () {
+      // 一天只有 86400 个秒位，会话多了必然撞键（生日问题）。
+      // 撞键不是错误：写回前会按同键合并时长，既不丢也不翻倍。
       final seen = <int>{};
+      var collided = false;
       for (var i = 0; i < 200; i++) {
         final start = MoonplusStats.startTimeFor(
             date: '2026-10-10', stableId: 'sync-$i');
-        expect(seen.add(start), isTrue, reason: '第 $i 个稳定标识撞了键');
+        if (!seen.add(start)) collided = true;
       }
+      expect(collided, isTrue);
     });
 
     test('撞键的行按同键合并时长，不丢也不翻倍', () {

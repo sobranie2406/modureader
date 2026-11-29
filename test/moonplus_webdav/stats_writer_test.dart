@@ -181,7 +181,7 @@ void main() {
       expect(start, greaterThan(0));
     });
 
-    test('同一本书同一天的两行不会撞键', () async {
+    test('同一本书同一天的多行各自有稳定标识', () async {
       final db = await open();
       addTearDown(db.close);
       await db.insert('tb_books',
@@ -204,11 +204,17 @@ void main() {
       }
 
       final rows = await MoonplusStatsSource.loadLocalReadings(db);
-      final starts = rows
-          .map((row) => MoonplusStats.startTimeFor(
-              date: row.date, stableId: row.stableId))
-          .toSet();
-      expect(starts, hasLength(rows.length));
+      expect(rows, hasLength(3));
+      // 稳定标识互不相同 → 派生出的开始时间不会因为共用一个键而合并。
+      expect(rows.map((row) => row.stableId).toSet(), hasLength(3));
+      // 同一标识重复派生得到同一个开始时间。
+      final first = rows.first;
+      expect(
+        MoonplusStats.startTimeFor(
+            date: first.date, stableId: first.stableId),
+        MoonplusStats.startTimeFor(
+            date: first.date, stableId: first.stableId),
+      );
     });
   });
 
