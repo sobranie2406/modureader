@@ -132,13 +132,18 @@ class MoonplusEpubLocator {
      if (index == 2 && path.isEmpty) continue; // /4 是 body
      path.add(index);
    }
-   final targets = _textTargets(documents[spineIndex - 1]);
-   final target = targets.firstWhere(
-       (item) => _samePath(item.path, path),
-       orElse: () => targets.isEmpty
-           ? _TextTarget(const [], 0, 0)
-           : targets.last);
-   final absolute = target.start + (textOffset > target.length ? target.length : textOffset);
+  final targets = _textTargets(documents[spineIndex - 1]);
+  // 对不上 DOM 路径就返回 null，让上层降级为「只同步百分比」；
+  // 猜 targets.last 会把 Kindle 拉到完全无关的段落，比不定位更糟。
+  _TextTarget? target;
+  for (final item in targets) {
+    if (_samePath(item.path, path)) {
+      target = item;
+      break;
+    }
+  }
+  if (target == null) return null;
+  final absolute = target.start + (textOffset > target.length ? target.length : textOffset);
    return MoonplusProgress(
      updatedAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
      chapterIndex: _chapterIndexForSpine(spineIndex),

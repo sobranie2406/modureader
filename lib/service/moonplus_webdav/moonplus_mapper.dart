@@ -49,6 +49,13 @@ class MoonplusRecordMapper {
   static String _timeText(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
 
+  /// Modu 的 revision 是「这次操作」的指纹，不是一个固定来源名。
+  /// 固定成 'moonplus' 会让相同 clock 的记录在冲突比较时失去区分度。
+  static String _revision(int clock, Map<String, Object?> data) => sha256
+      .convert(utf8.encode('$clock:${jsonEncode(data)}'))
+      .toString()
+      .substring(0, 16);
+
   Future<MoonplusMapResult> map(MoonplusSnapshot snapshot) async {
     final records = <RowSyncRecord>[];
     final missing = <String>[];
@@ -56,8 +63,9 @@ class MoonplusRecordMapper {
     final clocks = <String, int>{};
 
     void add(String kind, String id, int clock, Map<String, Object?> data) {
+      final tick = clock < 0 ? 0 : clock;
       records.add(RowSyncRecord(
-          kind, id, clock < 0 ? 0 : clock, 'moonplus', false, data));
+          kind, id, tick, _revision(tick, data), false, data));
       final previous = clocks['$kind/$id'];
       if (previous == null || clock > previous) clocks['$kind/$id'] = clock;
     }

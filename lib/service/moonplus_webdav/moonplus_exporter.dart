@@ -134,8 +134,13 @@ class MoonplusExporter {
         chapterIndex: 0,
         fraction: fraction,
       );
+      // 用本机同步记录的 clock 作为 .po 时间戳：月读按这个数比较新旧。
+      // 每次都写 DateTime.now() 会伪造一个更晚的远端操作，让回退阅读失效。
+      final stamp = localClock > 0
+          ? localClock
+          : DateTime.now().millisecondsSinceEpoch;
       progress = MoonplusProgress(
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        updatedAtMs: stamp,
         chapterIndex: progress.chapterIndex,
         volume: progress.volume,
         offset: progress.offset,

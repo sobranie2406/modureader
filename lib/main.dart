@@ -1,5 +1,6 @@
 import 'package:modu_reader/service/sync/app_lifecycle_sync.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_auto_sync.dart';
+import 'package:modu_reader/providers/sync_database_revision.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/service/receive_file/external_book_inbox.dart';
@@ -464,7 +465,15 @@ class _MyAppState extends ConsumerState<MyApp>
         Server().start();
       }
       // 月读兼容模块自己判断开关、凭据和间隔；这里只是给它一个时机。
-      unawaited(MoonplusAutoSync.runIfDue());
+      // 拉进了新位置就 bump revision，阅读器才会按既有链路刷新。
+      unawaited(MoonplusAutoSync.runIfDue().then((report) {
+        if (mounted &&
+            report != null &&
+            report.pulled > 0 &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          ref.read(syncDatabaseRevisionProvider.notifier).state++;
+        }
+      }));
     }
     _lifecycleSync.update(state);
   }
