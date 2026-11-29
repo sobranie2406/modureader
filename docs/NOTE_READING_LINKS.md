@@ -2,7 +2,7 @@
 
 Current guide for Modu 1.2.0+10082. See the [documentation index](README.md) and [settings guide](SETTINGS.md).
 
-In newly exported Markdown notes, click an excerpt or **Open in Modu** to launch Modu at the corresponding reading position. TXT, copy and CSV exports also include `modu://read` links. Whether they are clickable depends on the viewer's custom-protocol support.
+In newly exported Markdown notes, click **Open in Modu** to launch Modu at the corresponding reading position. TXT, copy and CSV exports also include `modu://read` links. Whether they are clickable depends on the viewer's custom-protocol support.
 
 The existing excerpt format (`Excerpt: 【…】` in English), highlights and created/last-modified timestamps are retained. Older exports must be exported again to receive links.
 
@@ -30,6 +30,6 @@ Stable distribution provides eight application packages: Android ARM64 and iOS A
 flutter test --no-pub test/service/notes test/utils/reader_initial_input_test.dart test/widgets/settings/global_settings_export_test.dart
 ```
 
-Existing coverage includes multiple excerpt links, special characters, format compatibility, book matching, notes without locatable positions, cold-start buffering, repeated clicks and failure recovery. Native entry points were checked separately through platform builds and configuration tests. This documentation update did not rerun those checks.
+Existing coverage includes standalone return links after multiline excerpts, special characters, format compatibility, book matching, notes without locatable positions, cold-start buffering, repeated clicks and failure recovery. Native entry points were checked separately through platform builds and configuration tests.
 
 Implementation: [note export](../lib/service/notes/export_notes.dart).

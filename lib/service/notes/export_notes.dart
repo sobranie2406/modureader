@@ -256,21 +256,14 @@ String formatNotesMarkdown(List<BookNote> notes,
           '## ${_escapeMarkdown(group.chapter.replaceAll(RegExp(r'[\r\n]+'), ' '))}\n');
     }
     for (final note in group.notes) {
-      final link = book == null ? null : ReadingLink.forBook(book, note.cfi);
       if (note.content.trim().isNotEmpty) {
-        final text = _escapeMarkdown(_normalizeLines(note.content));
-        // One bracket pair contains every paragraph, matching plain exports.
-        // Link each paragraph separately: Markdown links cannot span blank lines.
-        final excerpt = link == null
-            ? _markdownLines(text)
-            : text
-                .split(RegExp(r'\n[ \t]*\n'))
-                .map((paragraph) => '[${_markdownLines(paragraph)}](<$link>)')
-                .join('\n\n');
+        final excerpt =
+            _markdownLines(_escapeMarkdown(_normalizeLines(note.content)));
         buffer.writeln('${_labelledExcerpt(excerpt, chinese)}\n');
       }
+      final link = book == null ? null : ReadingLink.forBook(book, note.cfi);
       if (link != null) {
-        buffer.writeln('[${chinese ? '返回默读原文' : 'Open in Modu'}](<$link>)\n');
+        buffer.writeln('[${chinese ? '返回默读原文' : 'Open in Modu'}]($link)\n');
       }
       final comment = note.readerNote;
       if (comment != null && comment.trim().isNotEmpty) {

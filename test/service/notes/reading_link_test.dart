@@ -6,6 +6,7 @@ import 'package:modu_reader/service/notes/export_notes.dart';
 import 'package:modu_reader/service/notes/reading_link.dart';
 import 'package:csv/csv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
 import 'package:markdown/markdown.dart' as markdown;
 
 const hash = '0123456789abcdef0123456789abcdef';
@@ -111,34 +112,40 @@ void main() {
     }
   });
 
-  test('Every Markdown excerpt paragraph is linked; notes/time preserved', () {
-    final raw = ReadingLink.forBook(book(), cfi)!;
-    final exported = formatNotesMarkdown([note()], book: book());
-    expect(exported, contains('原文：【['));
+  test('Markdown renders multiline excerpts with one standalone return link',
+      () {
+    final source = book()..title = '${'很长的中文书名' * 15} (新版) [上册] & #';
+    final raw = ReadingLink.forBook(source, cfi)!;
+    final exported = formatNotesMarkdown([note()], book: source);
+    expect(exported, contains('原文：【第一段  \n第二行  \n\n第二段】'));
+    expect(exported.split('\n'), contains('[返回默读原文]($raw)'));
     expect(exported, contains('<mark>我的笔记</mark>'));
     expect(exported, contains('最后修改：2026年9月23日11点05分'));
     expect('【'.allMatches(exported).length, 1);
     expect('】'.allMatches(exported).length, 1);
-    final html = markdown.markdownToHtml(exported);
-    expect('<a href='.allMatches(html).length, 3);
-    expect(html, contains('href="$raw"'));
-    expect(html, contains('返回默读原文</a>'));
+    final preview = html.parseFragment(markdown.markdownToHtml(exported));
+    final link = preview.querySelectorAll('a').single;
+    expect(link.text, '返回默读原文');
+    expect(link.attributes['href'], raw);
+    expect(ReadingLink.parse(link.attributes['href']!).cfi, cfi);
+    expect(preview.text, isNot(contains('modu://')));
   });
 
   test('Literal excerpt cannot inject new Markdown links or scripts', () {
     final entry = note()
       ..content = '[evil](javascript:alert(1)) <script>x</script>';
-    final html =
+    final rendered =
         markdown.markdownToHtml(formatNotesMarkdown([entry], book: book()));
-    expect(html, isNot(contains('href="javascript:')));
-    expect(html, isNot(contains('<script>')));
-    expect('<a href='.allMatches(html).length, 2);
+    expect(rendered, isNot(contains('href="javascript:')));
+    expect(rendered, isNot(contains('<script>')));
+    expect('<a href='.allMatches(rendered).length, 1);
   });
 
   test('Note-only entries still have a return link', () {
-    final exported = formatNotesMarkdown([note()..content = ''], book: book());
-    expect(exported, contains('[返回默读原文](<modu://read?'));
-    expect(exported, isNot(contains('原文：')));
+    final exported = formatNotesMarkdown([note()..content = ''],
+        book: book(), chinese: false);
+    expect(exported, contains('[Open in Modu](modu://read?'));
+    expect(exported, isNot(contains('Excerpt:')));
   });
 
   test('Legacy note without CFI retains text without fake hyperlinks', () {
