@@ -130,6 +130,10 @@ class MoonplusImporter {
       }
       books.add(MoonplusBookEntry(filename: key));
     }
+    if (books.isEmpty && progress.isEmpty && stats.isEmpty) {
+      warnings.add('在 ${client.prefix.isEmpty ? '' : '${client.prefix}/'}'
+          '.Moon+ 下没有读到书目、进度或统计，先让 Kindle 上的月读跑一次同步。');
+    }
     final snapshot = MoonplusSnapshot(
       books: books,
       progress: progress,

@@ -44,9 +44,11 @@ WebDAV 根目录下使用「静读天下」布局：
 - `moonplus_stats.dart`：统计行解析与去重
 - `moonplus_notes.dart`：笔记文件解析（暂不落库）
 - `moonplus_snapshot.dart`：目录快照读取
-- `moonplus_webdav_client.dart`：只读 WebDAV 客户端
+- `moonplus_webdav_client.dart`：WebDAV 读写客户端（含 MKCOL 建目录与错误翻译）
+- `moonplus_layout.dart`：在 WebDAV 上定位 `.Moon+`（月读允许把同步目录设成子文件夹）
 - `moonplus_mapper.dart`：快照 → `RowSyncRecord`
 - `moonplus_importer.dart`：下载、去重、备份、调用 `RowSyncStore.merge`
+- `moonplus_exporter.dart`：把默读位置写回 `.po`
 
 核心同步代码没有改动。写入复用与 ANX 备份导入相同的
 `RowSyncStore.merge(importOnlyMissingRecords: true)`，重复同步不会覆盖 Modu 较新记录。
@@ -61,8 +63,25 @@ WebDAV 根目录下使用「静读天下」布局：
 - `moonplus_exporter.dart` 把默读位置写回 `.Moon+/Cache/<文件名>.po`：
   - 云端 `.po` 时间戳比默读同步记录更新时跳过，避免覆盖 Kindle 刚读过的位置；
   - CFI 无法转换时只写百分比，章号写 0。
-- 设置入口：`设置 → 同步 → 月读 WebDAV 兼容`，复用「远程书库」里已配置的
-  WebDAV 地址与凭据，分别提供「从坚果云导入」与「把默读进度写回月读」。
+- 设置入口：`设置 → 同步 → 月读 WebDAV 同步`，复用「远程书库」里已配置的
+  WebDAV 地址与凭据，提供「从坚果云导入」「把默读进度写回月读」「检查 WebDAV 目录」。
+
+## 目录定位与常见报错
+
+月读的 `.Moon+` 落在它自己的 `webdavPath()` 下，而 Modu「远程书库」的根地址
+常常是服务器根（坚果云是 `https://dav.jianguoyun.com/dav/`），两者不是同一个
+文件夹时，所有边车都会 404。因此每次导入/写回前先定位：
+
+1. 先试上次记住的前缀（一次 HEAD `books.sync`），失效才重新扫描；
+2. 否则从根目录广度优先往下找 3 层，命中 `.Moon+` 就把前缀记进
+   `moonplusWebdavPrefix`（换服务器地址自动作废）；
+3. 找不到时列出根目录里实际有什么，提示去核对月读的 WebDAV 路径。
+
+| 现象 | 原因 | 现在的处理 |
+| --- | --- | --- |
+| `404`，边车全读不到 | 根地址与月读同步目录不一致，或月读还没同步过 | 先定位 `.Moon+`；仍找不到就说明根目录内容与下一步建议 |
+| `409`，写回失败 | 坚果云对「父目录不存在」的 PUT 回 409 | 写入前按层 MKCOL（`405`/`409` 都当作已存在再确认），失败重试一次 |
+| `404`，单本 `.po` 读不到 | 月读还没为这本书建进度文件 | 视为可新建，继续写 |
 
 ## 当前限制
 
