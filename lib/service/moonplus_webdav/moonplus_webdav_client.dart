@@ -254,12 +254,8 @@ class MoonplusWebdavClient {
     final code = await _mkcol(relative);
     // 201 新建、200/204 已有、405 已存在——都算成功。
     if (code == 200 || code == 201 || code == 204 || code == 405) return;
-    if (code == 409) {
-      // 409 可能是「已在」也可能是「父目录缺失」，列得出来才当成功。
-      if (await _isDirectory(relative)) return;
-      throw MoonplusWebdavException(
-          action: '创建目录', path: relative, status: 409);
-    }
+    // 其余状态码先核实目录是不是已经在了：403/409 在不同服务上都可能是「已在」。
+    if (await _isDirectory(relative)) return;
     throw MoonplusWebdavException(
         action: '创建目录', path: relative, status: code);
   }
@@ -283,11 +279,37 @@ class MoonplusWebdavClient {
     }
   }
 
+  /// 判断远端是否存在这个文件。
+  ///
+  /// 用 `PROPFIND Depth: 0` 而不是 HEAD：pCloud 这类服务对 HEAD 的支持不一致，
+  /// 而 PROPFIND 是 WebDAV 的必备方法，能直接区分「存在(207)」和「不存在(404)」。
+  /// 重定向（301/302）也按存在处理——那是目录缺尾斜杠，不是不存在。
   Future<bool> exists(String relativePath, {bool fromRoot = false}) async {
+    final target = uri(relativePath, fromRoot: fromRoot);
     try {
-      final response = await _dio.headUri<void>(uri(relativePath, fromRoot: fromRoot),
+      final response = await _dio.requestUri<String>(target,
+          data: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+              '<d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>',
+          options: Options(
+            method: 'PROPFIND',
+            responseType: ResponseType.plain,
+            headers: {
+              'Depth': '0',
+              'Content-Type': 'application/xml; charset=utf-8',
+            },
+            validateStatus: (_) => true,
+          ));
+      final code = response.statusCode ?? 0;
+      if (code == 207 || code == 301 || code == 302) return true;
+      if (code == 404 || code == 410) return false;
+    } on DioException {
+      // 服务器不认 PROPFIND 时退回 HEAD 再试一次。
+    }
+    try {
+      final response = await _dio.headUri<void>(target,
           options: Options(validateStatus: (_) => true));
-      return response.statusCode == 200 || response.statusCode == 204;
+      final code = response.statusCode ?? 0;
+      return code == 200 || code == 204 || code == 301 || code == 302;
     } on DioException {
       return false;
     }
