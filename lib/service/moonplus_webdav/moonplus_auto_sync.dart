@@ -12,6 +12,7 @@ import 'moonplus_exporter.dart';
 import 'moonplus_layout.dart';
 import 'moonplus_ledger.dart';
 import 'moonplus_puller.dart';
+import 'moonplus_stats_writer.dart';
 import 'moonplus_webdav_client.dart';
 
 class MoonplusAutoSyncReport {
@@ -94,6 +95,8 @@ abstract final class MoonplusAutoSync {
       ).pull();
       final export = await MoonplusExporter(db, client, locator, ledger: ledger)
           .exportAll();
+      // 阅读时长也写回月读，让 Kindle 上也能看到默读这边的时间。
+      final stats = await MoonplusStatsWriter(db, client).writeAll();
       await ledger.save();
       return MoonplusAutoSyncReport(
         pulled: pull.updated,
@@ -101,6 +104,7 @@ abstract final class MoonplusAutoSync {
         lines: [
           ...pull.lines,
           if (export.failed.isNotEmpty) ...export.failed.take(3),
+          if (stats.failed.isNotEmpty) ...stats.failed.take(3),
         ],
       );
     } on Object catch (error) {

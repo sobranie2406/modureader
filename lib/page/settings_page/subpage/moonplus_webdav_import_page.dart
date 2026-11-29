@@ -15,6 +15,7 @@ import 'package:modu_reader/service/moonplus_webdav/moonplus_exporter.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_importer.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_layout.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_ledger.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_stats_writer.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_webdav_client.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
@@ -40,6 +41,7 @@ class _MoonplusWebdavImportPageState
   MoonplusLayout? _layout;
   MoonplusImportResult? _result;
   MoonplusExportResult? _exportResult;
+  MoonplusStatsWriteResult? _statsResult;
   bool? _autoSync;
 
   @override
@@ -66,6 +68,7 @@ class _MoonplusWebdavImportPageState
   void _clearReports() {
     _result = null;
     _exportResult = null;
+    _statsResult = null;
     _layout = null;
   }
 
@@ -185,8 +188,9 @@ class _MoonplusWebdavImportPageState
     try {
       final ledger = await MoonplusLedger.load(handle.$2);
       final root = await getAnxDocumentDir();
+      final db = await DBHelper().database;
       final result = await MoonplusExporter(
-        await DBHelper().database,
+        db,
         client,
         (filePath) async {
           final file = File('${root.path}/$filePath');
@@ -198,10 +202,13 @@ class _MoonplusWebdavImportPageState
         },
         ledger: ledger,
       ).exportAll();
+      // 阅读时长也写回月读：月读会把它并进统计，Kindle 上能看到默读的时长。
+      final stats = await MoonplusStatsWriter(db, client).writeAll();
       await ledger.save();
       if (mounted) {
         setState(() {
           _exportResult = result;
+          _statsResult = stats;
           _status = null;
         });
       }
@@ -220,6 +227,7 @@ class _MoonplusWebdavImportPageState
   Widget build(BuildContext context) {
     final result = _result;
     final exported = _exportResult;
+    final stats = _statsResult;
     final layout = _layout;
     final theme = Theme.of(context);
     return Scaffold(
@@ -232,8 +240,8 @@ class _MoonplusWebdavImportPageState
         children: [
           Text(ModuStrings.text(
               context,
-              'Kindle 上的月读继续同步到坚果云；默读读同一目录下的 .Moon+/ 书目、进度和统计，也能把默读的阅读位置写回月读。',
-              'Moon+ on Kindle keeps syncing to WebDAV. Modu reads .Moon+/ books, progress and statistics from the same folder and can write its own position back.')),
+              'Kindle 上的月读继续同步到坚果云；默读读同一目录下的 .Moon+/ 书目、进度和统计，也能把默读的阅读位置与阅读时长写回月读。',
+              'Moon+ on Kindle keeps syncing to WebDAV. Modu reads .Moon+/ books, progress and statistics from the same folder and can write its own position and reading time back.')),
           const SizedBox(height: 12),
           Text(ModuStrings.text(
               context,
@@ -315,6 +323,23 @@ class _MoonplusWebdavImportPageState
               Text(ModuStrings.format(context, '另有 {count} 本写入失败。',
                   '{count} more failed to write.',
                   values: {'count': exported.failed.length - 5})),
+          ],
+          if (stats != null) ...[
+            const SizedBox(height: 16),
+            Text(ModuStrings.format(
+                context,
+                '已写回 {count} 本书的阅读时长，跳过 {skip} 本（云端已是最新）。',
+                'Wrote reading time for {count} books; skipped {skip} (already up to date in the cloud).',
+                values: {
+                  'count': stats.written,
+                  'skip': stats.skipped,
+                })),
+            for (final failure in stats.failed.take(5))
+              Text(failure, style: theme.textTheme.bodySmall),
+            if (stats.failed.length > 5)
+              Text(ModuStrings.format(context, '另有 {count} 本统计写入失败。',
+                  '{count} more failed to write.',
+                  values: {'count': stats.failed.length - 5})),
           ],
           if (result != null) ...[
             const SizedBox(height: 16),

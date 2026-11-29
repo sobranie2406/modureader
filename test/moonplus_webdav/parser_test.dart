@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:modu_reader/service/moonplus_webdav/moonplus_books_sync.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_epub_locator.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_identity.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_mapper.dart';
+import 'package:modu_reader/service/moonplus_webdav/moonplus_paths.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_progress.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_snapshot.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_stats.dart';
@@ -202,6 +204,195 @@ void main() {
           result.records.singleWhere((record) => record.kind == 'time');
       expect(time.data['reading_time'], 90);
       expect(time.data['round'], 1);
+    });
+  });
+
+  group('统计写回（对齐 Moon v0.8.1 pushStatsAsync）', () {
+    MoonplusStatRow row({
+      required String filename,
+      required String deviceId,
+      required int startTime,
+      required int duration,
+      int page = 0,
+      int totalPages = 0,
+      int? eventCount,
+      int lastTime = 0,
+    }) =>
+        MoonplusStatRow(
+          filename: filename,
+          deviceId: deviceId,
+          page: page,
+          startTime: startTime,
+          duration: duration,
+          totalPages: totalPages,
+          eventCount: eventCount,
+          lastTime: lastTime,
+        );
+
+    test('同设备同书同开始时间只追加一次', () {
+      final merged = MoonplusStats.mergeForWrite(
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30)],
+        [
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30),
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30),
+        ],
+      );
+      expect(merged.rows.length, 1);
+      // 已经在远端的行不重复追加，但内容没变也算「无变化」之外的重复追加。
+      expect(merged.changed, isFalse);
+    });
+
+    test('别的设备的同名行不受影响，两台设备各写各的', () {
+      final merged = MoonplusStats.mergeForWrite(
+        [row(filename: 'a.epub', deviceId: 'dev-B', startTime: 1700000000, duration: 30)],
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30)],
+      );
+      expect(merged.rows.length, 2);
+      expect(merged.rows.map((r) => r.deviceId).toSet(), {'dev-A', 'dev-B'});
+      expect(merged.changed, isTrue);
+    });
+
+    test('汇总行与逐页行分开计数', () {
+      final merged = MoonplusStats.mergeForWrite(
+        [
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000,
+              duration: 60, eventCount: 2, lastTime: 1700003600),
+        ],
+        [
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000,
+              duration: 60),
+        ],
+      );
+      expect(merged.rows.length, 2);
+    });
+
+    test('写回不做折算：30 天前的逐页行也原样保留', () {
+      final old = 1600000000;
+      final merged = MoonplusStats.mergeForWrite(
+        const [],
+        [
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: old, duration: 30, page: 5),
+          row(filename: 'a.epub', deviceId: 'dev-A', startTime: old + 60, duration: 20, page: 7),
+        ],
+      );
+      // 折算是有损的：折完的汇总行没法再写回去。这里保持逐页行原样。
+      expect(merged.rows.length, 2);
+      expect(merged.rows.every((r) => r.isRollup), isFalse);
+      expect(merged.rows.map((r) => r.duration).toList(), [30, 20]);
+      expect(merged.changed, isTrue);
+    });
+
+    test('同一键的时长变大时取大值，不新增行', () {
+      final merged = MoonplusStats.mergeForWrite(
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30)],
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 90)],
+      );
+      expect(merged.rows.length, 1);
+      expect(merged.rows.single.duration, 90);
+      expect(merged.changed, isTrue);
+    });
+
+    test('同一键的时长没变时不发请求', () {
+      final merged = MoonplusStats.mergeForWrite(
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 90)],
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 90)],
+      );
+      expect(merged.rows.length, 1);
+      expect(merged.changed, isFalse);
+    });
+
+    test('写回行带齐月读要用的字段', () {
+      final merged = MoonplusStats.mergeForWrite(
+        const [],
+        [row(filename: 'a.epub', deviceId: 'dev-A', startTime: 1700000000, duration: 30)],
+      );
+      final json = merged.rows.single.toJson();
+      expect(json['filename'], 'a.epub');
+      expect(json['device_id'], 'dev-A');
+      expect(json['start_time'], 1700000000);
+      expect(json['duration'], 30);
+      expect(json.containsKey('total_pages'), isTrue);
+      // 逐页行不带汇总字段。
+      expect(json.containsKey('event_count'), isFalse);
+    });
+  });
+
+  group('写回起始时间派生', () {
+    test('同一稳定标识重复派生得到同一个值', () {
+      final first = MoonplusStats.startTimeFor(
+          date: '2026-10-10', stableId: 'sync-1');
+      final second = MoonplusStats.startTimeFor(
+          date: '2026-10-10', stableId: 'sync-1');
+      expect(first, second);
+    });
+
+    test('不同稳定标识在同一本书同一天不会撞键', () {
+      final seen = <int>{};
+      for (var i = 0; i < 200; i++) {
+        final start = MoonplusStats.startTimeFor(
+            date: '2026-10-10', stableId: 'sync-$i');
+        expect(seen.add(start), isTrue, reason: '第 $i 个稳定标识撞了键');
+      }
+    });
+
+    test('撞键的行按同键合并时长，不丢也不翻倍', () {
+      // 同一天只有 86400 个秒位，会话多了必然撞键。
+      final rows = <MoonplusStatRow>[];
+      for (var i = 0; i < 500; i++) {
+        rows.add(MoonplusStatRow(
+          filename: 'a.epub',
+          deviceId: 'dev-A',
+          page: 0,
+          startTime: MoonplusStats.startTimeFor(
+              date: '2026-10-10', stableId: 'sync-$i'),
+          duration: 60,
+          totalPages: 0,
+        ));
+      }
+      final folded = MoonplusStats.foldByKey(rows);
+      // 合并后行数变少，但时长一分不少。
+      expect(folded.length, lessThan(rows.length));
+      expect(folded.fold<int>(0, (sum, r) => sum + r.duration),
+          rows.fold<int>(0, (sum, r) => sum + r.duration));
+      // 合并后同一文件同一开始时间只剩一行。
+      expect(folded.map((r) => r.dedupeKey).toSet().length, folded.length);
+    });
+
+    test('落在本地当天内，月读按日期×小时统计才对得上', () {
+      final start = MoonplusStats.startTimeFor(
+          date: '2026-10-10', stableId: 'sync-1');
+      final local = DateTime.fromMillisecondsSinceEpoch(start * 1000);
+      expect(local.year, 2026);
+      expect(local.month, 10);
+      expect(local.day, 10);
+    });
+
+    test('日期无效时返回 0，调用方据此跳过', () {
+      expect(
+        MoonplusStats.startTimeFor(date: '', stableId: 'sync-1'),
+        0,
+      );
+    });
+  });
+
+  group('写回来源隔离', () {
+    test('月读导入的行不写回月读云端', () {
+      expect(MoonplusIdentity.shouldWriteBack('moonplus:abc'), isFalse);
+      expect(MoonplusIdentity.shouldWriteBack('legacy:abc'), isTrue);
+      expect(MoonplusIdentity.shouldWriteBack(null), isTrue);
+    });
+
+    test('默读自己写的行不导回默读', () {
+      expect(MoonplusIdentity.isLocalDevice('modu-abc'), isTrue);
+      expect(MoonplusIdentity.isLocalDevice('kindle'), isFalse);
+      expect(MoonplusIdentity.isLocalDevice(null), isFalse);
+    });
+
+    test('能认出云端里本机自己的设备分区', () {
+      expect(MoonplusIdentity.isOwnDeviceDir(
+          MoonplusPaths.digest('modu-abc'), 'modu-abc'), isTrue);
+      expect(MoonplusIdentity.isOwnDeviceDir(
+          MoonplusPaths.digest('kindle'), 'modu-abc'), isFalse);
     });
   });
 }

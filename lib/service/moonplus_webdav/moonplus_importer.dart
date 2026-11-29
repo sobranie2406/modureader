@@ -7,9 +7,11 @@ import 'package:uuid/uuid.dart';
 
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
+import 'package:modu_reader/providers/reading_data_revision.dart';
 
 import 'moonplus_books_sync.dart';
 import 'moonplus_epub_locator.dart';
+import 'moonplus_identity.dart';
 import 'moonplus_ledger.dart';
 import 'moonplus_mapper.dart';
 import 'moonplus_notes.dart';
@@ -17,6 +19,7 @@ import 'moonplus_paths.dart';
 import 'moonplus_progress.dart';
 import 'moonplus_snapshot.dart';
 import 'moonplus_stats.dart';
+import 'moonplus_stats_import.dart';
 import 'moonplus_webdav_client.dart';
 
 class MoonplusImportResult {
@@ -131,9 +134,14 @@ class MoonplusImporter {
     }
     // v0.8.1 每台设备一个分区，按书文件在 books/ 子目录下：
     // Stats/devices/<md5(device_id)>/books/<md5(filename)>.json
+    //
+    // 本机自己写回去的分区整个跳过：那是默读自己的阅读，导进来会变成
+    // 「自己导自己」，时长翻倍。
+    final ownDeviceId = await MoonplusIdentity.deviceIdOf();
     for (final entry in await _safeList(
         client, '${MoonplusPaths.statsDir}/devices', warnings)) {
       if (!entry.isDirectory) continue;
+      if (MoonplusIdentity.isOwnDeviceDir(entry.name, ownDeviceId)) continue;
       final deviceDir = '${MoonplusPaths.statsDir}/devices/${entry.name}';
       for (final child in await _safeList(
           client, '$deviceDir/${MoonplusPaths.deviceStatsBooks}', warnings)) {
@@ -147,6 +155,12 @@ class MoonplusImporter {
         }
       }
     }
+
+    // 行级再过滤一次：别的默读设备写的行也不导。
+    //
+    // 默读之间的阅读时长由 Modu 自己的同步负责，再从月读云端导一遍就是
+    // 同一段时间记两次。Kindle 等其他设备的行照常导入。
+    stats.removeWhere((row) => MoonplusIdentity.isLocalDevice(row.deviceId));
 
     for (final key in progress.keys) {
       if (books.any((b) => MoonplusPaths.sidecarKey(b.filename) == key) ||
@@ -225,8 +239,13 @@ class MoonplusImporter {
     final backup = '${recovery.path}/before-moonplus-$id.db';
     await db.execute("VACUUM INTO '${backup.replaceAll("'", "''")}'");
     final before = await RowSyncStore(db).snapshot();
+    // 先把已导入的时长行对齐到本次导入的合计：通用同步入口是「本地优先」，
+    // Kindle 上新增的时长不先对齐就进不来。行还是同一行，不新增也不累加。
+    await MoonplusStatsImport.reconcileImportedTime(db, mapped.records);
     final after = await RowSyncStore(db).merge(mapped.records,
         importOnlyMissingRecords: true);
+    // 导入直接写库，不经过 DAO，统计 UI 不会自己刷新。
+    bumpReadingDataRevision();
     int count(String kind) => after
         .where((r) => r.kind == kind && !r.deleted)
         .length -
