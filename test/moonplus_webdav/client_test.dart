@@ -105,6 +105,35 @@ void main() {
     });
   });
 
+  group('统计分区布局（对齐 Moon v0.8.1）', () {
+    test('设备分区按书文件在 books/ 子目录下', () {
+      // Moon v0.8.1: Stats/devices/<md5(device_id)>/books/<md5(filename)>.json
+      expect(
+        MoonplusPaths.statsDeviceBook('dev-A', 'a.epub'),
+        '.Moon+/Stats/devices/${MoonplusPaths.digest('dev-A')}'
+        '/books/${MoonplusPaths.digest('a.epub')}.json',
+      );
+      expect(
+        MoonplusPaths.statsDeviceIndex('dev-A'),
+        '.Moon+/Stats/devices/${MoonplusPaths.digest('dev-A')}/index.json',
+      );
+    });
+
+    test('旧版共用分区保持原样', () {
+      expect(
+        MoonplusPaths.statsLegacyBook('a.epub'),
+        '.Moon+/Stats/books/${MoonplusPaths.digest('a.epub')}.json',
+      );
+      expect(MoonplusPaths.legacyStatsIndex, '.Moon+/Stats/index.json');
+      expect(MoonplusPaths.legacyStatsFile, '.Moon+/Stats/stats.json');
+    });
+
+    test('不同目录的同名书算不同的统计文件', () {
+      expect(MoonplusPaths.statsDeviceBook('dev-A', 'x/同名.epub'),
+          isNot(MoonplusPaths.statsDeviceBook('dev-A', 'y/同名.epub')));
+    });
+  });
+
   group('书目解码容错', () {
     test('UTF-8 BOM 与首尾空白不影响解析', () {
       final json = utf8.encode('  [{"filename":"a.epub","bookName":"A"}]  ');
@@ -114,7 +143,7 @@ void main() {
 
     test('gzip 压缩的 JSON 也能读', () {
       final json = utf8.encode('[{"filename":"b.epub"}]');
-      final bytes = Uint8List.fromList(GZipEncoder().encode(json));
+      final bytes = GZipEncoder().convert(json);
       expect(MoonplusBooksSync.decodeBytes(bytes).single.filename, 'b.epub');
     });
 

@@ -99,6 +99,7 @@ class MoonplusImporter {
     }
 
     final stats = <MoonplusStatRow>[];
+    // 旧版共用分区：Stats/books/<md5(filename)>.json。
     for (final entry in await _safeList(client, MoonplusPaths.statsDir, warnings)) {
       if (!entry.isDirectory || entry.name == 'devices') continue;
       for (final child in await _safeList(
@@ -116,21 +117,33 @@ class MoonplusImporter {
         }
       }
     }
+    // 旧版单文件 Stats/stats.json：月读 v0.8.1 会把它并进按书文件后删除，
+    // 但旧设备可能还没升级，这里照样读。
+    try {
+      stats.addAll(MoonplusStats.decodeBytes(
+          await client.read(MoonplusPaths.legacyStatsFile)));
+    } on MoonplusWebdavException catch (error) {
+      if (!error.isNotFound) {
+        warnings.add('统计读取失败：${MoonplusPaths.legacyStatsFile}：${error.zh}');
+      }
+    } on Object catch (error) {
+      warnings.add('统计读取失败：${MoonplusPaths.legacyStatsFile}：$error');
+    }
+    // v0.8.1 每台设备一个分区，按书文件在 books/ 子目录下：
+    // Stats/devices/<md5(device_id)>/books/<md5(filename)>.json
     for (final entry in await _safeList(
         client, '${MoonplusPaths.statsDir}/devices', warnings)) {
       if (!entry.isDirectory) continue;
+      final deviceDir = '${MoonplusPaths.statsDir}/devices/${entry.name}';
       for (final child in await _safeList(
-          client, '${MoonplusPaths.statsDir}/devices/${entry.name}', warnings)) {
-        if (child.isDirectory ||
-            !child.name.endsWith('.json') ||
-            child.name == 'index.json') {
-          continue;
-        }
+          client, '$deviceDir/${MoonplusPaths.deviceStatsBooks}', warnings)) {
+        if (child.isDirectory || !child.name.endsWith('.json')) continue;
         try {
-          stats.addAll(MoonplusStats.decodeBytes(await client.read(
-              '${MoonplusPaths.statsDir}/devices/${entry.name}/${child.name}')));
+          stats.addAll(MoonplusStats.decodeBytes(
+              await client.read('$deviceDir/${MoonplusPaths.deviceStatsBooks}/'
+                  '${child.name}')));
         } on Object catch (error) {
-          warnings.add('统计读取失败：${child.name}：$error');
+          warnings.add('统计读取失败：${entry.name}/${child.name}：$error');
         }
       }
     }

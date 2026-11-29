@@ -19,6 +19,11 @@ abstract final class MoonplusPaths {
   static const legacyStatsFile = '$statsDir/stats.json';
   static const legacyStatsBooks = '$statsDir/books';
 
+  /// 月读 v0.8.1 起，设备分区里的按书统计放在 `books/` 子目录下：
+  /// `.Moon+/Stats/devices/<md5(device_id)>/index.json`
+  /// `.Moon+/Stats/devices/<md5(device_id)>/books/<md5(filename)>.json`
+  static const deviceStatsBooks = 'books';
+
   /// 书的稳定标识前缀：`webdav://<相对路径>`。
   static const stableIdPrefix = 'webdav://';
 
@@ -44,8 +49,9 @@ abstract final class MoonplusPaths {
   static String statsDeviceIndex(String deviceId) =>
       '${statsDeviceDir(deviceId)}/index.json';
 
+  /// 设备分区里的按书统计文件；月读 v0.8.1 起多一层 `books/`。
   static String statsDeviceBook(String deviceId, String filename) =>
-      '${statsDeviceDir(deviceId)}/${digest(filename)}.json';
+      '${statsDeviceDir(deviceId)}/$deviceStatsBooks/${digest(filename)}.json';
 
   static String statsLegacyBook(String filename) =>
       '$legacyStatsBooks/${digest(filename)}.json';
