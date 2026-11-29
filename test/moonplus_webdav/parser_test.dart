@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_books_sync.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_epub_locator.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_mapper.dart';
-import 'package:modu_reader/service/moonplus_webdav/moonplus_paths.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_progress.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_snapshot.dart';
 import 'package:modu_reader/service/moonplus_webdav/moonplus_stats.dart';

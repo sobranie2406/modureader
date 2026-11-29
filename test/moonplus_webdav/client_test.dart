@@ -1,7 +1,7 @@
 import 'dart:convert';
+import 'dart:io' as io;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:modu_reader/service/moonplus_webdav/moonplus_books_sync.dart';
@@ -143,7 +143,9 @@ void main() {
 
     test('gzip 压缩的 JSON 也能读', () {
       final json = utf8.encode('[{"filename":"b.epub"}]');
-      final bytes = GZipEncoder().convert(json);
+      // 用 dart:io 的标准 gzip 编码，正好验证月读写出的 gzip 能被解出来。
+      // （package:archive 的 GZipEncoder.encode 返回可空类型，不能用。）
+      final bytes = Uint8List.fromList(io.gzip.encode(json));
       expect(MoonplusBooksSync.decodeBytes(bytes).single.filename, 'b.epub');
     });
 
