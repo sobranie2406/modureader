@@ -1173,6 +1173,7 @@ class Reader {
         this.view.renderer.readerActive !== false && !window.isFootNoteOpen(),
       zoomModifier: () => style.desktopZoomModifier,
       onZoom: direction => callFlutter('onReaderWheelZoom', direction),
+      pageWritingMode: () => this.view.renderer.scrolled ? null : this.view.renderer.writingMode,
       ctrlBrackets: () => style.keyboardShortcutTurnPage === true,
       shortcuts: () => style.readerShortcuts,
       onAction: action => callFlutter('onReaderShortcut', action),

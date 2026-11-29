@@ -1,4 +1,5 @@
 import { fitMobileImages, fitStandaloneCover } from './mobile-image-fit.js'
+import { measureVerticalPages } from './vertical-pagination.js'
 import { touchPageDirection } from './touch-paging.js'
 import { waitForReaderFonts, clearReaderFontFallback } from './reader-font-ready.js'
 import { captureBookFontFamilies } from './reader-fonts.js'
@@ -105,8 +106,10 @@ const getVisibleRange = (doc, start, end, mapRect) => {
   let to = walker.lastChild() ?? from
   for (let node = walker.lastChild(); node; node = walker.lastChild()) to = node
 
-  // find the offset at which visibility changes
-  const startOffset = from.nodeType === 1 ? 0
+  // WebKit may place a collapsed range at (0, 0) in vertical text.
+  // Test the first and last actual glyph before bisecting a partial text node.
+  const startOffset = from.nodeType === 1 ||
+    mapRect(makeRange(doc, from, 0, 1).getBoundingClientRect()).left >= start ? 0
     : bisectNode(doc, from, (a, b) => {
       const p = mapRect(a.getBoundingClientRect())
       const q = mapRect(b.getBoundingClientRect())
@@ -114,6 +117,7 @@ const getVisibleRange = (doc, start, end, mapRect) => {
       return q.left > start ? -1 : 1
     })
   const endOffset = to.nodeType === 1 ? 0
+    : mapRect(makeRange(doc, to, to.length - 1, to.length).getBoundingClientRect()).right <= end ? to.length
     : bisectNode(doc, to, (a, b) => {
       const p = mapRect(a.getBoundingClientRect())
       const q = mapRect(b.getBoundingClientRect())
@@ -132,7 +136,7 @@ const getDirection = doc => {
   const { writingMode, direction } = defaultView.getComputedStyle(doc.body)
   const vertical = writingMode === 'vertical-rl'
     || writingMode === 'vertical-lr'
-  const rtl = doc.body.dir === 'rtl'
+  const rtl = vertical ? writingMode === 'vertical-rl' : doc.body.dir === 'rtl'
     || direction === 'rtl'
     || doc.documentElement.dir === 'rtl'
   return { vertical, rtl, writingMode }
@@ -232,6 +236,8 @@ class View {
   #element = document.createElement('div')
   #iframe = document.createElement('iframe')
   #contentRange = document.createRange()
+  verticalPages = null
+  #nativeVerticalColumns = false
   #coverImage
   #overlayer
   #vertical = false
@@ -397,8 +403,15 @@ class View {
     const resetting = Date.now()
     for (const animation of this.#element.getAnimations?.() ?? []) animation.cancel()
     resetPageAlignment(this.document)
-    if (this.#coverImage) layout = { ...layout, columnWidth: this.#vertical ? layout.height : layout.width,
+    if (this.#coverImage) layout = { ...layout, columnWidth: this.#vertical ? layout.height : layout.width, leafWidth: layout.width,
       topMargin: 0, bottomMargin: 0, margin: 0, gap: 0, divisor: 1 }
+    this.verticalPages = null
+    if (this.#nativeVerticalColumns) {
+      const root = this.document.documentElement
+      for (const property of ['-webkit-column-axis', 'column-height', 'column-wrap', 'row-gap', 'column-count'])
+        root.style.removeProperty(property)
+      this.#nativeVerticalColumns = false
+    }
     this.#column = layout.flow !== 'scrolled'
     this.#layout = layout
     timing?.('layout_reset', resetting)
@@ -431,25 +444,28 @@ class View {
     this.expand()
     timing?.('layout_expand', expanding)
   }
-  columnize({ width, height, gap, columnWidth, topMargin, bottomMargin }, timing) {
+  columnize({ width, height, gap, columnWidth, topMargin, bottomMargin, leafWidth }, timing) {
     const styling = Date.now()
     const vertical = this.#vertical
-    this.#size = vertical ? height : width
+    this.#size = width
 
     const doc = this.document
 
-    const verticlePadding = `${gap / 2}px ${topMargin}px ${gap / 2}px ${bottomMargin}px`
+    const css = doc.defaultView?.CSS
+    this.#nativeVerticalColumns = vertical && (css?.supports('-webkit-column-axis', 'horizontal') ||
+      (css?.supports('column-wrap', 'wrap') && css.supports('column-height', '1px')))
+    const verticalPadding = `${gap / 2}px 0`
     const horizontalPadding = `${topMargin}px ${gap / 2}px ${bottomMargin}px ${gap / 2}px`
 
     setStylesImportant(doc.documentElement, {
       'box-sizing': 'border-box',
-      'column-width': `${Math.trunc(columnWidth)}px`,
+      'column-width': vertical ? 'auto' : `${Math.trunc(columnWidth)}px`,
       'column-gap': `${gap}px`,
       'column-fill': 'auto',
       // Measure at the new viewport size, not the previous iframe's column width.
       'width': `${width}px`,
       'height': `${height}px`,
-      'padding': vertical ? verticlePadding : horizontalPadding,
+      'padding': vertical ? verticalPadding : horizontalPadding,
       'overflow': 'hidden',
       // force wrap long words
       'overflow-wrap': 'break-word',
@@ -460,6 +476,16 @@ class View {
       // fix glyph clipping in WebKit
       '-webkit-line-box-contain': 'block glyphs replaced',
     })
+    if (this.#nativeVerticalColumns) {
+      // WebKit selects the physical column axis; Blink wraps each column onto
+      // the next row of a vertical writing-mode container (the same x axis).
+      const leafGap = Math.max(0, width / this.#layout.divisor - leafWidth)
+      setStylesImportant(doc.documentElement, {
+        'width': `${leafWidth}px`, 'column-count': '1', 'column-width': 'auto',
+        'column-height': `${leafWidth}px`, 'column-wrap': 'wrap',
+        '-webkit-column-axis': 'horizontal', 'column-gap': `${leafGap}px`, 'row-gap': `${leafGap}px`,
+      })
+    } else if (vertical) setStylesImportant(doc.documentElement, { 'column-count': 'auto' })
     setStylesImportant(doc.body, {
       'max-height': 'none',
       'max-width': 'none',
@@ -470,14 +496,15 @@ class View {
     const spacing = Date.now()
     if (!this.#coverImage && !vertical && !this.#rtl) fitTextLineSpacing(doc)
     timing?.('layout_spacing', spacing)
-    const extent = this.#coverImage ? this.#size : alignPaginatedText(doc, { width, height, gap, columnWidth, topMargin, bottomMargin },
-      vertical || this.#rtl, timing, () => this.#measureColumnExtent())
+    const extent = this.#coverImage || vertical ? undefined : alignPaginatedText(doc,
+      { width, height, gap, columnWidth, topMargin, bottomMargin }, this.#rtl, timing, () => this.#measureColumnExtent())
     const expanding = Date.now()
     this.expand(true, extent)
     timing?.('layout_expand', expanding)
   }
   setImageSize() {
     if (this.#coverImage) return fitStandaloneCover(this.#coverImage, this.#layout)
+    const verticalPage = this.#column && this.#vertical
     if (this.#layout.mobileImageFit) {
       fitMobileImages(this.document, this.#layout, this.#vertical)
       return
@@ -492,7 +519,7 @@ class View {
       // Cap max-width to the column width to prevent images from overflowing
       // into the next page when the EPUB embeds a large inline max-width value.
       const effectiveMaxWidth = vertical
-        ? `${Math.max(1, width - inset)}px`
+        ? `${verticalPage ? this.#layout.leafWidth : Math.max(1, width - inset)}px`
         : columnWidth
           ? `${columnWidth}px`
           : (maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%')
@@ -509,35 +536,34 @@ class View {
     }
   }
   #measureColumnExtent() {
-    const side = this.#vertical ? 'height' : 'width'
     this.#contentRange.selectNodeContents(this.document.body)
     const contentRect = this.#contentRange.getBoundingClientRect()
     const rootRect = this.document.documentElement.getBoundingClientRect()
     // WebKit can insert a leading column break in horizontal writing.
-    const contentStart = this.#vertical ? 0
-      : this.#rtl ? rootRect.right - contentRect.right : contentRect.left - rootRect.left
-    return contentStart + contentRect[side]
+    const contentStart = this.#rtl ? rootRect.right - contentRect.right : contentRect.left - rootRect.left
+    return contentStart + contentRect.width
   }
   expand(notify = true, measuredExtent) {
     if (this.#destroyed) return
     const { documentElement } = this.document
     if (this.#column) {
-      const side = this.#vertical ? 'height' : 'width'
-      const otherSide = this.#vertical ? 'width' : 'height'
-      const contentSize = this.#coverImage ? this.#size : measuredExtent ?? this.#measureColumnExtent()
-      const pageCount = Math.ceil(contentSize / this.#size)
-      const expandedSize = pageCount * this.#size
+      if (!(this.#size > 0)) return
+      if (this.#vertical && !this.#nativeVerticalColumns && !this.#coverImage)
+        this.verticalPages = measureVerticalPages(this.document, this.#size, this.#rtl, this.#layout.divisor)
+      const extent = this.verticalPages?.extent ??
+        (this.#coverImage ? this.#size : measuredExtent ?? this.#measureColumnExtent())
+      const expandedSize = this.verticalPages ? extent : Math.max(1, Math.ceil(extent / this.#size)) * this.#size
       this.#element.style.padding = '0'
-      this.#iframe.style[side] = `${expandedSize}px`
-      this.#element.style[side] = `${expandedSize + this.#size * 2}px`
-      this.#iframe.style[otherSide] = '100%'
-      this.#element.style[otherSide] = '100%'
-      documentElement.style[side] = `${this.#size}px`
+      this.#iframe.style.width = `${expandedSize}px`
+      this.#element.style.width = `${expandedSize + this.#size * 2}px`
+      this.#iframe.style.height = '100%'
+      this.#element.style.height = '100%'
+      if (!this.#vertical) documentElement.style.width = `${this.#size}px`
       if (this.#overlayer) {
         this.#overlayer.element.style.margin = '0'
-        this.#overlayer.element.style.left = this.#vertical ? '0' : `${this.#size}px`
-        this.#overlayer.element.style.top = this.#vertical ? `${this.#size}px` : '0'
-        this.#overlayer.element.style[side] = `${expandedSize}px`
+        this.#overlayer.element.style.left = `${this.#size}px`
+        this.#overlayer.element.style.top = '0'
+        this.#overlayer.element.style.width = `${expandedSize}px`
         this.#overlayer.redraw()
       }
     } else {
@@ -565,6 +591,15 @@ class View {
       prepareScrollLines(this.document)
     }
     if (notify) this.onExpand()
+  }
+  verticalPageRange(first, last) {
+    const pages = this.verticalPages
+    if (!pages) return
+    const firstIndex = Math.max(0, first - 1)
+    const start = pages.starts[firstIndex]
+    if (start == null) return
+    const end = pages.starts[last] ?? pages.extent
+    return getVisibleRange(this.document, start, end - .001, pages.rectMapper())
   }
   set overlayer(overlayer) {
     this.#overlayer = overlayer
@@ -719,6 +754,10 @@ export class Paginator extends HTMLElement {
             -webkit-overflow-scrolling: touch;
             -ms-overflow-style: none;  /* Internet Explorer 10+ */
             scrollbar-width: none;  /* Firefox */
+        }
+        :host(:not([flow="scrolled"])) #top.vertical:not(.standalone-cover) #container {
+            margin-right: var(--_top-margin, 0px);
+            margin-left: var(--_bottom-margin, 0px);
         }
         #container::-webkit-scrollbar {
             display: none;  /* Safari and Chrome */
@@ -947,6 +986,7 @@ export class Paginator extends HTMLElement {
   #beforeRender({ vertical, rtl }) {
     this.#vertical = vertical
     this.#rtl = rtl
+    this.#container.style.clipPath = ''
     this.#top.classList.toggle('vertical', vertical)
     const current = this.#continuous?.current?.view ?? this.#view
     this.#top.classList.toggle('standalone-cover', !!current?.standaloneCover)
@@ -983,9 +1023,6 @@ export class Paginator extends HTMLElement {
       // scrolling to arbitrary offsets between columns (including with AI open).
       this.#container.style.overflowX = 'hidden'
       this.#container.style.overflowY = 'hidden'
-    } else if (vertical) {
-      this.#container.style.overflowX = 'hidden'
-      this.#container.style.overflowY = 'auto'
     } else {
       this.#container.style.overflowX = 'auto'
       this.#container.style.overflowY = 'hidden'
@@ -1053,14 +1090,17 @@ export class Paginator extends HTMLElement {
     const bottomMargin = parseFloat(style.getPropertyValue('--_bottom-margin'))
 
     const flow = this.getAttribute('flow')
+    const spreadWidth = vertical && flow !== 'scrolled' ? width : size
     const divisor = maxColumnCount == 0
-      ? Math.min(2, Math.ceil(size / maxInlineSize))
+      ? Math.max(1, Math.min(2, Math.ceil(spreadWidth / maxInlineSize)))
       : maxColumnCount
     // The column threshold controls pagination, not scrolling text width.
     const columnWidth = flow === 'scrolled'
       ? (vertical || this.hasAttribute('footnote') ? maxInlineSize : Math.max(1, size - 2 * gap))
-      : (size / divisor) - gap
-    return { flow, height, width, margin, gap, columnWidth, maxInlineSize, divisor,
+      : vertical ? Math.max(1, height - gap) : (size / divisor) - gap
+    const slotWidth = width / divisor
+    const leafWidth = Math.max(1, slotWidth - (divisor > 1 ? Math.min(gap, slotWidth / 2) : 0))
+    return { flow, height, width, margin, gap, columnWidth, maxInlineSize, divisor, leafWidth,
       topMargin: margin, bottomMargin, mobileImageFit: this.getAttribute('mobile-image-fit') === 'true' }
   }
   render() {
@@ -1103,14 +1143,10 @@ export class Paginator extends HTMLElement {
   get continuous() { return !!this.#continuous }
   pinTtsSection(index) { if (this.#continuous) this.#continuous.pinned = index }
   get scrollProp() {
-    const { scrolled } = this
-    return this.#vertical ? (scrolled ? 'scrollLeft' : 'scrollTop')
-      : scrolled ? 'scrollTop' : 'scrollLeft'
+    return this.scrolled && !this.#vertical ? 'scrollTop' : 'scrollLeft'
   }
   get sideProp() {
-    const { scrolled } = this
-    return this.#vertical ? (scrolled ? 'width' : 'height')
-      : scrolled ? 'height' : 'width'
+    return this.scrolled && !this.#vertical ? 'height' : 'width'
   }
   get vertical() {
     return this.#vertical
@@ -1130,10 +1166,13 @@ export class Paginator extends HTMLElement {
   }
   get page() {
     if (this.#continuous) return undefined
+    const vertical = this.#view?.verticalPages
+    if (vertical) return vertical.nearestPage(this.start)
     return Math.floor(((this.start + this.end) / 2) / this.size)
   }
   get pages() {
     if (this.#continuous) return undefined
+    if (this.#view?.verticalPages) return this.#view.verticalPages.starts.length + 2
     return Math.round(this.viewSize / this.size)
   }
   scrollBy(dx, dy) {
@@ -1241,7 +1280,7 @@ export class Paginator extends HTMLElement {
     if (this.#isSnapping) return
     
     const state = touchState ?? this.#touchState
-    const velocity = this.#vertical ? vy : vx
+    const velocity = this.scrollProp === 'scrollTop' ? vy : (this.#rtl ? -vx : vx)
     const { pages, size } = this
     if (!pages || size === 0) return
 
@@ -1258,7 +1297,7 @@ export class Paginator extends HTMLElement {
     
     // Calculate current position and target page
     const currentOffset = Math.abs(currentScrollPos)
-    const currentPage = Math.round(currentOffset / size)
+    const currentPage = this.#view?.verticalPages ? this.page : Math.round(currentOffset / size)
     
     // Determine target page based on velocity
     const velocityThreshold = 0.3  // Higher threshold to reduce accidental triggers
@@ -1281,7 +1320,7 @@ export class Paginator extends HTMLElement {
     targetPage = Math.max(firstPage, Math.min(lastPage, targetPage))
     
     // Calculate animation duration based on distance
-    const targetOffset = targetPage * size
+    const targetOffset = this.#view?.verticalPages?.offset(targetPage) ?? targetPage * size
     const distance = Math.abs(targetOffset - currentOffset)
     const duration = Math.max(200, Math.min(300, 250 * (distance / (size || 1))))
 
@@ -1551,15 +1590,15 @@ export class Paginator extends HTMLElement {
     return this.#rtl
       ? ({ left, right }) =>
         ({ left: pxSize - right, right: pxSize - left })
-      : this.#vertical
-        ? ({ top, bottom }) => ({ left: top, right: bottom })
-        : f => f
+      : f => f
   }
   async #scrollToRect(rect, reason) {
     if (this.scrolled) {
       const offset = this.#getRectMapper()(rect).left - this.#margin
       return this.#scrollTo(offset, reason)
     }
+    const vertical = this.#view?.verticalPages
+    if (vertical) return this.#scrollToPage(vertical.pageAt(vertical.rectMapper()(rect).left), reason)
     const mappedRect = this.#getRectMapper()(rect)
     const left = mappedRect.left
     const pageIndex = Math.floor(left / this.size)
@@ -1614,9 +1653,9 @@ export class Paginator extends HTMLElement {
       const view = this.#view
       const layoutRevision = view?.layoutRevision
       const pageDelta = reason === 'page' && !this.scrolled
-        ? Math.round(Math.abs(offset) / size) - this.page : 0
+        ? (view?.verticalPages?.nearestPage(Math.abs(offset)) ?? Math.round(Math.abs(offset) / size)) - this.page : 0
       let animation
-      const transition = !this.scrolled && !this.#vertical && scrollProp === 'scrollLeft' &&
+      const transition = !this.scrolled && scrollProp === 'scrollLeft' &&
           this.#view?.element?.animate && typeof Animation !== 'undefined' &&
           'finished' in Animation.prototype && easing === easeOutSine
         ? (animation = this.#view.element.animate([
@@ -1658,7 +1697,8 @@ export class Paginator extends HTMLElement {
     const firstPage = this.#adjacentIndex(-1) == null ? 1 : 0
     const lastPage = this.#adjacentIndex(1) == null ? this.pages - 2 : this.pages - 1
     page = Math.max(firstPage, Math.min(lastPage, page))
-    const offset = this.size * (this.#rtl ? -page : page)
+    const distance = this.#view?.verticalPages?.offset(page) ?? this.size * page
+    const offset = this.#rtl ? -distance : distance
     return this.#scrollTo(offset, reason, smooth)
   }
   async scrollToAnchor(anchor, select, reason = 'anchor') {
@@ -1715,6 +1755,7 @@ export class Paginator extends HTMLElement {
   #getVisibleRange() {
     if (this.scrolled) return getVisibleRange(this.#view.document,
       this.start + this.#margin, this.end - this.#margin, this.#getRectMapper())
+    if (this.#view.verticalPages) return this.#view.verticalPageRange(this.page, this.page)
     const size = this.#rtl ? -this.size : this.size
     return getVisibleRange(this.#view.document,
       this.start - size, this.end - size, this.#getRectMapper())
@@ -1777,13 +1818,17 @@ export class Paginator extends HTMLElement {
         : ({ top, bottom }) => ({ left: top + margin, right: bottom + margin })
       return { range: getVisibleRange(doc, start, end - .001, mapRect), used: (end - start) / size }
     }
-    const size = vertical ? layout.height : layout.width
-    const extent = view.element.getBoundingClientRect()[vertical ? 'height' : 'width']
+    if (view.verticalPages) {
+      const used = Math.min(remaining, view.verticalPages.starts.length)
+      return { range: view.verticalPageRange(1, used), used }
+    }
+    const size = layout.width
+    const extent = view.element.getBoundingClientRect().width
     const used = Math.min(remaining, Math.max(0, Math.round(extent / size) - 2))
     if (!used) return { used }
     const leading = rtl ? -size : size
     const mapRect = rtl ? ({ left, right }) => ({ left: extent - right, right: extent - left })
-      : vertical ? ({ top, bottom }) => ({ left: top, right: bottom }) : rect => rect
+      : rect => rect
     return { range: getVisibleRange(doc, size - leading, (used + 1) * size - leading - .001, mapRect), used }
   }
   async #scanTranslationChapter(section, { width, height, remaining, offset, active, signal, prepareDocument, addRange }) {
@@ -1850,6 +1895,7 @@ export class Paginator extends HTMLElement {
     }
     const first = this.page + 1, last = Math.min(first + limit - 1, this.pages - 2)
     if (last < first) return null
+    if (view.verticalPages) return view.verticalPageRange(first, last)
     const leading = this.#rtl ? -size : size
     return getVisibleRange(view.document, first * size - leading,
       (last + 1) * size - leading - .001, this.#getRectMapper())
@@ -1892,6 +1938,14 @@ export class Paginator extends HTMLElement {
         size: this.size / Math.max(1, height),
         readingAction: this.#readingActions.isAction(reason) } }))
       return
+    }
+    const vertical = this.#view.verticalPages
+    if (vertical) {
+      const page = this.page
+      const pageWidth = vertical.offset(page + 1) - vertical.offset(page)
+      const blank = Math.max(0, this.size - pageWidth)
+      this.#container.style.clipPath = blank > 0 ? (this.dir === 'rtl'
+        ? `inset(0 0 0 ${blank}px)` : `inset(0 ${blank}px 0 0)`) : ''
     }
     const range = this.#getVisibleRange()
     // don't set new anchor if relocation was to scroll to anchor

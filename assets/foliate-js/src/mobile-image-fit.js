@@ -20,7 +20,7 @@ export function mobileImageBounds(layout, vertical = false) {
   const gap = Math.max(0, Number(layout.gap) || 0);
   const scrolled = layout.flow === 'scrolled';
   return {
-    width: Math.max(1, vertical ? width - (scrolled ? 0 : inset)
+    width: Math.max(1, vertical ? (scrolled ? width : positive(layout.leafWidth, width - inset))
       : Math.min(positive(layout.columnWidth, width), width - (scrolled ? gap * 2 : gap))),
     height: Math.max(1, vertical
       ? Math.min(positive(layout.columnWidth, height), height - (scrolled ? gap * 2 : gap))

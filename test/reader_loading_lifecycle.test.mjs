@@ -138,9 +138,10 @@ test('expansion reuses only this alignment pass extent; later image/resize updat
   view.expand(false);
   assert.equal(reads, 2);
   assert.equal(notified, 2);
-  view.vertical = true; view.size = 500;
+  view.vertical = true; view.nativeVerticalColumns = true; view.size = 500;
   view.expand();
-  assert.equal(view.iframe.style.height, '1000px');
+  assert.equal(view.iframe.style.width, '2500px');
+  assert.equal(view.iframe.style.height, '100%');
   view.destroyed = true; view.expand();
   assert.equal(reads, 3, 'destroyed views never read their native document');
 });

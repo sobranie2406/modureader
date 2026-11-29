@@ -293,3 +293,10 @@ test('desktop mouse selection regains document focus without affecting touch or 
   assert.equal(focusCalls, 2);
   mac = true; controller.destroy(); down(); assert.equal(focusCalls, 2);
 });
+
+test('dragging a vertical page follows its printed direction', () => {
+  assert.equal(desktopDragDirection(90, 4, 'vertical-rl'), 1);
+  assert.equal(desktopDragDirection(-90, 4, 'vertical-rl'), -1);
+  assert.equal(desktopDragDirection(3, -90, 'vertical-rl'), 0);
+  assert.equal(desktopDragDirection(90, 4, 'vertical-lr'), -1);
+});
