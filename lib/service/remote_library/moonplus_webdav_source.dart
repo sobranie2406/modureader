@@ -137,11 +137,13 @@ class MoonplusWebdavSource {
     if (kind == 'index') {
       final data = await _get([_moon, 'books.sync'], cancel);
       if (data == null) return '';
-      final zlib = data.length >= 2 &&
+      final isGzip = data.length >= 2 && data[0] == 0x1f && data[1] == 0x8b;
+      final isZlib = data.length >= 2 &&
           data[0] & 15 == 8 &&
           data[0] >> 4 <= 7 &&
           (data[0] * 256 + data[1]) % 31 == 0;
-      return utf8.decode(zlib ? _inflate(data) : data);
+      return utf8
+          .decode(isGzip || isZlib ? _inflate(data, gzip: isGzip) : data);
     }
     final name = path!.split('/').last;
     switch (kind) {
@@ -250,8 +252,8 @@ class MoonplusWebdavSource {
     target.add(data);
   }
 
-  static Uint8List _inflate(Uint8List data) {
-    final filter = RawZLibFilter.inflateFilter();
+  static Uint8List _inflate(Uint8List data, {required bool gzip}) {
+    final filter = RawZLibFilter.inflateFilter(gzip: gzip);
     final output = BytesBuilder(copy: false);
     for (var offset = 0; offset < data.length; offset += 1024) {
       filter.process(data, offset, math.min(offset + 1024, data.length));

@@ -109,6 +109,26 @@ void main() {
         'Basic ${base64Encode(utf8.encode('moon:test'))}');
   });
 
+  test('accepts a gzip catalog and strips the UTF-8 BOM', () async {
+    final fixture = await _DavFixture.start();
+    const catalog = '[{"filename":"书.epub"}]';
+    fixture.responses[_index] = gzip.encode(utf8.encode('\uFEFF$catalog'));
+
+    expect(await fixture.read('index'), {
+      'text': catalog,
+      'nextOffset': null,
+    });
+    expect(fixture.requests.single.$1, 'GET');
+  });
+
+  test('rejects gzip catalogs beyond the decoded size limit', () async {
+    final fixture = await _DavFixture.start();
+    fixture.responses[_index] = gzip.encode(List.filled(256 * 1024 + 1, 65));
+
+    expect(await fixture.read('index'), {'status': 'too-large'});
+    expect(fixture.requests.single.$1, 'GET');
+  });
+
   test('reads only bounded sidecars and preserves literal filename characters',
       () async {
     final fixture = await _DavFixture.start();
