@@ -2020,8 +2020,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                 isReaderCurrent: isCurrent,
                 readingPosition: player.pluginReadingPosition,
                 applyReadingPosition: player.applyPluginReadingPosition,
-                currentEpubXPointer: player.currentEpubXPointer,
-                resolveEpubXPointer: player.resolveEpubXPointer,
               ));
             },
             child: Row(children: [

@@ -32,6 +32,10 @@ class PluginPermissions {
 
   /// Upper bound on plugins with grants; matches [PluginState.maxRecords].
   static const int maxPlugins = 100;
+  static const _retiredCapabilities = {
+    'library:moonplus-import',
+    'reading:epub-position',
+  };
 
   /// Static helpers so callers do not need a Prefs instance.
   static Set<String> grantedFrom(
@@ -88,11 +92,15 @@ class PluginPermissions {
       if (id is! String || !pluginIdPattern.hasMatch(id)) {
         throw const FormatException('Invalid plugin id in permissions');
       }
-      if (values is! List || values.length > kKnownCapabilities.length) {
+      if (PluginManifest.retiredIds.contains(id)) continue;
+      if (values is! List ||
+          values.length >
+              kKnownCapabilities.length + _retiredCapabilities.length) {
         throw const FormatException('Invalid permission list');
       }
       final granted = <String>{};
       for (final value in values) {
+        if (_retiredCapabilities.contains(value)) continue;
         if (value is! String || !kKnownCapabilities.contains(value)) {
           throw const FormatException('Unknown capability in permissions');
         }

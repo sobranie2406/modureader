@@ -13,7 +13,6 @@ Future<void> runReaderOpenPlugins({
   required bool Function() isCurrent,
   required Future<PluginReadingPosition> Function() readingPosition,
   required PluginReadingPositionApplier applyReadingPosition,
-  Future<String?> Function(String)? resolveEpubXPointer,
   PluginScriptRuntime Function(String) resolveRuntime = PluginHost.runtimeFor,
 }) async {
   final registry = PluginScriptActionRegistry.instance;
@@ -44,8 +43,7 @@ Future<void> runReaderOpenPlugins({
                 chapter: '',
                 isCurrent: current,
                 readingPosition: readingPosition,
-                applyReadingPosition: applyReadingPosition,
-                resolveEpubXPointer: resolveEpubXPointer)));
+                applyReadingPosition: applyReadingPosition)));
     try {
       await runtime.run(
           pluginId: id, action: action, hostApi: api, isContextValid: current);

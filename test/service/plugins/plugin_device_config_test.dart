@@ -81,48 +81,6 @@ void main() {
     return instance;
   }
 
-  test('Moon+ credentials are scoped to its address and account', () async {
-    const id = 'com.example.scoped-webdav';
-    final owner = PluginHost(
-        trust: FixturePluginTrust(),
-        paths: PluginPaths(rootPath: '${temp.path}/moonplus'),
-        appVersionResolver: () async => '1.3.13');
-    hosts.add(owner);
-    await owner.initialize();
-    final manifest = manifestJson(id: id, capabilities: [
-      'library:moonplus-import',
-      'settings:device'
-    ], contributes: [], settings: [
-      for (final key in ['server_url', 'username'])
-        {'key': key, 'type': 'text', 'storage': 'device'},
-      {'key': 'password', 'type': 'secret'}
-    ]);
-    final package =
-        await writePluginZip(temp, samplePackageFiles(manifest: manifest));
-    await owner.install(package);
-    const original = {
-      'server_url': 'https://example.com:8443/dav/Moon%20Books+/',
-      'username': 'one',
-    };
-    await owner.saveConfig(id, original);
-    final scope = owner.requestSettingsFor(id);
-    await owner.saveRequestSecret(id, 'password', 'example-token',
-        expectedScope: scope.scope);
-    expect(owner.requestSecretFor(id, 'password', scope), 'example-token');
-    expect(owner.configFor(id), isNot(contains('password')));
-    expect(await GlobalSettingsTransfer.export(Prefs(), includeSecrets: true),
-        isNot(contains('example-token')));
-    for (final config in [
-      {...original, 'username': 'two'},
-      {...original, 'server_url': 'https://example.net/dav/'},
-    ]) {
-      await owner.saveConfig(id, config);
-      expect(
-          owner.requestSecretFor(id, 'password', owner.requestSettingsFor(id)),
-          isNull);
-    }
-  });
-
   test('ordinary device values split storage, survive restart and never export',
       () async {
     final owner = await host();

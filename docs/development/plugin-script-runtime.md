@@ -66,7 +66,6 @@ unlocked.
 | `modu.reading.stats({days?})` | `reading:read` | Total and per-book reading seconds for public books |
 | `modu.reading.history({bookId?,limit?})` | `reading:read` | Daily reading entries from public books |
 | `modu.reading.position()` | `reading:position-read` | Snapshot of the current public PDF or EPUB, with sampled file fingerprint, native position, progress fraction, and revision. PDFs also return the one-based original page and page count. |
-| `modu.reading.epubPosition({revision,xpointer?})` | `reading:epub-position` | Convert the current public EPUB position to an XPointer, or resolve a supplied XPointer to a CFI. Returns an empty object for an ambiguous location. |
 | `modu.reading.applyPosition({revision,page?,cfi?,percentage?})` | `reading:position-write` | Applies one position to the same open book if its revision still matches. Uses the existing reader and position store. |
 | `modu.search.library({query,limit?,includeNotes?})` | `search:library` | One query across public books and their notes |
 | `modu.knowledge.search({query,limit?})` | `knowledge:query` | Local vector index of the open book or a public book, with a five-second budget |
@@ -330,13 +329,3 @@ reader position is restored. Use previously granted permissions for
 `http.request` (GET), `reading.position`, `reading.applyPosition`, `permissions.status`
 or `storage.read`. The reading position includes `updatedAtMs` (Unix milliseconds,
 zero for an unread book). Pass the captured revision when applying a position.
-
-### Read-only Moon+ WebDAV import
-
-A library action with `library:moonplus-import` uses a separate device-only
-`server_url`, `username` and `password`. The native host confines requests to
-the configured folder and keeps the password in local credential storage.
-`modu.library.moonplusRead({kind,path?,offset})` reads paged catalog or sidecar
-text. The plugin chooses one book and parses its progress and sessions.
-`modu.library.moonplusImport({path,title,author,progress?,readingTimes})` asks
-for native confirmation, then uses the regular import and record merge path.

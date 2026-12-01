@@ -64,9 +64,7 @@
           tags:args=>request('library.tags',args),
           groups:args=>request('library.groups',args),
           tag:args=>request('library.tag',args),
-          move:args=>request('library.move',args),
-          moonplusRead:args=>request('library.moonplusRead',args),
-          moonplusImport:args=>request('library.moonplusImport',args)
+          move:args=>request('library.move',args)
         }),
         books:Object.freeze({
           content:args=>request('books.content',args),
@@ -80,8 +78,7 @@
           stats:args=>request('reading.stats',args),
           history:args=>request('reading.history',args),
           position:args=>request('reading.position',args),
-          applyPosition:args=>request('reading.applyPosition',args),
-          epubPosition:args=>request('reading.epubPosition',args)
+          applyPosition:args=>request('reading.applyPosition',args)
         }),
         search:Object.freeze({library:args=>request('search.library',args)}),
         knowledge:Object.freeze({search:args=>request('knowledge.search',args)}),

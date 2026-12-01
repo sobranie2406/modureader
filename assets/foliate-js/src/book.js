@@ -27,7 +27,6 @@ import { resolveReflowRegion } from './pdf-reading-layout.js'
 import { selectionAnnotationIds } from './selection-annotations.js'
 import { Overlayer } from './overlayer.js'
 import { collapse, compare, fromRange, toRange } from './epubcfi.js'
-import { convertEpubReadingPosition } from './kosync-epub-position.js'
 const { configure, ZipReader, BlobReader, TextWriter, BlobWriter } =
   await import('./vendor/zip.js')
 const { EPUB } = await import('./epub.js')
@@ -2039,8 +2038,6 @@ window.retryReaderChapter = () => reader.view.renderer.retryNavigation?.()
   .catch(error => console.error(error))
 
 window.goToCfi = cfi => reader.view.goTo(cfi)
-window.convertEpubReadingPosition = (position, toXPointer) =>
-  convertEpubReadingPosition(globalThis.reader?.view, position, toXPointer)
 window.goToDocumentOriginalPage = async page => {
   if (!Number.isInteger(page) || page < 0 || page >= reader.view.book.sections.length) return false
   const result = await reader.view.goTo(page, {recordHistory:false})

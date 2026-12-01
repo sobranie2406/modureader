@@ -202,6 +202,7 @@ class PluginCatalog {
                     .any((entry) => files[entry.key] != entry.value))) {
           throw const FormatException();
         }
+        if (PluginManifest.retiredIds.contains(id)) continue;
         result.add(PluginCatalogEntry._(
           id: id,
           version: version,

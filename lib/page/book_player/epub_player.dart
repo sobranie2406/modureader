@@ -1349,8 +1349,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           }
           return position;
         },
-        applyReadingPosition: applyPluginReadingPosition,
-        resolveEpubXPointer: resolveEpubXPointer));
+        applyReadingPosition: applyPluginReadingPosition));
   }
 
   bool get _pluginReadingPositionAvailable =>
@@ -1392,30 +1391,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       page: isPdfDocument ? currentChapter : null,
       pageCount: isPdfDocument ? totalChapters : null,
     );
-  }
-
-  Future<String?> currentEpubXPointer(String cfi) =>
-      _convertEpubReadingPosition(cfi, toXPointer: true);
-
-  Future<String?> resolveEpubXPointer(String xpointer) =>
-      _convertEpubReadingPosition(xpointer, toXPointer: false);
-
-  Future<String?> _convertEpubReadingPosition(String position,
-      {required bool toXPointer}) async {
-    if (!_pluginReadingPositionAvailable || isPdfDocument || isImageEpub) {
-      return null;
-    }
-    final result = await webViewController.callAsyncJavaScript(
-      functionBody:
-          'return await window.convertEpubReadingPosition(position, toXPointer);',
-      arguments: {'position': position, 'toXPointer': toXPointer},
-    );
-    final converted = result?.value;
-    return _pluginReadingPositionAvailable &&
-            result?.error == null &&
-            converted is String
-        ? converted
-        : null;
   }
 
   Future<void> applyPluginReadingPosition(PluginReadingPosition expected,

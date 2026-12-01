@@ -58,6 +58,16 @@ void main() {
     );
   });
 
+  test('rejects old packages of both retired plugins', () {
+    for (final id in ['com.modu.kosync', 'com.modu.moonplus-webdav']) {
+      expect(
+        () => parse(manifestJson(id: id)),
+        throwsA(isA<PluginInstallError>().having((error) => error.code, 'code',
+            PluginErrorCode.capabilityUnavailable)),
+      );
+    }
+  });
+
   test('rejects unknown abilities but ignores unknown contribution kinds', () {
     expect(
       () =>

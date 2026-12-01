@@ -69,8 +69,6 @@ class PluginReaderSnapshot {
     this.readingPosition,
     this.applyReadingPosition,
     this.isCurrent,
-    this.currentEpubXPointer,
-    this.resolveEpubXPointer,
   });
 
   final Book book;
@@ -79,8 +77,6 @@ class PluginReaderSnapshot {
   final ChapterContentByHrefFetcher? chapterByHref;
   final Future<PluginReadingPosition> Function()? readingPosition;
   final PluginReadingPositionApplier? applyReadingPosition;
-  final Future<String?> Function(String)? currentEpubXPointer;
-  final Future<String?> Function(String)? resolveEpubXPointer;
   final bool Function()? isCurrent;
 }
 
@@ -180,8 +176,6 @@ class PluginHostApi {
         return _readingPosition(args);
       case 'reading.applyPosition':
         return _applyReadingPosition(args);
-      case 'reading.epubPosition':
-        return _epubPosition(args);
       case 'search.library':
         return _searchLibrary(args);
       case 'knowledge.search':
@@ -386,43 +380,6 @@ class PluginHostApi {
         cfi: cfi,
         percentage: percentage);
     return {'applied': true};
-  }
-
-  Future<Object> _epubPosition(Map<String, dynamic> args) async {
-    _only(args, const {'revision', 'xpointer'});
-    final revision = _text(args, 'revision', maxLength: 32);
-    final reader = services.reader;
-    final receipt = _positionReceipt;
-    if (reader == null || reader.readingPosition == null) {
-      throw const PluginScriptFailure('permission');
-    }
-    if (receipt == null || receipt.revision != revision) {
-      throw const PluginScriptFailure('stale');
-    }
-    final book = await _currentReaderBook(reader);
-    if (p.extension(book.filePath).toLowerCase() != '.epub') {
-      return <String, String>{};
-    }
-    Future<void> checkPosition() async {
-      final now = await reader.readingPosition!();
-      if (_positionReceipt != receipt ||
-          now.revision != receipt.position.revision ||
-          now.position != receipt.position.position) {
-        throw const PluginScriptFailure('stale');
-      }
-    }
-
-    await checkPosition();
-    final incoming = args.containsKey('xpointer');
-    final converted = incoming
-        ? await reader.resolveEpubXPointer?.call(_text(args, 'xpointer'))
-        : await reader.currentEpubXPointer?.call(receipt.position.position);
-    await _currentReaderBook(reader);
-    await checkPosition();
-    if (converted == null || converted.isEmpty || converted.length > _maxText) {
-      return <String, String>{};
-    }
-    return {incoming ? 'cfi' : 'xpointer': converted};
   }
 
   // ---- library -------------------------------------------------------------

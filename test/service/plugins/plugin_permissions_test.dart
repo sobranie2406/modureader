@@ -46,9 +46,8 @@ void main() {
   });
 
   group('grant store', () {
-    PluginManifest manifest(List<String> capabilities) =>
-        PluginManifest.parse(manifestJson(
-            id: 'com.example.perms', capabilities: capabilities));
+    PluginManifest manifest(List<String> capabilities) => PluginManifest.parse(
+        manifestJson(id: 'com.example.perms', capabilities: capabilities));
 
     test('requestedRuntime keeps only runtime-tier declarations', () {
       final parsed = manifest(
@@ -61,8 +60,8 @@ void main() {
 
     test('a capability is denied until it is granted', () {
       final parsed = manifest(['ai:invoke']);
-      expect(PluginPermissions.allows(const {}, parsed.id, 'ai:invoke'),
-          isFalse);
+      expect(
+          PluginPermissions.allows(const {}, parsed.id, 'ai:invoke'), isFalse);
       expect(
           PluginPermissions.allows({
             parsed.id: {'ai:invoke'}
@@ -104,8 +103,23 @@ void main() {
           throwsFormatException);
     });
 
+    test('old retired grants do not reset permissions for other plugins', () {
+      expect(
+          PluginPermissions.decode({
+            'com.modu.kosync': ['net:http', 'reading:epub-position'],
+            'com.modu.moonplus-webdav': ['library:moonplus-import'],
+            'com.example.perms': ['reading:epub-position', 'note:read'],
+          }),
+          {
+            'com.example.perms': {'note:read'}
+          });
+    });
+
     test('decode rejects an invalid plugin id', () {
-      expect(() => PluginPermissions.decode({'NOT VALID': ['ai:invoke']}),
+      expect(
+          () => PluginPermissions.decode({
+                'NOT VALID': ['ai:invoke']
+              }),
           throwsFormatException);
     });
 
@@ -128,12 +142,13 @@ void main() {
 
     test('legacy grants cover only capabilities that shipped before grants',
         () {
-      final parsed =
-          manifest(['library:read', 'note:write', 'ai:invoke', 'clipboard:read']);
+      final parsed = manifest(
+          ['library:read', 'note:write', 'ai:invoke', 'clipboard:read']);
       expect(PluginPermissions.legacyGrants(parsed),
           {'library:read', 'note:write'});
       // A capability that never shipped before manual grants is not seeded.
-      expect(PluginPermissions.legacyGrants(parsed), isNot(contains('ai:invoke')));
+      expect(
+          PluginPermissions.legacyGrants(parsed), isNot(contains('ai:invoke')));
     });
   });
 }

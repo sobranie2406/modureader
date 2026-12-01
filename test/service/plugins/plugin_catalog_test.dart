@@ -86,6 +86,17 @@ void main() {
   Matcher failure(String code) =>
       throwsA(isA<PluginCatalogFailure>().having((e) => e.code, 'code', code));
 
+  test('an old catalog hides retired plugins and lists other entries', () {
+    final entries = PluginCatalog.parse(catalogJson([
+      catalogItem(),
+      for (final id in ['com.modu.kosync', 'com.modu.moonplus-webdav'])
+        catalogItem(version: '1.0.0')
+          ..['id'] = id
+          ..['package']['path'] = 'dist/$id-1.0.0.moduplugin',
+    ]));
+    expect(entries.map((entry) => entry.id), ['com.example.prompt-pack']);
+  });
+
   test(
       'new reviewed versions use supported API and capabilities without an app hash update',
       () {

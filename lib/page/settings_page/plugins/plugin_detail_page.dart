@@ -579,11 +579,9 @@ class _PluginSettingsFormState extends State<_PluginSettingsForm> {
 
   bool _isRequestSecret(PluginSettingSpec spec) =>
       spec.isSecret &&
-      ((widget.manifest.network?.request?.headers.values
-                  .contains('{secret.${spec.key}}') ??
-              false) ||
-          (widget.manifest.capabilities.contains(kMoonplusImportCapability) &&
-              spec.key == 'password'));
+      (widget.manifest.network?.request?.headers.values
+              .contains('{secret.${spec.key}}') ??
+          false);
 
   bool _hasRequestSecret(PluginSettingSpec spec) {
     try {
