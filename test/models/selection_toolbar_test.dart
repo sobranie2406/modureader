@@ -278,7 +278,7 @@ void main() {
         false);
   });
 
-  test('global file, modu link and QR restore all toolbar parameters',
+  test('global file, modu link and reading QR restore toolbar parameters',
       () async {
     final config = const SelectionToolbarConfig().copyWith(items: [
       own.copyWith(scope: SelectionAiScope.context, webSearch: true),
@@ -292,19 +292,25 @@ void main() {
     expect(data['selectionToolbar']['value'], config.encode());
     final link = GlobalSettingsTransfer.link(file);
     expect(await GlobalSettingsTransfer.decode(link), data);
+    final readingFile =
+        await GlobalSettingsTransfer.export(Prefs(), scope: 'reading');
+    final readingLink = GlobalSettingsTransfer.link(readingFile);
     final directory = await Directory.systemTemp.createTemp('modu-toolbar-qr-');
     try {
-      final bytes = await ConfigQrBridge.generate(link);
+      final bytes = await ConfigQrBridge.generate(readingLink);
       final image = File('${directory.path}/qr.png');
       await image.writeAsBytes(bytes!);
       final scanned = await ConfigQrBridge.decodeImage(image.path);
-      expect(scanned, link);
+      expect(scanned, readingLink);
+      final scannedData = await GlobalSettingsTransfer.decode(scanned!);
+      for (final values in [data, scannedData]) {
+        await Prefs().saveSelectionToolbar(const SelectionToolbarConfig());
+        await GlobalSettingsTransfer.apply(Prefs(), values);
+        expect(Prefs().selectionToolbar.encode(), config.encode());
+      }
     } finally {
       await directory.delete(recursive: true);
     }
-    await Prefs().saveSelectionToolbar(const SelectionToolbarConfig());
-    await GlobalSettingsTransfer.apply(Prefs(), data);
-    expect(Prefs().selectionToolbar.encode(), config.encode());
   });
 
   test('invalid toolbar backup fails before any setting is written', () async {

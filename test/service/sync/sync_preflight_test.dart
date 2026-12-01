@@ -249,7 +249,11 @@ void main() {
         reader.indexOf('Future<void> syncAndRefreshReading()'));
     expect(save, contains('await Future.wait<void>'));
     expect(save, contains('saveReadingProgress(captureVisiblePage: true)'));
-    expect(save, contains('readingTimeDao.insertReadingTime('));
+    expect(save, contains('_saveReadingInterval(minimumSeconds: 6)'));
+    final interval = reader.substring(
+        reader.indexOf('Future<void> _saveReadingInterval('),
+        reader.indexOf('Future<void> _saveBackgroundReading()'));
+    expect(interval, contains('await readingTimeDao.insertReadingSession('));
     final network = source.substring(source.indexOf('_syncConnectivity ='),
         source.indexOf('@override', source.indexOf('_syncConnectivity =')));
     expect(network, contains('_resumeAutomaticSync()'));
