@@ -6,6 +6,7 @@ const source = await readFile(new URL('../assets/foliate-js/src/paginator.js', i
 const lineSource = await readFile(new URL('../assets/foliate-js/src/text-page-layout.js', import.meta.url), 'utf8');
 const {lineAlignedOffset} = await import(`data:text/javascript;base64,${Buffer.from(lineSource).toString('base64')}`);
 const between = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
+const motion = {reduce: false};
 // Execute the production navigation methods with deterministic layout metrics.
 const Renderer = runInNewContext(`class Renderer {
   #view = {layoutRevision: 0}; #locked = false; #index = 0; #rtl = false; #vertical = false;
@@ -14,14 +15,19 @@ const Renderer = runInNewContext(`class Renderer {
   #lineSettleTimer; #needsLineSettle=false; #scrollPointerDown=false; #destroyed=false; #preparingView=false;
   #settledAt; #scrollDirection=1; #margin=0;
   #ignoreNativeScroll = false; #justAnchored = false; #isSnapping = false; #touchState;
-  #container = { scrollLeft: 600, scrollTop: 0, style: {} };
+  #container = { scrollLeft: 600, scrollTop: 0, style: {},
+    getBoundingClientRect: () => ({left: 30, top: 55, width: this.size, height: 800}) };
+  #top = {
+    getBoundingClientRect: () => ({left: 10, top: 15}),
+    append: fold => this.folds.push(fold),
+  };
   #sectionCache = { load: async index => index, setCurrent() {} };
   #styles = []; size = 600; viewSize = 3000; scrolled = false;
   sections = [{}]; visits = []; relocations = 0;
   set index(n) { this.#index = n } get index() { return this.#index }
   set rtl(value) {this.#rtl = value}
   set vertical(value) {this.#vertical = value}
-  get scrollProp() {return this.scrolled && !this.#vertical ? 'scrollTop' : 'scrollLeft'}
+  get scrollProp() {return this.pageAxis ?? (this.scrolled && !this.#vertical ? 'scrollTop' : 'scrollLeft')}
   get start() {return Math.abs(this.#container[this.scrollProp])}
   set start(n) {this.#container[this.scrollProp] = (this.#rtl || this.#vertical ? -1 : 1) * n}
   get end() {return this.start + this.size}
@@ -30,7 +36,22 @@ const Renderer = runInNewContext(`class Renderer {
   get locked() {return this.#locked}
   get signedOffset() {return this.#container[this.scrollProp]}
   animated = false;
-  hasAttribute() {return this.animated}
+  pageCurl = false;
+  hasAttribute(name) {
+    return name === 'animated' ? this.animated : name === 'page-curl' && this.pageCurl;
+  }
+  folds = [];
+  cleanedFolds = 0;
+  ownerDocument = {createElement: () => ({
+    style: {}, attrs: {},
+    setAttribute(key, value) { this.attrs[key] = value },
+    animate(frames, options) {
+      this.frames = frames;
+      this.duration = options.duration;
+      return {cancel() {}};
+    },
+    remove: () => this.cleanedFolds++,
+  })};
   set animationElement(value) {this.#view.element = value}
   relayout(page, viewSize = this.viewSize) {
     this.#view.layoutRevision++;
@@ -52,6 +73,7 @@ const Renderer = runInNewContext(`class Renderer {
   pageTo(n) {return this.#scrollToPage(n, 'page')}
   go(index) {return this.#goTo({index, anchor: () => 0})}
   ${between('  snap(vx, vy, touchState)', '  #onTouchStart(e)')}
+  ${between('  #showPageFold(', '  async #scrollTo(offset,')}
   ${between('  async #scrollTo(offset,', '  async scrollToAnchor(')}
   ${between('  #canGoToIndex(index)', '  #styleDocument(')}
   ${between('  async #goTo({', '  async goTo(target)')}
@@ -59,7 +81,9 @@ const Renderer = runInNewContext(`class Renderer {
   ${between('  #scrollPrev(distance)', '  prevSection()')}
 }; Renderer`, {wait: async () => {}, easeOutSine: x => x, CustomEvent: class {},
   animate: async (a,b,duration,ease,render) => render(b),
+  lerp: (a, b, fraction) => a + (b - a) * fraction,
   Animation: class {get finished() {return Promise.resolve()}},
+  matchMedia: () => ({matches: motion.reduce}),
   console, Promise, Math, Number, setTimeout, clearTimeout, lineAlignedOffset});
 
 test('single-section books stop on the last real page, including repeated clicks/keys', async () => {
@@ -148,6 +172,82 @@ test('disabled motion and unsupported compositor retain direct/fallback page tur
   for(const animated of [false,true]){
     const r=new Renderer();r.animated=animated;
     await r.next();assert.equal(r.start,1200);assert.equal(r.relocations,1);
+  }
+});
+
+test('horizontal page folds follow the physical direction and clean up on finish or cancel', async () => {
+  for (const rtl of [false, true]) for (const cancelled of [false, true]) {
+    const reader = new Renderer();
+    reader.rtl = rtl;
+    reader.vertical = rtl; // Vertical writing also moves horizontally in paginated mode.
+    reader.animated = reader.pageCurl = true;
+    reader.start = 600;
+    let resolve, reject;
+    reader.animationElement = {animate() {
+      return {finished: new Promise((done, fail) => { resolve = done; reject = fail; }), cancel() {}};
+    }};
+    const pending = reader.next();
+    const [fold] = reader.folds;
+    assert.equal(fold.attrs['aria-hidden'], 'true');
+    assert.equal(fold.style.top, '40px');
+    assert.equal(fold.style.height, '800px');
+    assert.equal(fold.duration, 250);
+    assert.match(fold.frames[0].transform, rtl ? /\(20px,.*scaleX\(-/ : /\(620px,.*scaleX\(0/);
+    assert.match(fold.frames.at(-1).transform, rtl ? /\(620px,.*scaleX\(-/ : /\(20px,.*scaleX\(0/);
+    assert.equal(reader.start, 600);
+    assert.equal(reader.cleanedFolds, 0);
+    if (cancelled) reject(Object.assign(new Error('Canceled animation'), {name: 'AbortError'}));
+    else resolve();
+    await pending;
+    assert.equal(reader.cleanedFolds, 1);
+    assert.equal(reader.start, cancelled ? 600 : 1200);
+    assert.equal(reader.relocations, cancelled ? 0 : 1);
+    assert.equal(reader.locked, false);
+  }
+});
+
+test('the fold is omitted when disabled, reduced, unsupported, scrolling or physically vertical', async () => {
+  for (const opts of [
+    {pageCurl: false},
+    {animated: false},
+    {reduced: true},
+    {animationElement: undefined},
+    {scrolled: true},
+    {scrolled: true, vertical: true, rtl: true},
+    {pageAxis: 'scrollTop'},
+  ]) {
+    const reader = new Renderer();
+    reader.pageCurl = reader.animated = true;
+    reader.animationElement = {animate() {return {finished: Promise.resolve(), cancel() {}}}};
+    const {reduced, ...layout} = opts;
+    Object.assign(reader, layout);
+    reader.start = 600;
+    motion.reduce = reduced === true;
+    try {
+      await reader.next();
+      assert.equal(reader.folds.length, 0);
+      assert.equal(reader.start, opts.scrolled ? 1080 : 1200);
+      assert.equal(reader.relocations, 1);
+    } finally { motion.reduce = false; }
+  }
+});
+
+test('swipe snapping folds only when advancing to another loaded page', async () => {
+  for (const [origin, start, velocity, expectedPage, expectedFolds, expectedIndex] of [
+    [1, 620, 0, 1, 0, 0],
+    [1, 600, 2, 2, 1, 0],
+    [3, 1800, 2, 1, 0, 1],
+  ]) {
+    const reader = new Renderer();
+    reader.sections = [{}, {}];
+    reader.animated = reader.pageCurl = true;
+    reader.animationElement = {animate() {return {finished: Promise.resolve(), cancel() {}}}};
+    reader.start = start;
+    await reader.snap(velocity, 0, {startPage: origin});
+    assert.equal(reader.folds.length, expectedFolds);
+    assert.equal(reader.cleanedFolds, expectedFolds);
+    assert.equal(reader.page, expectedPage);
+    assert.equal(reader.index, expectedIndex);
   }
 });
 

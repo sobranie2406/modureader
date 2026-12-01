@@ -111,6 +111,7 @@ String generateUrl(
     'justify': true,
     'hyphenate': false,
     'pageTurnStyle': Prefs().pageTurnStyle.name,
+    'pageCurl': Prefs().pageCurl,
     'maxColumnCount': bookStyle.maxColumnCount,
     'columnThreshold': bookStyle.columnThreshold,
     'writingMode': Prefs().writingMode.code,

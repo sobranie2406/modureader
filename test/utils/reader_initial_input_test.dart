@@ -99,6 +99,20 @@ void main() {
     }
   });
 
+  test('page curl defaults off and follows the saved choice on first open', () {
+    bool pageCurl() {
+      final uri = Uri.parse(generateUrl('https://example.test/book.epub', '',
+          fontName: 'serif', fontPath: ''));
+      return jsonDecode(uri.queryParameters['style']!)['pageCurl'] as bool;
+    }
+
+    expect(pageCurl(), isFalse);
+    for (final enabled in [true, false]) {
+      Prefs().pageCurl = enabled;
+      expect(pageCurl(), enabled);
+    }
+  });
+
   test('selection handles receive safe insets without changing text margins',
       () {
     final uri = Uri.parse(generateUrl('https://example.test/book.epub', '',

@@ -70,6 +70,7 @@ Future<void> webviewInitialVariable(
           justify: true,
           hyphenate: true,
           pageTurnStyle: '${Prefs().pageTurnStyle.name}',
+          pageCurl: ${Prefs().pageCurl},
           maxColumnCount: ${bookStyle.maxColumnCount},
       }
       let readingRules = {

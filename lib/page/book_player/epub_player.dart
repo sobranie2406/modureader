@@ -1197,6 +1197,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     webViewController.evaluateJavascript(source: '''
       changeStyle({
         pageTurnStyle: '${pageTurnStyle.name}',
+        pageCurl: ${Prefs().pageCurl},
         eInkMode: ${Prefs().eInkMode},
         eInkDisableAnimations: ${Prefs().eInkDisableAnimations},
       })

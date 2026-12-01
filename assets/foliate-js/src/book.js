@@ -1680,7 +1680,8 @@ const setStyle = (oldStyle) => {
     }
   }
   const paintKeys = ['backgroundColor', 'fontColor', 'readingNightMode',
-    'backgroundImage', 'bgimgBlur', 'bgimgOpacity', 'bgimgFit', 'verticalPageChrome']
+    'backgroundImage', 'bgimgBlur', 'bgimgOpacity', 'bgimgFit', 'verticalPageChrome',
+    'pageCurl']
   const paintOnly = !!oldStyle && Object.keys(style).every(key =>
     style[key] === oldStyle[key] || paintKeys.includes(key))
   const previousCfi = reader.view.lastLocation?.cfi
@@ -1710,8 +1711,12 @@ const setStyle = (oldStyle) => {
   // intermediate frames. Do not overwrite the user's saved page-turn style.
   if (style.eInkMode === true && style.eInkDisableAnimations !== false) turn.animated = false
 
+  const renderer = reader.view.renderer
+  renderer.toggleAttribute?.('page-curl',
+    style.pageCurl === true && style.pageTurnStyle === 'slide' && turn.animated &&
+    !isPdf && !reader.view.isFixedLayout)
+
   if (!paintOnly) {
-    const renderer = reader.view.renderer
     const attributes = {
       'mobile-image-fit': String(style.mobileImageFit === true),
       'mobile-touch-paging': String(style.mobileTouchPaging === true),

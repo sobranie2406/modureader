@@ -64,6 +64,33 @@ test('chapter scroll preference defaults on and preserves script/vertical safety
       }
 });
 
+test('simulated page turns follow the slide and e-ink settings without repagination', () => {
+  for (const [pageTurnStyle, eInkMode, isFixedLayout, isPdf, expected] of [
+    ['slide', false, false, false, true],
+    ['slide', true, false, false, false],
+    ['scroll', false, false, false, false],
+    ['noAnimation', false, false, false, false],
+    ['slide', false, true, false, false],
+    ['slide', false, false, true, false],
+  ]) {
+    const attrs = new Map(), batches = [];
+    const style = {pageTurnStyle, eInkMode, pageCurl: true};
+    runInNewContext(`${setStyle};setStyle({...style, pageCurl: false});style.pageCurl=false;setStyle({...style, pageCurl: true})`, {
+      style, isPdf,
+      document:{documentElement:{style:{}}},
+      reader:{view:{isFixedLayout,renderer:{
+        toggleAttribute:(key, enabled)=>attrs.set(key, [...(attrs.get(key) ?? []), enabled]),
+        setLayoutAttributes: attributes=>batches.push(attributes),
+        setAttribute(){},setStyles(){},
+      }}},
+      applyReaderMotion(){},applyVerticalPageChrome(){},getCSS(){},
+      highlightWarnings:new Set(),updateCustomHighlights(){},
+    });
+    assert.deepEqual(attrs.get('page-curl'), [expected, false]);
+    assert.deepEqual(batches, []);
+  }
+});
+
 test('live toggle restores pre-render CFI without navigation history; paginated mode stays put', () => {
   for (const pageTurnStyle of ['scroll','slide','noAnimation']) {
     const navigations = [], view = {lastLocation:{cfi:'before-render'},

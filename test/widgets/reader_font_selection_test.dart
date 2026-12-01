@@ -88,6 +88,8 @@ void main() {
       Prefs().pageTurnStyle = mode;
       await show(tester, scale: 1.5);
       final pageTurn = find.byKey(const ValueKey('reader-page-turn'));
+      final pageCurl = find.byKey(const ValueKey('reader-page-curl'));
+      expect(pageCurl, mode == PageTurn.slide ? findsOneWidget : findsNothing);
       final fonts = find.byType(DropdownMenu<FontModel>);
       final body = fonts.first;
       final english = fonts.last;
@@ -111,4 +113,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('page curl can be turned on and off without changing page style',
+      (tester) async {
+    await show(tester);
+    final tile = find.byKey(const ValueKey('reader-page-curl'));
+    await tester.ensureVisible(tile);
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    for (final enabled in [true, false]) {
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(Prefs().pageCurl, enabled);
+      expect(Prefs().pageTurnStyle, PageTurn.slide);
+      expect(tester.widget<SwitchListTile>(tile).value, enabled);
+    }
+  });
 }

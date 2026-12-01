@@ -762,6 +762,30 @@ export class Paginator extends HTMLElement {
         #container::-webkit-scrollbar {
             display: none;  /* Safari and Chrome */
         }
+        .page-fold {
+            position: absolute;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0;
+            transform-origin: left center;
+            filter: drop-shadow(5px 0 6px rgba(0,0,0,.28));
+        }
+        .page-fold::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            clip-path: polygon(0 0, 46% 0, 70% 17%, 89% 42%, 100% 72%, 91% 100%, 0 100%);
+            background:
+                linear-gradient(90deg, rgba(0,0,0,.28), rgba(255,255,255,.24) 38%,
+                    transparent 65%, rgba(0,0,0,.2)),
+                var(--_background-color, Canvas);
+        }
+        :host(:not([page-curl])) .page-fold,
+        :host(:not([animated])) .page-fold,
+        :host([flow="scrolled"]) .page-fold { display: none; }
+        @media (prefers-reduced-motion: reduce) {
+            .page-fold { display: none; }
+        }
         :host([flow="scrolled"]) #container {
             grid-column: 1 / -1;
             grid-row: 2;
@@ -1326,7 +1350,8 @@ export class Paginator extends HTMLElement {
 
     this.#isSnapping = true
     
-    return this.#scrollToPage(targetPage, 'snap', { animate: true, duration })
+    const pageTurn = targetPage > 0 && targetPage < pages - 1 && targetPage !== originPage
+    return this.#scrollToPage(targetPage, 'snap', { animate: true, duration, pageTurn })
       .then(() => {
         // Handle chapter boundaries (keep existing feature)
         const dir = targetPage <= 0 ? -1 : targetPage >= pages - 1 ? 1 : null
@@ -1608,6 +1633,42 @@ export class Paginator extends HTMLElement {
     const normalizedLeft = Math.max(pageStart, nudgedLeft)
     return this.#scrollToPage(Math.floor(normalizedLeft / this.size) + (this.#rtl ? -1 : 1), reason)
   }
+  #showPageFold(from, to, duration) {
+    const viewport = this.#container.getBoundingClientRect()
+    const host = this.#top.getBoundingClientRect()
+    const { width, height } = viewport
+    const distance = Math.min(width, Math.abs(from - to))
+    if (!(distance > 0 && height > 0)) return
+
+    const left = viewport.left - host.left
+    const leftwards = to > from
+    const start = left + (leftwards ? distance : width - distance)
+    const end = left + (leftwards ? 0 : width)
+    const transform = (x, scale) =>
+      `translate3d(${x}px,0,0) scaleX(${leftwards ? scale : -scale})`
+    const fold = this.ownerDocument.createElement('div')
+    fold.className = 'page-fold'
+    fold.setAttribute('aria-hidden', 'true')
+    Object.assign(fold.style, {
+      left: '0px', top: `${viewport.top - host.top}px`,
+      width: `${Math.min(100, width * .22)}px`, height: `${height}px`,
+    })
+    this.#top.append(fold)
+
+    try {
+      const curl = fold.animate([
+        { transform: transform(start, .02), opacity: 0 },
+        { transform: transform(lerp(start, end, .44), 1), opacity: 1, offset: .44 },
+        { transform: transform(end, .04), opacity: 0 },
+      ], { duration, easing: 'cubic-bezier(.39,.575,.565,1)' })
+      return () => {
+        curl.cancel()
+        fold.remove()
+      }
+    } catch (_) {
+      fold.remove()
+    }
+  }
   async #scrollTo(offset, reason, smooth) {
     clearTimeout(this.#lineSettleTimer)
     const element = this.#container
@@ -1669,6 +1730,10 @@ export class Paginator extends HTMLElement {
         easing,
         x => element[scrollProp] = x,
       )
+      // The fold follows the physical edge between the laid-out pages.
+      const fold = animation && (pageDelta || opts.pageTurn) &&
+        this.hasAttribute('page-curl') && !matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? this.#showPageFold(element[scrollProp], offset, duration) : null
       return transition.then(() => {
         // Ensure exact position
         element[scrollProp] = offset
@@ -1686,7 +1751,7 @@ export class Paginator extends HTMLElement {
           if (page <= 0 || page >= this.pages - 1) return true
           return this.#scrollToPage(page, reason, { animate: false })
         }
-      })
+      }).finally(() => fold?.())
     } else {
       element[scrollProp] = offset
       finish()

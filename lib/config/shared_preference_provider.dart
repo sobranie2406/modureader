@@ -1083,6 +1083,12 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get pageCurl => prefs.getBool('pageCurl') ?? false;
+  set pageCurl(bool value) {
+    prefs.setBool('pageCurl', value);
+    notifyListeners();
+  }
+
   bool get autoScrollEnabled => prefs.getBool('autoScrollEnabled') ?? false;
   set autoScrollEnabled(bool value) {
     prefs.setBool('autoScrollEnabled', value);

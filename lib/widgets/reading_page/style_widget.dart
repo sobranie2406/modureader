@@ -153,6 +153,18 @@ class StyleWidgetState extends State<StyleWidget> {
           padding: const EdgeInsets.all(12),
           child: Column(children: [
             fontAndPageTurn(),
+            if (!_document && Prefs().pageTurnStyle == PageTurn.slide)
+              SwitchListTile(
+                key: const ValueKey('reader-page-curl'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ModuStrings.text(context, '仿真翻页', 'Page curl')),
+                value: Prefs().pageCurl,
+                onChanged: (value) {
+                  setState(() => Prefs().pageCurl = value);
+                  widget.epubPlayerKey?.currentState
+                      ?.changePageTurnStyle(PageTurn.slide);
+                },
+              ),
             AutoScrollTile(forceScroll: _document),
             if (!_document && Prefs().pageTurnStyle == PageTurn.scroll) ...[
               const SizedBox(height: 16),

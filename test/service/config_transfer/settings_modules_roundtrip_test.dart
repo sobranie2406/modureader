@@ -20,6 +20,7 @@ void main() {
     'showBookFormatBadge': false,
     'showBookIndexBadge': false,
     'pageTurnStyle': 'scroll',
+    'pageCurl': true,
     'scrollPagePercent': 93,
     'continuousScroll': false,
     'scrollAutoAlign': false,
