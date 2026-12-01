@@ -121,7 +121,7 @@ jobs:
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - uses: actions/checkout@v4
         with:
-          ref: a7de516dc8194e1444b646736ea91f2b237473e4
+          ref: 441766e8d8b95ea58f2d950da14c57bf8b2cbd1f
       - uses: actions/download-artifact@v4
         with:
           name: embedding-test-fixtures
@@ -341,6 +341,7 @@ jobs:
         run: '[[ "$APPIMAGE_RUN_ID" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/checkout@v4
         with:
+          ref: 441766e8d8b95ea58f2d950da14c57bf8b2cbd1f
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
