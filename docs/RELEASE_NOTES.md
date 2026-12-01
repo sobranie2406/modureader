@@ -1,24 +1,30 @@
-# Modu 1.3.12
+# Modu 1.3.13
 
-Build / 构建：**10191** · Stable / 正式版
+Build / 构建：**10195** · Stable / 正式版
 
 ### English
 
-- Feat(bookshelf): Create collections from first-level subfolders when importing or linking a local folder, or importing a remote folder. Existing books keep their collections. ([Issue #99](https://github.com/sobranie2406/modureader/issues/99)) Thanks [@guo1505208031-design](https://github.com/guo1505208031-design).
-- Feat(remote-library): Browse and download books from read-only FTP sources. FTP and WebDAV keep separate settings.
-- Feat(tts): Add DeepSeek narration with Stella and Tide voices. ([PR #98](https://github.com/sobranie2406/modureader/pull/98)) Thanks [@RuizeSun](https://github.com/RuizeSun).
-- Feat(linux): Use the same x64 AppImage on Ubuntu 24.04, Ubuntu 26.04 and Arch Linux.
-- Fix(weread): Support WeRead API 1.0.6 and keep displaying lookup results when the service prompts for an upgrade.
-- Fix(ocr): Distinguish image decoding, model loading and inference failures in Windows OCR logs. ([Issue #85](https://github.com/sobranie2406/modureader/issues/85))
+- Feat(ocr): Add vertical OCR for scanned books and an optional RT-DETR-V2 + MangaOCR model pack for Japanese speech bubbles. Translations can appear in place. HarmonyOS supports vertical PP-OCR.
+- Feat(reader): Add an optional paper-fold effect for horizontal page turns, off by default. ([Issue #104](https://github.com/sobranie2406/modureader/issues/104)) Thanks [@LIU666-ai](https://github.com/LIU666-ai).
+- Feat(statistics): Show reading session start and end times to the minute.
+- Fix(reader): Turn vertically typeset pages horizontally in paginated mode.
+- Fix(reader): Fit standalone EPUB covers to the reader window while preserving their proportions.
+- Fix(reader): Improve text selection and use the book’s language for word boundaries when it is available.
+- Fix(reader): Open Duokan EPUB footnotes in a popup.
+- Fix(notes): Export Markdown return links on a separate line for better rendering in apps such as Obsidian.
+- Fix(linux): Bundle libmanette in the x64 AppImage.
 
 ### 简体中文
 
-- Feat(bookshelf): 本地文件夹导入、原位添加和远程文件夹导入可按一级子文件夹创建合集，重复书保留原合集。([Issue #99](https://github.com/sobranie2406/modureader/issues/99)) 感谢 [@guo1505208031-design](https://github.com/guo1505208031-design)。
-- Feat(remote-library): 远程书库支持通过只读 FTP 浏览和下载书籍，FTP 和 WebDAV 分别保存配置。
-- Feat(tts): 新增 DeepSeek 朗读，可选海星和暗潮两种音色。([PR #98](https://github.com/sobranie2406/modureader/pull/98)) 感谢 [@RuizeSun](https://github.com/RuizeSun)。
-- Feat(linux): Ubuntu 24.04、Ubuntu 26.04 和 Arch Linux 共用一个 x64 AppImage。
-- Fix(weread): 适配微信读书 API 1.0.6，收到接口升级提示时照常显示查询结果。
-- Fix(ocr): Windows OCR 日志可区分图片解码、模型加载和推理失败。([Issue #85](https://github.com/sobranie2406/modureader/issues/85))
+- Feat(ocr): 支持扫描书籍的竖排 OCR，并可下载 RT-DETR-V2 + MangaOCR 模型识别日文漫画气泡。译文可在原页显示。鸿蒙支持竖排 PP-OCR。
+- Feat(reader): 新增左右翻页的「仿真翻页」开关，默认关闭。([Issue #104](https://github.com/sobranie2406/modureader/issues/104)) 感谢 [@LIU666-ai](https://github.com/LIU666-ai)。
+- Feat(statistics): 阅读记录显示每次阅读的开始和结束时间，精确到分钟。
+- Fix(reader): 竖排文字在分页模式下按左右方向翻页。
+- Fix(reader): 独立 EPUB 封面按原比例适配阅读窗口。
+- Fix(reader): 改善划词体验，书籍声明语言时按该语言选词。
+- Fix(reader): 多看格式的 EPUB 脚注支持弹窗显示。
+- Fix(notes): Markdown 笔记的回跳链接单独成行，改善在 Obsidian 等应用中的显示。
+- Fix(linux): x64 AppImage 内置 libmanette。
 
 ### Downloads / 下载
 
@@ -28,4 +34,4 @@ Sign the iOS IPA and HarmonyOS HAP before installing. macOS packages use ad-hoc 
 
 iOS IPA 和鸿蒙 HAP 需自行签名。macOS 安装包使用临时签名。Windows 需要 WebView2。AppImage 运行依赖及 Ubuntu 24.04 的 Bubblewrap 启用步骤见安装说明。
 
-[Source / 源码](https://github.com/sobranie2406/modureader/tree/v1.3.12) · [Installation / 安装说明](https://github.com/sobranie2406/modureader/blob/v1.3.12/docs/RELEASING.md) · [License](https://github.com/sobranie2406/modureader/blob/v1.3.12/LICENSE) · [Notice](https://github.com/sobranie2406/modureader/blob/v1.3.12/NOTICE)
+[Source / 源码](https://github.com/sobranie2406/modureader/tree/v1.3.13) · [Installation / 安装说明](https://github.com/sobranie2406/modureader/blob/v1.3.13/docs/RELEASING.md) · [License](https://github.com/sobranie2406/modureader/blob/v1.3.13/LICENSE) · [Notice](https://github.com/sobranie2406/modureader/blob/v1.3.13/NOTICE)
