@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 import 'package:dio/dio.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:modu_reader/models/remote_file.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_record.dart';
 import 'package:modu_reader/service/sync/sync_client_base.dart';
 import 'package:modu_reader/service/sync/sync_paths.dart';
+import 'package:modu_reader/utils/log/common.dart';
 
 /// Content-addressed batches are never replaced with different bytes. Two
 /// concurrent publishers either write different names or identical content.
@@ -109,15 +111,12 @@ class ImmutableSyncLog {
           // verified recovery copy; repair the cloud only after confirmation.
           final local =
               pendingFiles[name] ?? File('${verifiedCache.path}/$name');
-          final cached = await local.exists() &&
-              await local.length() <= maxBatchBytes &&
-              (await sha256.bind(local.openRead()).first).toString() == digest;
+          final cached =
+              await local.exists() && await _matchesBatchDigest(local, digest);
           if (!cached) {
             final download = File('${staging.path}/batch.db');
             await client.downloadFile(entry.key, download.path);
-            if (await download.length() > maxBatchBytes ||
-                (await sha256.bind(download.openRead()).first).toString() !=
-                    digest) {
+            if (!await _matchesBatchDigest(download, digest)) {
               throw const FormatException('同步记录尚未完整上传或校验失败，请稍后重试');
             }
             await download.rename(local.path);
@@ -126,7 +125,7 @@ class ImmutableSyncLog {
           if (bytes > maxScanBytes) {
             throw const FormatException('同步记录过大，已保留本机数据并停止同步');
           }
-          final batch = await RowSyncArchive.read(local.path);
+          final batch = await _readVerifiedBatch(local, digest);
           if (onVerifiedBatch != null) batches.add(batch);
           records =
               mergeSyncRecords(records, batch, reconcileBookIdentities: false);
@@ -152,6 +151,45 @@ class ImmutableSyncLog {
       }
     }
     throw StateError('云端同步记录正在变化，已保留本机数据；请稍后重试');
+  }
+
+  static Future<bool> _matchesBatchDigest(File file, String digest) async =>
+      await file.length() <= maxBatchBytes &&
+      (await sha256.bind(file.openRead()).first).toString() == digest;
+
+  Future<List<RowSyncRecord>> _readVerifiedBatch(
+      File file, String digest) async {
+    try {
+      return await RowSyncArchive.read(file.path);
+    } on DatabaseException catch (error, stack) {
+      int? code;
+      try {
+        code = error.getResultCode();
+      } catch (_) {
+        Error.throwWithStackTrace(error, stack);
+      }
+      const sqliteCantOpen = 14;
+      if (((code ?? 0) & 0xff) != sqliteCantOpen) rethrow;
+
+      // A standalone copy avoids blocked SQLite sidecar paths. A nonempty
+      // journal can contain recovery data that the verified bytes do not cover.
+      for (final suffix in ['-wal', '-journal']) {
+        final sidecar = File('${file.path}$suffix');
+        if (await sidecar.exists() && await sidecar.length() > 0) rethrow;
+      }
+      final isolated = await staging.createTemp('modu-sync-read-');
+      try {
+        final copy = await file.copy('${isolated.path}/batch.db');
+        if (!await _matchesBatchDigest(copy, digest)) {
+          throw const FormatException('同步记录副本校验失败，已停止同步');
+        }
+        final records = await RowSyncArchive.read(copy.path, readOnly: false);
+        AnxLog.info('Sync: verified record batch read from isolated copy');
+        return records;
+      } finally {
+        await isolated.delete(recursive: true);
+      }
+    }
   }
 
   Future<Map<String, RemoteFile>> _listBatches() async {

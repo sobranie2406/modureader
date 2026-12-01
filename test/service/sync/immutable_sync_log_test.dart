@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:modu_reader/service/sync/immutable_sync_log.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
 import 'package:modu_reader/service/sync/row_sync_record.dart';
+import 'package:modu_reader/service/sync/sync_paths.dart';
 import 'row_sync_test.dart' show fixture, noteRow, MemorySyncClient;
 
 class ConcurrentLogClient extends MemorySyncClient {
@@ -152,6 +155,52 @@ void main() {
     expect((await b.query('tb_notes')).single['content'], 'keep-local');
     expect(client.files.length, 1);
   });
+
+  for (final hasJournal in [false, true]) {
+    test('verified batch with blocked WAL path (journal=$hasJournal)',
+        () async {
+      await a.insert('tb_notes', noteRow(1, 'preserve-note'));
+      final records = await sa.snapshot();
+      final source = File('${temp.path}/source.db');
+      await RowSyncArchive.write(source.path, records);
+      final writer = await openDatabase(source.path, singleInstance: false);
+      try {
+        expect((await writer.rawQuery('PRAGMA journal_mode=WAL')).single.values,
+            ['wal']);
+      } finally {
+        await writer.close();
+      }
+      final original = await source.readAsBytes();
+      expect(original.sublist(18, 20), [2, 2]);
+      final digest = sha256.convert(original).toString();
+      final name = '$digest.db';
+      final remotePath = '${SyncPaths.recordLog}/${digest[0]}/$name';
+      final client = MemorySyncClient()..files[remotePath] = original;
+      final staging = await Directory('${temp.path}/staging').create();
+      final log =
+          ImmutableSyncLog(client, staging, temp, durableDirectory: temp);
+      await log.verifiedCache.create();
+      final cached = await source.copy('${log.verifiedCache.path}/$name');
+      // A directory at the WAL path fails SQLite's first read with CANTOPEN.
+      final blockedWal = await Directory('${cached.path}-wal').create();
+      final journal = File('${cached.path}-journal');
+      if (hasJournal) await journal.writeAsBytes(List.filled(16, 0));
+      final cantOpen = throwsA(isA<DatabaseException>().having(
+          (error) => (error.getResultCode() ?? 0) & 0xff, 'primary code', 14));
+      await expectLater(RowSyncArchive.read(cached.path), cantOpen);
+
+      if (hasJournal) {
+        await expectLater(log.read(), cantOpen);
+        expect(await journal.readAsBytes(), List.filled(16, 0));
+      } else {
+        expect(sameSyncRecords(await log.read(), records), isTrue);
+      }
+      expect(await cached.readAsBytes(), original);
+      expect(await blockedWal.exists(), isTrue);
+      expect(client.files, {remotePath: original});
+      expect(await staging.list().toList(), isEmpty);
+    });
+  }
 
   test('unknown future log entries fail closed, not an empty remote', () async {
     final client = MemorySyncClient()..atomic = false;

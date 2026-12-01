@@ -83,8 +83,12 @@ class RowSyncArchive {
     }
   }
 
+  /// Use a writable handle only for a verified, disposable copy, so SQLite
+  /// can create any auxiliary files it needs to read a standalone WAL archive.
   static Future<List<RowSyncRecord>> read(String path,
-      {bool legacy = false, Directory? databaseDirectory}) async {
+      {bool legacy = false,
+      Directory? databaseDirectory,
+      bool readOnly = true}) async {
     // A bounded metadata-only database; an oversized/corrupt download cannot
     // be mistaken for an empty cloud library.
     if (await File(path).length() > 64 * 1024 * 1024) {
@@ -93,7 +97,7 @@ class RowSyncArchive {
     return _withDatabasePath(path,
         writing: false,
         databaseDirectory: databaseDirectory,
-        action: (local) => _read(local, legacy: legacy));
+        action: (local) => _read(local, legacy: legacy, readOnly: readOnly));
   }
 
   static Future<int?> versionOf(String path) async {
@@ -120,8 +124,9 @@ class RowSyncArchive {
   }
 
   static Future<List<RowSyncRecord>> _read(String path,
-      {required bool legacy}) async {
-    var db = await openDatabase(path, readOnly: true, singleInstance: false);
+      {required bool legacy, required bool readOnly}) async {
+    var db =
+        await openDatabase(path, readOnly: readOnly, singleInstance: false);
     try {
       final integrity = await db.rawQuery('PRAGMA integrity_check');
       if (integrity.length != 1 || integrity.single.values.single != 'ok') {
