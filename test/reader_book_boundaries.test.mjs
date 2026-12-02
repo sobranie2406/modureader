@@ -7,19 +7,31 @@ const lineSource = await readFile(new URL('../assets/foliate-js/src/text-page-la
 const {lineAlignedOffset} = await import(`data:text/javascript;base64,${Buffer.from(lineSource).toString('base64')}`);
 const between = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
 const motion = {reduce: false};
+const frames = new Map();
+let now = 0, nextFrame = 0, capture;
+const viewport = {scale: 1};
+const advanceFrames = elapsed => {
+  now += elapsed;
+  const pending = [...frames.values()];
+  frames.clear();
+  for (const frame of pending) frame(now);
+};
 // Execute the production navigation methods with deterministic layout metrics.
 const Renderer = runInNewContext(`class Renderer {
-  #view = {layoutRevision: 0}; #locked = false; #index = 0; #rtl = false; #vertical = false;
+  #view = {layoutRevision: 0, element:{style:{transform:''}}};
+  #locked = false; #index = 0; #rtl = false; #vertical = false; #pageCurl;
   #lastNavigation; #navigationWaiters = new Set();
   #continuous; #continuousDisabled = false; #ensureContinuous() {}
   #lineSettleTimer; #needsLineSettle=false; #scrollPointerDown=false; #destroyed=false; #preparingView=false;
   #settledAt; #scrollDirection=1; #margin=0;
   #ignoreNativeScroll = false; #justAnchored = false; #isSnapping = false; #touchState;
   #container = { scrollLeft: 600, scrollTop: 0, style: {},
-    getBoundingClientRect: () => ({left: 30, top: 55, width: this.size, height: 800}) };
+    getBoundingClientRect: () => ({
+      left: 30, top: 55, right: 30 + this.size, bottom: 855, width: this.size, height: 800
+    }) };
   #top = {
     getBoundingClientRect: () => ({left: 10, top: 15}),
-    append: fold => this.folds.push(fold),
+    append: node => (node.className === 'page-curl-canvas' ? this.curls : this.folds).push(node),
   };
   #sectionCache = { load: async index => index, setCurrent() {} };
   #styles = []; size = 600; viewSize = 3000; scrolled = false;
@@ -37,21 +49,25 @@ const Renderer = runInNewContext(`class Renderer {
   get signedOffset() {return this.#container[this.scrollProp]}
   animated = false;
   pageCurl = false;
+  get capturePageCurl() {return getCapture()}
   hasAttribute(name) {
     return name === 'animated' ? this.animated : name === 'page-curl' && this.pageCurl;
   }
   folds = [];
-  cleanedFolds = 0;
-  ownerDocument = {createElement: () => ({
+  curls = [];
+  crops = [];
+  ownerDocument = {defaultView:{innerWidth:800,innerHeight:900}, createElement: () => ({
     style: {}, attrs: {},
     setAttribute(key, value) { this.attrs[key] = value },
+    getContext: () => ({drawImage: (...args) => this.crops.push(args.slice(1))}),
     animate(frames, options) {
       this.frames = frames;
       this.duration = options.duration;
       return {cancel() {}};
     },
-    remove: () => this.cleanedFolds++,
+    remove() { this.removed = true },
   })};
+  get activeTransform() {return this.#view.element?.style?.transform}
   set animationElement(value) {this.#view.element = value}
   relayout(page, viewSize = this.viewSize) {
     this.#view.layoutRevision++;
@@ -71,9 +87,11 @@ const Renderer = runInNewContext(`class Renderer {
   }
   offset(n) {return this.#scrollTo(n, 'anchor')}
   pageTo(n) {return this.#scrollToPage(n, 'page')}
+  drag(state, dx) {this.#updatePageCurlDrag(state, dx)}
+  endDrag(state, direction) {this.#endPageCurlDrag(state, direction)}
   go(index) {return this.#goTo({index, anchor: () => 0})}
   ${between('  snap(vx, vy, touchState)', '  #onTouchStart(e)')}
-  ${between('  #showPageFold(', '  async #scrollTo(offset,')}
+  ${between('  #canPageCurl()', '  async #scrollTo(offset,')}
   ${between('  async #scrollTo(offset,', '  async scrollToAnchor(')}
   ${between('  #canGoToIndex(index)', '  #styleDocument(')}
   ${between('  async #goTo({', '  async goTo(target)')}
@@ -84,6 +102,25 @@ const Renderer = runInNewContext(`class Renderer {
   lerp: (a, b, fraction) => a + (b - a) * fraction,
   Animation: class {get finished() {return Promise.resolve()}},
   matchMedia: () => ({matches: motion.reduce}),
+  visualViewport: viewport,
+  getCapture: () => capture,
+  Image: class {naturalWidth = 1600; naturalHeight = 1800; async decode() {}},
+  createPageCurl: canvas => {
+    canvas.frames = [];
+    return {
+      draw(progress, fromRight, originY) {
+        canvas.frames.push([progress, fromRight, originY]);
+        return true;
+      },
+      dispose() {canvas.disposed = true},
+    };
+  },
+  performance: {now: () => now},
+  requestAnimationFrame: fn => {
+    frames.set(++nextFrame, fn);
+    return nextFrame;
+  },
+  cancelAnimationFrame: id => frames.delete(id),
   console, Promise, Math, Number, setTimeout, clearTimeout, lineAlignedOffset});
 
 test('single-section books stop on the last real page, including repeated clicks/keys', async () => {
@@ -195,11 +232,11 @@ test('horizontal page folds follow the physical direction and clean up on finish
     assert.match(fold.frames[0].transform, rtl ? /\(20px,.*scaleX\(-/ : /\(620px,.*scaleX\(0/);
     assert.match(fold.frames.at(-1).transform, rtl ? /\(620px,.*scaleX\(-/ : /\(20px,.*scaleX\(0/);
     assert.equal(reader.start, 600);
-    assert.equal(reader.cleanedFolds, 0);
+    assert.equal(fold.removed, undefined);
     if (cancelled) reject(Object.assign(new Error('Canceled animation'), {name: 'AbortError'}));
     else resolve();
     await pending;
-    assert.equal(reader.cleanedFolds, 1);
+    assert.equal(fold.removed, true);
     assert.equal(reader.start, cancelled ? 600 : 1200);
     assert.equal(reader.relocations, cancelled ? 0 : 1);
     assert.equal(reader.locked, false);
@@ -245,10 +282,128 @@ test('swipe snapping folds only when advancing to another loaded page', async ()
     reader.start = start;
     await reader.snap(velocity, 0, {startPage: origin});
     assert.equal(reader.folds.length, expectedFolds);
-    assert.equal(reader.cleanedFolds, expectedFolds);
+    assert.ok(reader.folds.every(fold => fold.removed));
     assert.equal(reader.page, expectedPage);
     assert.equal(reader.index, expectedIndex);
   }
+});
+
+const screenshot = 'data:image/jpeg;base64,/9j/';
+
+test('drag updates the outgoing texture while the incoming page stays fixed until one commit', async () => {
+  for (const rtl of [false, true]) {
+    let captures = 0;
+    capture = async () => {
+      captures++;
+      return screenshot;
+    };
+    try {
+      const reader = new Renderer();
+      reader.pageCurl = reader.animated = true;
+      reader.rtl = rtl;
+      reader.start = 600;
+      const drag = {curlOriginY:.75};
+      reader.drag(drag, rtl ? 120 : -120);
+      assert.equal(await drag.curl.ready, true);
+      const [canvas] = reader.curls;
+      const transform = `translate3d(${rtl ? 600 : -600}px,0,0)`;
+      assert.equal(reader.activeTransform, transform);
+      assert.deepEqual(Array.from(reader.crops[0]).slice(0,4), [60,110,1200,1600]);
+      assert.deepEqual(canvas.frames[0], [.2,!rtl,.75]);
+      assert.equal(reader.start,600);
+      assert.equal(reader.relocations,0);
+
+      reader.drag(drag, rtl ? 360 : -360);
+      advanceFrames(16);
+      assert.deepEqual(canvas.frames.at(-1), [.6,!rtl,.75]);
+      assert.equal(reader.activeTransform, transform);
+      assert.equal(reader.start,600);
+      reader.endDrag(drag,1);
+      const turn = reader.next();
+      advanceFrames(500);
+      await turn;
+      assert.equal(captures,1);
+      assert.deepEqual(canvas.frames.at(-1), [1,!rtl,.75]);
+      assert.equal(reader.activeTransform,'');
+      assert.equal(reader.start,1200);
+      assert.equal(reader.relocations,1);
+      assert.equal(reader.locked,false);
+      assert.equal(canvas.removed,true);
+      assert.equal(canvas.disposed,true);
+    } finally { capture = undefined; }
+  }
+});
+
+test('a short drag rebounds without a reading progress commit', async () => {
+  capture = async () => screenshot;
+  try {
+    const reader = new Renderer();
+    reader.pageCurl = reader.animated = true;
+    const drag = {curlOriginY:.5};
+    reader.drag(drag,-120);
+    assert.equal(await drag.curl.ready,true);
+    const [canvas] = reader.curls;
+    reader.endDrag(drag,0);
+    advanceFrames(200);
+    await Promise.resolve();
+    assert.equal(canvas.frames.at(-1)[0],0);
+    assert.equal(reader.activeTransform,'');
+    assert.equal(reader.start,600);
+    assert.equal(reader.relocations,0);
+    assert.equal(canvas.removed,true);
+    assert.equal(canvas.disposed,true);
+  } finally { capture = undefined; }
+});
+
+test('late native captures cannot revive a cancelled drag, and invalid captures still page normally', async () => {
+  let resolveCapture;
+  capture = () => new Promise(resolve => {resolveCapture = resolve});
+  try {
+    const reader = new Renderer();
+    reader.animated = reader.pageCurl = true;
+    const drag = {curlOriginY:.5};
+    reader.drag(drag,-120);
+    drag.cancelled = true;
+    reader.endDrag(drag,0);
+    resolveCapture(screenshot);
+    assert.equal(await drag.curl.ready,false);
+    assert.equal(reader.curls.length,0);
+    assert.equal(reader.start,600);
+    assert.equal(reader.relocations,0);
+
+    capture = async () => 'unavailable';
+    await reader.next();
+    assert.equal(reader.curls.length,0);
+    assert.equal(reader.start,1200);
+    assert.equal(reader.relocations,1);
+  } finally { capture = undefined; }
+});
+
+test('curl never captures with disabled/reduced motion, scrolling, vertical writing or document zoom', async () => {
+  let captures = 0;
+  capture = async () => {captures++; return null};
+  for (const [flags, reduced, zoom] of [
+    [{pageCurl:false}, false, 1],
+    [{animated:false}, false, 1],
+    [{}, true, 1],
+    [{scrolled:true}, false, 1],
+    [{vertical:true,rtl:true}, false, 1],
+    [{}, false, 2],
+  ]) {
+    const reader = new Renderer();
+    reader.animated = reader.pageCurl = true;
+    Object.assign(reader, flags);
+    reader.start = 600;
+    motion.reduce = reduced;
+    viewport.scale = zoom;
+    try {
+      await reader.next();
+      assert.equal(captures,0);
+      assert.equal(reader.start,flags.scrolled ? 1080 : 1200);
+      assert.equal(reader.relocations,1);
+    } finally { motion.reduce = false; viewport.scale = 1; }
+  }
+  capture = undefined;
 });
 
 test('inertial snapping cannot park in leading/trailing sentinel pages, including RTL', async () => {

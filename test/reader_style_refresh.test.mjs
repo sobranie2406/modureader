@@ -61,6 +61,7 @@ function fixture(continuous) {
       if (continuous) this.#continuous = {entries:new Map([[0,{index:0,view:this.#view}]])};
     }
     renders = 0;
+    #clearPageCurl() {}
     #applyBackground() {} render() { this.renders++ }
     get savedStyles() { return this.#styles }
     getContents() { return [{doc:this.#view.document}] }

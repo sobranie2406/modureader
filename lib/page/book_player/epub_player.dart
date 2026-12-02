@@ -349,6 +349,84 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   bool get _isTopOfNavigationStack =>
       ModalRoute.of(context)?.isCurrent ?? false;
 
+  int _pageCurlNavigation = 0;
+  InAppWebViewController? _pageCurlCaptureController;
+  static final _pageCurlBookExtension =
+      RegExp(r'\.(epub|txt)$', caseSensitive: false);
+
+  bool _canCapturePageCurl(InAppWebViewController controller, int navigation) =>
+      mounted &&
+      _brightnessWebViewReady &&
+      _readerReady &&
+      navigation == _pageCurlNavigation &&
+      identical(controller, webViewController) &&
+      _isTopOfNavigationStack &&
+      !supportsDocumentImages &&
+      _pageCurlBookExtension.hasMatch(widget.book.filePath) &&
+      Prefs().pageCurl &&
+      Prefs().pageTurnStyle == PageTurn.slide &&
+      !Prefs().enableJsForEpub &&
+      !Prefs().eInkMotionDisabled &&
+      !MediaQuery.disableAnimationsOf(context);
+
+  Future<String?> _capturePageCurl(
+      InAppWebViewController controller,
+      Uri readerUrl,
+      int navigation,
+      JavaScriptHandlerFunctionData caller) async {
+    final origin = caller.origin.uriValue;
+    if (!caller.isMainFrame ||
+        caller.args.isNotEmpty ||
+        origin.scheme != readerUrl.scheme ||
+        origin.authority != readerUrl.authority ||
+        caller.requestUrl.uriValue != readerUrl ||
+        identical(_pageCurlCaptureController, controller) ||
+        !_canCapturePageCurl(controller, navigation)) {
+      return null;
+    }
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return null;
+    final size = box.size;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final longestEdge = size.longestSide * pixelRatio;
+    final pixels = size.width * size.height * pixelRatio * pixelRatio;
+    // Windows captures the viewport at its original resolution. Android
+    // allocates the full-size bitmap before applying snapshotWidth.
+    if (!pixels.isFinite ||
+        longestEdge <= 0 ||
+        (AnxPlatform.isWindows &&
+            (longestEdge > 2560 || pixels > 4 * 1024 * 1024)) ||
+        (AnxPlatform.isAndroid && pixels > 8 * 1024 * 1024)) {
+      return null;
+    }
+    _pageCurlCaptureController = controller;
+    try {
+      final bytes = await controller.takeScreenshot(
+        screenshotConfiguration: ScreenshotConfiguration(
+          snapshotWidth: size.width * (1440 / longestEdge).clamp(0.0, 1.0),
+          compressFormat: CompressFormat.JPEG,
+          quality: 78,
+          afterScreenUpdates: false,
+        ),
+      );
+      if (!_canCapturePageCurl(controller, navigation) ||
+          bytes == null ||
+          bytes.length < 3 ||
+          bytes.length > 320 * 1024 ||
+          bytes[0] != 0xff ||
+          bytes[1] != 0xd8) {
+        return null;
+      }
+      return 'data:image/jpeg;base64,${base64Encode(bytes)}';
+    } catch (_) {
+      return null;
+    } finally {
+      if (identical(_pageCurlCaptureController, controller)) {
+        _pageCurlCaptureController = null;
+      }
+    }
+  }
+
   Future<bool?> requestNativeFocus() async {
     if (!mounted || !_readerReady || !_isTopOfNavigationStack) return false;
     return webViewController.requestFocus();
@@ -2995,17 +3073,26 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         .catchError((_) => null));
   }
 
-  Future<void> onWebViewCreated(InAppWebViewController controller) async {
+  Future<void> onWebViewCreated(InAppWebViewController controller,
+      {Uri? pageCurlReaderUrl}) async {
+    final navigation = _pageCurlNavigation;
     if (AnxPlatform.isAndroid) {
       await InAppWebViewController.setWebContentsDebuggingEnabled(
         kDebugMode,
       );
     }
+    if (!mounted) return;
     webViewController = controller;
     _brightnessWebViewReady = true;
     _updateBookBrightness();
     setHandler(controller);
     _registerChapterContentBridge();
+    if (pageCurlReaderUrl != null) {
+      controller.addJavaScriptHandler(
+          handlerName: 'capturePageCurl',
+          callback: (JavaScriptHandlerFunctionData caller) => _capturePageCurl(
+              controller, pageCurlReaderUrl, navigation, caller));
+    }
 
     // Translation starts only from an explicit action in this reader session.
   }
@@ -3484,6 +3571,24 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
   Widget buildWebviewWithIOSWorkaround(
       BuildContext context, String url, String initialCfi) {
+    final readerUrl = WebUri(generateUrl(
+      url,
+      _rendererRecoveryCfi ?? initialCfi,
+      cssBookKey: cssBookKey,
+      backgroundColor: backgroundColor,
+      textColor: textColor,
+      isDarkMode: Theme.of(context).brightness == Brightness.dark,
+      verticalPageInsets: _verticalGeometry.toJson(),
+      selectionSafeInsets: _selectionSafeInsets,
+      verticalPageChrome: _webVerticalChrome,
+    ));
+    // Books with publisher scripts can reach parent APIs on some WebViews.
+    // Only bind the capture bridge to the original script-disabled reader.
+    final canBindPageCurl = !Prefs().enableJsForEpub &&
+        (AnxPlatform.isAndroid ||
+            AnxPlatform.isIOS ||
+            AnxPlatform.isMacOS ||
+            AnxPlatform.isWindows);
     final webView = RecoverableWebView(
       onGone: () {
         readingPageKey.currentState?.stopAutoScroll();
@@ -3508,24 +3613,15 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         onWebContentProcessDidTerminate: (controller) =>
             onGone(controller, null),
         webViewEnvironment: webViewEnvironment,
-        initialUrlRequest: URLRequest(
-          url: WebUri(
-            generateUrl(
-              url,
-              _rendererRecoveryCfi ?? initialCfi,
-              cssBookKey: cssBookKey,
-              backgroundColor: backgroundColor,
-              textColor: textColor,
-              isDarkMode: Theme.of(context).brightness == Brightness.dark,
-              verticalPageInsets: _verticalGeometry.toJson(),
-              selectionSafeInsets: _selectionSafeInsets,
-              verticalPageChrome: _webVerticalChrome,
-            ),
-          ),
-        ),
+        initialUrlRequest: URLRequest(url: readerUrl),
         initialSettings: initialSettings,
         contextMenu: contextMenu,
-        onLoadStop: (controller, uri) => onWebViewCreated(controller),
+        onLoadStart: (_, __) => _pageCurlNavigation++,
+        onLoadStop: (controller, uri) => onWebViewCreated(controller,
+            pageCurlReaderUrl:
+                canBindPageCurl && uri?.uriValue == readerUrl.uriValue
+                    ? readerUrl.uriValue
+                    : null),
         onReceivedError: (_, request, __) {
           if (request.isForMainFrame == true) _showReaderLoadFailure();
         },

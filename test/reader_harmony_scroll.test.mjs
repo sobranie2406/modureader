@@ -33,6 +33,9 @@ function fixture(userAgent = 'Mozilla/5.0 (Phone; OpenHarmony 5.0) ArkWeb/114') 
     preparing(value) {this.#preparingView = value}
     animating(value) {this.#ignoreNativeScroll = value}
     automatic(value) {this.#autoScrolling = value}
+    #clearPageCurl() {}
+    #cancelHiddenCurl = () => {};
+    ownerDocument = {removeEventListener(){}};
     close() {
       ${source.slice(source.indexOf('    this.#destroyed = true', source.indexOf('  destroy() {', source.indexOf('  get isNavigating'))), source.indexOf('    clearTimeout(this.#lineSettleTimer)', source.indexOf('  get isNavigating')))}
     }

@@ -38,6 +38,7 @@ function fixture(cache) {
     constructor() {this.#view = new View({onExpand(){}});}
     get view() {return this.#view} get index() {return this.#index}
     get preparing() {return this.#preparingView}
+    #clearPageCurl() {}
     #beforeRender() {return {}}
     #restoreExpandedAnchor() {this.scrollToAnchor(this.#anchor)}
     render() {this.anchors.push('restore')}

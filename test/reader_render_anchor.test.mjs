@@ -18,6 +18,7 @@ const Renderer = vm.runInNewContext(`class Renderer {
     }
   }
   #beforeRender(direction) {return direction}
+  #clearPageCurl() {}
   #afterScroll() {}
   #restoreExpandedAnchor() {this.scrollToAnchor(this.#anchor)}
   scrollToAnchor(anchor) {this.restores.push(anchor)}

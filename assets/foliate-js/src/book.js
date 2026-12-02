@@ -1712,9 +1712,12 @@ const setStyle = (oldStyle) => {
   if (style.eInkMode === true && style.eInkDisableAnimations !== false) turn.animated = false
 
   const renderer = reader.view.renderer
-  renderer.toggleAttribute?.('page-curl',
-    style.pageCurl === true && style.pageTurnStyle === 'slide' && turn.animated &&
-    !isPdf && !reader.view.isFixedLayout)
+  const pageCurl = style.pageCurl === true && style.pageTurnStyle === 'slide' && turn.animated &&
+    !isPdf && !reader.view.isFixedLayout
+  renderer.toggleAttribute?.('page-curl', pageCurl)
+  renderer.capturePageCurl = pageCurl && !style.allowScript &&
+      ['android', 'ios', 'macos', 'windows'].includes(style.readerPlatform)
+    ? () => window.flutter_inappwebview.callHandler('capturePageCurl') : undefined
 
   if (!paintOnly) {
     const attributes = {

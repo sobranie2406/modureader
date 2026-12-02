@@ -1,6 +1,7 @@
 import { fitMobileImages, fitStandaloneCover } from './mobile-image-fit.js'
 import { measureVerticalPages } from './vertical-pagination.js'
 import { touchPageDirection } from './touch-paging.js'
+import { createPageCurl } from './page-curl.js'
 import { waitForReaderFonts, clearReaderFontFallback } from './reader-font-ready.js'
 import { captureBookFontFamilies } from './reader-fonts.js'
 import { prepareReaderFontWeight } from './reader-font-weight.js'
@@ -631,7 +632,7 @@ export class Paginator extends HTMLElement {
   static observedAttributes = [
     'flow', 'gap', 'top-margin', 'bottom-margin', 'background-color',
     'max-inline-size', 'max-block-size', 'max-column-count', 'column-threshold', 'bgimg-url',
-    'bgimg-blur', 'bgimg-opacity', 'bgimg-fit',
+    'bgimg-blur', 'bgimg-opacity', 'bgimg-fit', 'animated', 'page-curl',
   ]
   #root = this.attachShadow({ mode: 'open' })
   #observer = new ResizeObserver(() => this.render())
@@ -681,6 +682,10 @@ export class Paginator extends HTMLElement {
   #needsLineSettle = false
   #settledAt = null
   #touchState
+  #pageCurl
+  #cancelHiddenCurl = () => {
+    if (this.ownerDocument.hidden) this.#clearPageCurl()
+  }
   #touchScrolled
   #suppressTouchClickUntil = 0
   #selectionAtPointerDown = false
@@ -769,6 +774,11 @@ export class Paginator extends HTMLElement {
             opacity: 0;
             transform-origin: left center;
             filter: drop-shadow(5px 0 6px rgba(0,0,0,.28));
+        }
+        .page-curl-canvas {
+            position: absolute;
+            z-index: 1;
+            pointer-events: none;
         }
         .page-fold::before {
             content: '';
@@ -924,6 +934,7 @@ export class Paginator extends HTMLElement {
       this.#applyBackground()
     }
     this.#mediaQuery.addEventListener('change', this.#mediaQueryListener)
+    this.ownerDocument.addEventListener('visibilitychange', this.#cancelHiddenCurl)
   }
   #updatingAttributes = false
   #attributesNeedRender = false
@@ -950,6 +961,7 @@ export class Paginator extends HTMLElement {
   attributeChangedCallback(name, previous, value) {
     // Reapplying settings must not paginate the whole chapter for each attribute.
     if (previous === value) return
+    this.#clearPageCurl()
     switch (name) {
       case 'flow':
         this.#renderAttributes()
@@ -1128,6 +1140,7 @@ export class Paginator extends HTMLElement {
       topMargin: margin, bottomMargin, mobileImageFit: this.getAttribute('mobile-image-fit') === 'true' }
   }
   render() {
+    this.#clearPageCurl()
     if (this.#continuous) {
       if (!this.continuousEnabled) {
         const entry = this.#continuous.entries.get(this.#continuous.pinned) ?? this.#continuous.current
@@ -1372,6 +1385,7 @@ export class Paginator extends HTMLElement {
     if (!touch || !e.touches.length) return
     if (e.touches.length > 1 && this.#touchState) {
       this.#touchState.pinched = true
+      if (this.#touchState.curl) this.#clearPageCurl(this.#touchState.curl)
       return
     }
     const scrollProp = this.scrollProp
@@ -1396,6 +1410,11 @@ export class Paginator extends HTMLElement {
     }
     this.#selectionAtPointerDown = false
     if (this.tapOnlyPageTurn) return
+    if (this.mobileTouchPaging && !this.#touchState.cancelled && this.#canPageCurl()) {
+      const frame = e.target?.ownerDocument?.defaultView?.frameElement
+      const { top, height } = this.#container.getBoundingClientRect()
+      this.#touchState.curlOriginY = (touch.clientY + (frame?.getBoundingClientRect().top ?? 0) - top) / height
+    }
     this.dispatchEvent(new CustomEvent('doctouchstart', {
       detail: {
         touch: e.changedTouches[0],
@@ -1408,6 +1427,7 @@ export class Paginator extends HTMLElement {
   #onTouchMove(e) {
     if (window.getSelection()?.toString() || e.target?.ownerDocument?.getSelection()?.toString()) {
       if (this.#touchState) this.#touchState.cancelled = true
+      if (this.#touchState?.curl) this.#clearPageCurl(this.#touchState.curl)
       return
     }
 
@@ -1416,7 +1436,10 @@ export class Paginator extends HTMLElement {
     if (!state) return
     if (e.touches.length > 1 || (globalThis.visualViewport?.scale ?? 1) > 1)
       state.pinched = true
-    if (state.pinched || state.cancelled || !touch) return
+    if (state.pinched || state.cancelled || !touch) {
+      if (state.curl) this.#clearPageCurl(state.curl)
+      return
+    }
 
     const deltaX = touch.screenX - state.startTouch.x
     const deltaY = touch.screenY - state.startTouch.y
@@ -1475,6 +1498,7 @@ export class Paginator extends HTMLElement {
       // Do not cancel an ordinary tap/long press, or selection handles. Once
       // clearly moving, suppress native drag and its synthetic click.
       if (Math.max(absDeltaX, absDeltaY) >= 12 && e.cancelable) e.preventDefault()
+      if (horizontalAxis && horizontalDrag) this.#updatePageCurlDrag(state, deltaX)
       return
     }
 
@@ -1520,7 +1544,11 @@ export class Paginator extends HTMLElement {
   #onTouchEnd(e) {
     const state = this.#touchState
     if (!state) return
-    if (e.touches.length) { state.pinched = true; return }
+    if (e.touches.length) {
+      state.pinched = true
+      if (state.curl) this.#clearPageCurl(state.curl)
+      return
+    }
     const touch = e.changedTouches[0]
     if (touch) {
       state.delta.x = touch.screenX - state.startTouch.x
@@ -1561,6 +1589,7 @@ export class Paginator extends HTMLElement {
         cancelled: state.cancelled || state.pinched || this.#locked || this.#isSnapping ||
           (state.direction !== 'none' && state.direction !==
             (this.scrollProp === 'scrollTop' ? 'vertical' : 'horizontal')) })
+      this.#endPageCurlDrag(state, direction)
       if (direction) void this.#turnPage(direction).catch(error => console.error(error))
       return
     }
@@ -1633,6 +1662,143 @@ export class Paginator extends HTMLElement {
     const normalizedLeft = Math.max(pageStart, nudgedLeft)
     return this.#scrollToPage(Math.floor(normalizedLeft / this.size) + (this.#rtl ? -1 : 1), reason)
   }
+  #canPageCurl() {
+    return this.hasAttribute('page-curl') && this.hasAttribute('animated') &&
+      !this.scrolled && this.scrollProp === 'scrollLeft' && !this.#vertical &&
+      !this.#preparingView && !this.#destroyed && !this.ownerDocument.hidden &&
+      typeof this.capturePageCurl === 'function' &&
+      !!this.#view && (globalThis.visualViewport?.scale ?? 1) === 1 &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+  #beginPageCurl(offset, originY = .5) {
+    const view = this.#view
+    if (!this.#canPageCurl() || view.document?.getSelection()?.toString()) return
+    const viewport = this.#container.getBoundingClientRect()
+    if (!(viewport.width > 0 && viewport.height > 0)) return
+    const curl = {
+      view, revision: view.layoutRevision, viewport, offset, originY,
+      from: this.#container.scrollLeft, progress: 0,
+    }
+    this.#pageCurl = curl
+    curl.ready = this.#preparePageCurl(curl)
+    return curl
+  }
+  async #preparePageCurl(curl) {
+    try {
+      const source = await this.capturePageCurl()
+      if (this.#pageCurl !== curl || typeof source !== 'string' ||
+          !source.startsWith('data:image/jpeg;base64,')) return false
+      const image = new Image()
+      image.src = source
+      await image.decode()
+      const { view, viewport, from, offset, revision } = curl
+      if (this.#pageCurl !== curl || !this.#canPageCurl() || view !== this.#view ||
+          view.layoutRevision !== revision || this.#container.scrollLeft !== from) return false
+
+      const { innerWidth, innerHeight } = this.ownerDocument.defaultView
+      const { left, top, right, bottom, width, height } = viewport
+      if (left < -.5 || top < -.5 || right > innerWidth + .5 || bottom > innerHeight + .5)
+        return false
+      const sx = image.naturalWidth / innerWidth, sy = image.naturalHeight / innerHeight
+      const ratio = Math.min(sx, sy, 1536 / Math.max(width, height))
+      if (!(ratio > 0)) return false
+      const texture = this.ownerDocument.createElement('canvas')
+      texture.width = Math.max(1, Math.round(width * ratio))
+      texture.height = Math.max(1, Math.round(height * ratio))
+      const context = texture.getContext('2d')
+      if (!context) return false
+      context.drawImage(image, left * sx, top * sy, width * sx, height * sy,
+        0, 0, texture.width, texture.height)
+
+      const canvas = this.ownerDocument.createElement('canvas')
+      canvas.width = texture.width
+      canvas.height = texture.height
+      const renderer = createPageCurl(canvas, texture)
+      texture.width = texture.height = 0
+      if (!renderer?.draw(curl.progress, offset > from, curl.originY)) {
+        renderer?.dispose()
+        return false
+      }
+      const host = this.#top.getBoundingClientRect()
+      canvas.className = 'page-curl-canvas'
+      canvas.setAttribute('aria-hidden', 'true')
+      Object.assign(canvas.style, {
+        left: `${left - host.left}px`, top: `${top - host.top}px`,
+        width: `${width}px`, height: `${height}px`,
+      })
+      curl.renderer = renderer
+      curl.canvas = canvas
+      curl.transform = view.element.style.transform
+      // Reveal the destination without moving scrollLeft or the reading anchor.
+      this.#top.append(canvas)
+      view.element.style.transform = `translate3d(${from - offset}px,0,0)`
+      return true
+    } catch (_) { return false }
+  }
+  #clearPageCurl(curl = this.#pageCurl) {
+    if (!curl || this.#pageCurl !== curl) return
+    this.#pageCurl = undefined
+    if (curl.frame != null) cancelAnimationFrame(curl.frame)
+    curl.stop?.(false)
+    if (curl.canvas) {
+      curl.view.element.style.transform = curl.transform
+      curl.canvas.remove()
+      curl.renderer.dispose()
+    }
+  }
+  #updatePageCurlDrag(state, dx) {
+    if (!Number.isFinite(state.curlOriginY) || this.#locked) return
+    const current = state.curl
+    const physical = dx === 0 ? current?.physical : dx < 0 ? 1 : -1
+    if (!physical) return
+    if (current && current.physical !== physical) {
+      this.#clearPageCurl(current)
+      state.curl = undefined
+    }
+    if (!state.curl) {
+      const dir = this.#rtl ? -physical : physical
+      const page = this.page + dir
+      if (!this.#canPageCurl() || page <= 0 || page >= this.pages - 1) return
+      const offset = (this.#rtl ? -1 : 1) * page * this.size
+      this.#clearPageCurl()
+      state.curl = this.#beginPageCurl(offset, state.curlOriginY)
+      if (!state.curl) return
+      state.curl.physical = physical
+    }
+    const curl = state.curl
+    if (this.#pageCurl !== curl) return
+    curl.progress = Math.min(1, Math.abs(dx) / curl.viewport.width)
+    if (curl.renderer && curl.frame == null) curl.frame = requestAnimationFrame(() => {
+      curl.frame = null
+      if (!curl.renderer.draw(curl.progress, curl.offset > curl.from, curl.originY))
+        this.#clearPageCurl(curl)
+    })
+  }
+  #endPageCurlDrag(state, direction) {
+    const curl = state.curl
+    if (!curl || this.#pageCurl !== curl) return
+    if (direction && curl.physical === (this.#rtl ? -direction : direction)) return
+    if (state.cancelled || state.pinched || direction || !curl.renderer) this.#clearPageCurl(curl)
+    else void this.#animatePageCurl(curl, 0, 140).then(() => this.#clearPageCurl(curl))
+  }
+  #animatePageCurl(curl, to, duration) {
+    if (curl.frame != null) cancelAnimationFrame(curl.frame)
+    const from = curl.progress
+    const start = performance.now()
+    return new Promise(resolve => {
+      curl.stop = resolve
+      const draw = now => {
+        curl.frame = null
+        const fraction = Math.max(0, Math.min(1, (now - start) / duration))
+        curl.progress = lerp(from, to, easeOutSine(fraction))
+        if (!this.#canPageCurl() || !curl.renderer.draw(curl.progress, curl.offset > curl.from, curl.originY))
+          resolve(false)
+        else if (fraction === 1) resolve(true)
+        else curl.frame = requestAnimationFrame(draw)
+      }
+      curl.frame = requestAnimationFrame(draw)
+    })
+  }
   #showPageFold(from, to, duration) {
     const viewport = this.#container.getBoundingClientRect()
     const host = this.#top.getBoundingClientRect()
@@ -1686,6 +1852,7 @@ export class Paginator extends HTMLElement {
     const opts = typeof smooth === 'object' ? smooth ?? {} : {}
     const shouldAnimate = opts.animate ?? (reason === 'snap' || smooth === true)
     const easing = opts.easing ?? easeOutSine
+    if (reason !== 'page' || this.#pageCurl?.offset !== offset) this.#clearPageCurl()
     
     const finish = () => {
       this.#afterScroll(reason)
@@ -1715,6 +1882,35 @@ export class Paginator extends HTMLElement {
       const layoutRevision = view?.layoutRevision
       const pageDelta = reason === 'page' && !this.scrolled
         ? (view?.verticalPages?.nearestPage(Math.abs(offset)) ?? Math.round(Math.abs(offset) / size)) - this.page : 0
+      const turnAfterRelayout = () => {
+        const page = this.page + pageDelta
+        if (page <= 0 || page >= this.pages - 1) return true
+        return this.#scrollToPage(page, reason, { animate: false })
+      }
+      const curl = Math.abs(pageDelta) === 1 && this.#canPageCurl()
+        ? this.#pageCurl ?? this.#beginPageCurl(offset) : null
+      if (curl) {
+        let timer
+        const ready = curl.renderer || await Promise.race([curl.ready,
+          new Promise(resolve => { timer = setTimeout(() => resolve(false), 140) })])
+        clearTimeout(timer)
+        const completed = ready && this.#pageCurl === curl &&
+          await this.#animatePageCurl(curl, 1, Math.max(100, duration * (1 - curl.progress)))
+        if (completed) {
+          element[scrollProp] = offset
+          this.#clearPageCurl(curl)
+          finish()
+          return
+        }
+        this.#clearPageCurl(curl)
+        if (this.#destroyed || this.#preparingView || this.#view !== view || this.scrolled ||
+            this.scrollProp !== scrollProp || view.layoutRevision !== layoutRevision) {
+          this.#ignoreNativeScroll = false
+          if (!this.#destroyed && !this.#preparingView && this.#view === view &&
+              !this.scrolled && this.scrollProp === scrollProp) return turnAfterRelayout()
+          return
+        }
+      }
       let animation
       const transition = !this.scrolled && scrollProp === 'scrollLeft' &&
           this.#view?.element?.animate && typeof Animation !== 'undefined' &&
@@ -1747,9 +1943,7 @@ export class Paginator extends HTMLElement {
             view.layoutRevision !== layoutRevision && !this.scrolled &&
             this.scrollProp === scrollProp) {
           // Relayout restored the reading anchor. Turn from its new page.
-          const page = this.page + pageDelta
-          if (page <= 0 || page >= this.pages - 1) return true
-          return this.#scrollToPage(page, reason, { animate: false })
+          return turnAfterRelayout()
         }
       }).finally(() => fold?.())
     } else {
@@ -2088,6 +2282,7 @@ export class Paginator extends HTMLElement {
   async #display(promise) {
     const { index, src, anchor, onLoad, select } = await promise
     if (this.#destroyed) return
+    this.#clearPageCurl()
     const oldIndex = this.#index
     const oldDirection = { vertical: this.#vertical, rtl: this.#rtl }
     this.#index = index
@@ -2481,6 +2676,7 @@ export class Paginator extends HTMLElement {
   }
   setStyles(styles, { paintOnly = false, fontColor } = {}) {
     this.#styles = styles
+    this.#clearPageCurl()
     const documents = [...this.getContents().map(({ doc }) => doc),
       ...[...this.#pendingViews].map(view => view.document)]
     for (const doc of documents) {
@@ -2536,6 +2732,8 @@ export class Paginator extends HTMLElement {
   get isNavigating() { return this.#locked }
   destroy() {
     this.#destroyed = true
+    this.#clearPageCurl()
+    this.ownerDocument.removeEventListener('visibilitychange', this.#cancelHiddenCurl)
     clearTimeout(this.#scrollRelocateTimer)
     this.#scrollRelocateTimer = null
     clearTimeout(this.#lineSettleTimer)

@@ -18,6 +18,7 @@ const Renderer = runInNewContext(`class Renderer {
   }
   removeAttribute(name) {this.attributes.delete(name)}
   render() {this.renders++; this.layouts.push(Object.fromEntries(this.attributes))}
+  #clearPageCurl() {}
   #applyBackground() {this.paints++}
   ${method}
 }; Renderer`);
