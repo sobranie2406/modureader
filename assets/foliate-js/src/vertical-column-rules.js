@@ -1,3 +1,31 @@
+// Classify publisher paragraph spacing without moving chapter nodes or anchors.
+// CSS consumes the markers only in reader-styled, vertically ruled chapters.
+export function prepareVerticalRuledProse(doc, styles) {
+  if (!doc?.body || !String(styles).includes('--modu-ruled-margin')) return;
+  const protectedLayout = 'pre,figure,table,blockquote,aside,nav,header,footer,h1,h2,h3,h4,h5,h6,' +
+    '[role="separator"],[role="doc-footnote"],[epub\\:type~="verse"],[epub\\:type~="poem"],' +
+    '.poem,.poetry,.verse,.stanza';
+  const inline = 'span,b,i,em,strong,u,s,a,font,small,sup,sub,ruby,rt,rp,br,wbr,modu-page-run';
+  const nonInline = inline.split(',').map(tag => `:not(${tag})`).join('');
+  // Bottom-up so nested wrappers qualify only when all their children are prose.
+  for (const block of [...doc.body.querySelectorAll('p,div')].reverse()) {
+    const allowed = !block.closest(protectedLayout);
+    const prose = allowed && (!block.firstElementChild || !block.querySelector(nonInline));
+    const wrapper = allowed && block.localName === 'div' && block.children.length > 0 &&
+      [...block.children].every(child => child.hasAttribute('data-modu-ruled-prose'));
+    block.toggleAttribute('data-modu-ruled-prose', prose || wrapper);
+    const spacer = prose && !block.textContent.trim() && !block.id && !block.querySelector('[id],a,[role]') &&
+      block.previousElementSibling?.matches('div,p') && block.nextElementSibling?.matches('div,p');
+    block.toggleAttribute('data-modu-ruled-spacer', !!spacer);
+    if (!prose || !block.firstElementChild) continue;
+    for (const br of block.querySelectorAll('br:not([id])')) {
+      let prev = br.previousSibling;
+      while (prev?.nodeType === 3 && !prev.textContent.trim()) prev = prev.previousSibling;
+      br.toggleAttribute('data-modu-ruled-spacer', prev?.localName === 'br');
+    }
+  }
+}
+
 // Merge actual glyph bands rather than guessing a grid from the preferred font
 // size: headings, paragraph margins and mixed Latin text need different spacing.
 export function columnSeparators(rects, width) {

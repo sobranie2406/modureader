@@ -463,7 +463,15 @@ const getCSS = ({ fontSize,
     ${fontFaces}
 
     ${readerSelectionCSS({ pdf: isPdf })}
-    ${ruled ? 'html[data-modu-vertical-text] { --modu-ruled-margin: 0em; --modu-ruled-align: start; }' : ''}
+    ${ruled ? `
+    html[data-modu-vertical-text] { --modu-ruled-margin: 0em; --modu-ruled-align: start; }
+    html[data-modu-vertical-text] [data-modu-ruled-prose] {
+        padding-block: 0 !important;
+        margin-block: 0 !important;
+        line-height: ${lineHeight} !important;
+    }
+    html[data-modu-vertical-text] [data-modu-ruled-spacer] { display: none !important; }
+    ` : ''}
 
     html {
         --modu-align-pages: ${useBookStyles || customCSSEnabled || isPdf ? 0 : 1};

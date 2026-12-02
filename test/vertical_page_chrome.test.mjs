@@ -118,3 +118,24 @@ test('web header/footer fonts, colors and opacity update without duplicate font 
     dom.window.close();
   }
 });
+
+test('reader-managed vertical prose handles EPUB blank columns without moving text or hiding targets', async () => {
+  const {prepareVerticalRuledProse} = await import(`data:text/javascript;base64,${Buffer.from(rulesCode).toString('base64')}`);
+  const {createRequire} = await import('node:module');
+  const {JSDOM} = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+  const dom = new JSDOM('<body><section epub:type="chapter"><div class="wrap"><p>前文</p><p class="blank"><span>　</span><br></p><p>甲<br>  <br>乙<br>丙</p><p id="target"><br></p><p>尾段</p></div><figure><p>圖說</p></figure><div class="verse"><p>詩<br><br>句</p></div></section></body>');
+  const doc = dom.window.document;
+  const text = doc.querySelector('.wrap p').firstChild;
+  prepareVerticalRuledProse(doc, '');
+  assert.equal(doc.querySelector('[data-modu-ruled-prose]'), null);
+  prepareVerticalRuledProse(doc, '--modu-ruled-margin');
+  assert.ok(doc.querySelector('.wrap[data-modu-ruled-prose]'));
+  assert.ok(doc.querySelector('.blank[data-modu-ruled-spacer]'));
+  assert.equal(doc.querySelectorAll('br[data-modu-ruled-spacer]').length, 1);
+  assert.equal(doc.querySelectorAll('figure [data-modu-ruled-prose],.verse [data-modu-ruled-spacer],#target[data-modu-ruled-spacer]').length, 0);
+  assert.equal(doc.querySelector('.wrap p').firstChild, text);
+  doc.querySelector('.blank').textContent = '新增的正文';
+  prepareVerticalRuledProse(doc, '--modu-ruled-margin');
+  assert.equal(doc.querySelector('.blank[data-modu-ruled-spacer]'), null);
+  dom.window.close();
+});

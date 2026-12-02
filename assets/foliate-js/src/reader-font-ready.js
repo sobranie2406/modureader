@@ -68,11 +68,24 @@ export async function waitForReaderFonts(doc, signal) {
   try {
     const ready = requests.size
       ? Promise.all([...requests].map(async ([font, {chars, elements}]) => {
+        const text = [...chars].join('');
         try {
-          const text = [...chars].join('');
           if (!doc.fonts.check?.(font, text)) await doc.fonts.load(font, text);
           return active();
         } catch {
+          if (!active()) return false;
+          // A rejected Latin subset must not replace a working CJK face on
+          // every paragraph sharing its stack. Keep native per-glyph fallback.
+          const style = doc.defaultView.getComputedStyle(elements.values().next().value);
+          const body = /^["']?ModuEnglish_/.test(style.fontFamily) &&
+            style.getPropertyValue('--modu-body-font-family').trim();
+          if (body) {
+            const bodyFont = `${style.fontStyle || 'normal'} ${style.fontWeight || '400'} ${style.fontSize || '16px'} ${body}`;
+            try {
+              if (!doc.fonts.check?.(bodyFont, text)) await doc.fonts.load(bodyFont, text);
+              return active();
+            } catch { /* The body face also failed. */ }
+          }
           return active() && useGenericFont(doc, [...elements]);
         }
       })).then(results => results.every(Boolean))

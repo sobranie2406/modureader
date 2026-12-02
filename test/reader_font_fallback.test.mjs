@@ -109,3 +109,20 @@ test('unloaded and broken faces do not take the loaded-font fast path', async ()
   assert.equal(bad.style.fontFamily,'serif');
   dom.window.close();
 });
+
+test('unavailable English subset keeps the selected Chinese body font in mixed TXT paragraphs', async () => {
+  const {dom,doc,paragraphs:[p]} = fixture();
+  p.style.fontFamily = '"ModuEnglish_Missing", "Songti TC", serif';
+  p.style.setProperty('--modu-body-font-family', '"Songti TC", serif');
+  p.textContent = '細雨 No.1';
+  const checked = [];
+  doc.fonts.load = async font => {
+    checked.push(font);
+    if (font.includes('Missing')) throw Error('unavailable');
+    return [];
+  };
+  assert.equal(await waitForReaderFonts(doc), true);
+  assert.ok(checked.some(f => f.includes('Songti TC') && !f.includes('Missing')));
+  assert.match(p.style.fontFamily, /ModuEnglish_Missing.*Songti TC/);
+  dom.window.close();
+});

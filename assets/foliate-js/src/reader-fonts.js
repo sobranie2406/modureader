@@ -26,8 +26,10 @@ export function readerFontCSS({ fontName = 'book', fontPath = '',
     ? 'local("Arial"), local("Roboto"), local("Noto Sans"), local("DejaVu Sans"), local("Liberation Sans")'
     : `url(${quote(englishFontPath)})`;
   faces += `@font-face { font-family: ${english}; src: ${source}; unicode-range: ${englishUnicodeRange}; font-display: block; }`;
+  const fallback = body ?? 'var(--modu-book-font-family, serif)';
   return { faces, family: `${body ? '' : bookMarker}
-    font-family: ${english}, ${body ?? 'var(--modu-book-font-family, serif)'} !important;` };
+    --modu-body-font-family: ${fallback};
+    font-family: ${english}, ${fallback} !important;` };
 }
 
 const captured = new WeakSet();

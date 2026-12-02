@@ -71,6 +71,7 @@ function fixture(continuous) {
     clearReaderFontFallback:()=>counts.cleared++,
     captureBookFontFamilies:()=>counts.captured++,
     prepareReaderFontWeight:()=>{},
+    prepareVerticalRuledProse:()=>{},
     waitForReaderFonts:async()=>{counts.waited++;return true},
   });
   const colors = new Map();

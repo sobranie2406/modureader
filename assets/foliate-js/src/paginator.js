@@ -11,7 +11,7 @@ import { bookFrameSandbox } from './frame-script-policy.js'
 import { sanitizeBookDocument } from './script_policy.js'
 import { ContinuousSectionWindow } from './continuous-section-window.js'
 import { autoScrollPixelsPerSecond } from './reader-auto-scroll.js'
-import { VerticalColumnRules } from './vertical-column-rules.js'
+import { VerticalColumnRules, prepareVerticalRuledProse } from './vertical-column-rules.js'
 import './transient-scrollbar.js'
 import { alignPaginatedText, resetPageAlignment, fitTextLineSpacing, lineAlignedOffset, invalidateScrollLines, prepareScrollLines } from './text-page-layout.js'
 
@@ -2367,6 +2367,7 @@ export class Paginator extends HTMLElement {
       clearReaderFontFallback(doc)
       captureBookFontFamilies(doc, this.#styles, pair)
       prepareReaderFontWeight(doc, this.#styles)
+      prepareVerticalRuledProse(doc, this.#styles)
       if (pair[0].textContent !== before) pair[0].textContent = before
       if (pair[1].textContent !== after) pair[1].textContent = after
       return true
@@ -2712,6 +2713,7 @@ export class Paginator extends HTMLElement {
       clearReaderFontFallback(this.#view.document)
       captureBookFontFamilies(this.#view.document, styles, $$styles)
       prepareReaderFontWeight(this.#view.document, styles)
+      prepareVerticalRuledProse(this.#view.document, styles)
       if ($beforeStyle.textContent !== before) $beforeStyle.textContent = before
       if ($style.textContent !== after) $style.textContent = after
     }
