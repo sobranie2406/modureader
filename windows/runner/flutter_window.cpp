@@ -1,11 +1,23 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <set>
+#include "utils.h"
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 #include "native_crash_recorder.h"
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+int CALLBACK CollectFontFamily(const LOGFONTW* font, const TEXTMETRICW*,
+                               DWORD, LPARAM data) {
+  if (font->lfFaceName[0] != L'@') {
+    reinterpret_cast<std::set<std::wstring>*>(data)->insert(font->lfFaceName);
+  }
+  return 1;
+}
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -30,6 +42,31 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::MethodChannel<flutter::EncodableValue> fonts(
+      flutter_controller_->engine()->messenger(), "com.modu.reader/desktop_fonts",
+      &flutter::StandardMethodCodec::GetInstance());
+  fonts.SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "listFamilies") {
+      result->NotImplemented();
+      return;
+    }
+    HDC dc = GetDC(nullptr);
+    if (!dc) {
+      result->Error("unavailable", "Could not enumerate fonts");
+      return;
+    }
+    std::set<std::wstring> families;
+    LOGFONTW query{};
+    query.lfCharSet = DEFAULT_CHARSET;
+    EnumFontFamiliesExW(dc, &query, CollectFontFamily,
+                        reinterpret_cast<LPARAM>(&families), 0);
+    ReleaseDC(nullptr, dc);
+    flutter::EncodableList names;
+    for (const auto& family : families) {
+      names.emplace_back(Utf8FromUtf16(family.c_str()));
+    }
+    result->Success(flutter::EncodableValue(names));
+  });
   AttachNativeCrashFilter();
   flutter::MethodChannel<flutter::EncodableValue> crash_channel(
       flutter_controller_->engine()->messenger(),

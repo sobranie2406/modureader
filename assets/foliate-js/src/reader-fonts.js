@@ -9,17 +9,20 @@ const quote = value => '"' + String(value).replace(/[\\"\n\r\f]/g,
 export function readerFontCSS({ fontName = 'book', fontPath = '',
   englishFontName, englishFontPath } = {}) {
   let faces = '';
+  const deviceFamily = (name, path) => name === 'deviceFamily' && path?.startsWith('device:') ? path.slice(7) : null;
+  const deviceBody = deviceFamily(fontName, fontPath);
   const body = fontName === 'book' ? null : fontName === 'system'
-    ? 'system-ui' : quote(fontName);
-  if (body && fontName !== 'system' && fontPath) {
+    ? 'system-ui' : deviceBody ? quote(deviceBody) + ', serif' : quote(fontName);
+  if (body && fontName !== 'system' && fontName !== 'deviceFamily' && fontPath) {
     faces += `@font-face { font-family: ${body}; src: url(${quote(fontPath)}); font-display: block; }`;
   }
   if (!englishFontName || englishFontName === 'follow' ||
       (englishFontName !== 'system' && !englishFontPath)) {
     return { faces, family: body ? `font-family: ${body} !important;` : '' };
   }
-  const english = quote('ModuEnglish_' + englishFontName);
-  const source = englishFontName === 'system'
+  const deviceEnglish = deviceFamily(englishFontName, englishFontPath);
+  const english = quote('ModuEnglish_' + (deviceEnglish ?? englishFontName));
+  const source = deviceEnglish ? `local(${quote(deviceEnglish)})` : englishFontName === 'system'
     ? 'local("Arial"), local("Roboto"), local("Noto Sans"), local("DejaVu Sans"), local("Liberation Sans")'
     : `url(${quote(englishFontPath)})`;
   faces += `@font-face { font-family: ${english}; src: ${source}; unicode-range: ${englishUnicodeRange}; font-display: block; }`;

@@ -1,5 +1,7 @@
 import 'package:modu_reader/widgets/reading_page/more_settings/auto_scroll_tile.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
+import 'package:modu_reader/widgets/settings/desktop_font_picker.dart';
+import 'package:modu_reader/utils/platform_utils.dart';
 import 'reader_menu_appearance.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'reader_menu_group.dart';
@@ -283,14 +285,29 @@ class StyleWidgetState extends State<StyleWidget> {
             : document.serif
                 ? 'serif'
                 : 'system';
-    FontModel? font = fonts().firstWhere(
-        (element) => element.path == selectedPath,
+    final choices = fonts();
+    final deviceFamily = FontModel.deviceFamily(selectedPath);
+    if (deviceFamily != null) choices.add(FontModel.device(deviceFamily));
+    final font = choices.firstWhere((element) => element.path == selectedPath,
         orElse: () => _document
-            ? fonts().first
+            ? choices.first
             : FontModel(
                 label: L10n.of(context).followBook,
                 name: 'book',
                 path: 'book'));
+
+    Future<void> applyBodyFont(FontModel font) async {
+      if (document != null) {
+        await widget.saveDocumentStyle?.call(document
+            .withValue('serif', font.name == 'serif')
+            .withValue('font',
+                ['system', 'serif'].contains(font.name) ? '' : font.path));
+      } else {
+        widget.epubPlayerKey?.currentState?.changeFont(font);
+        Prefs().font = font;
+      }
+      if (mounted) setState(() {});
+    }
 
     Widget? leadingIcon(String name) {
       if (name == 'download') {
@@ -342,16 +359,6 @@ class StyleWidgetState extends State<StyleWidget> {
               ),
               onSelected: (FontModel? font) async {
                 if (font == null) return;
-                if (document != null) {
-                  await widget.saveDocumentStyle?.call(document
-                      .withValue('serif', font.name == 'serif')
-                      .withValue(
-                          'font',
-                          ['system', 'serif'].contains(font.name)
-                              ? ''
-                              : font.path));
-                  return;
-                }
                 if (font.name == 'newFont') {
                   // Hiding the toolbar disposes this StyleWidget. Keep the reader
                   // key, and apply even when this settings panel is no longer mounted.
@@ -371,26 +378,24 @@ class StyleWidgetState extends State<StyleWidget> {
                   );
                   return;
                 } else {
-                  widget.epubPlayerKey?.currentState?.changeFont(font);
-                  Prefs().font = font;
+                  await applyBodyFont(font);
                 }
               },
-              dropdownMenuEntries: fonts()
+              dropdownMenuEntries: choices
                   .map((font) => DropdownMenuEntry(
                         value: font,
                         label: font.label,
                         labelWidget: FontNamePreview(font.label,
-                            filename:
-                                RegExp(r'\.(ttf|otf)$', caseSensitive: false)
-                                        .hasMatch(font.litePath)
-                                    ? font.litePath
-                                    : null),
+                            filename: font.litePath),
                         leadingIcon: leadingIcon(font.name),
                       ))
                   .toList(),
             ));
     final fontAndConversion = Row(children: [
       Expanded(child: bodyFont),
+      if (AnxPlatform.isDesktop)
+        DesktopFontButton(
+            onSelected: !_document || _enabled ? applyBodyFont : null),
       if (!_document)
         ChineseConversionButton(onChanged: (rules) {
           widget.epubPlayerKey?.currentState?.changeReadingRules(rules);
@@ -420,10 +425,19 @@ class StyleWidgetState extends State<StyleWidget> {
         path: 'follow');
     final choices = [follow, ...fonts().where((font) => font.name != 'book')];
     final selected = Prefs().englishFont;
+    if (selected != null && FontModel.deviceFamily(selected.path) != null) {
+      choices.add(selected);
+    }
+    void applyEnglishFont(FontModel? font) {
+      Prefs().englishFont = font;
+      widget.epubPlayerKey?.currentState?.changeEnglishFont(font);
+      if (mounted) setState(() {});
+    }
+
     final current = choices.firstWhere(
         (font) => selected != null && font.litePath == selected.litePath,
         orElse: () => follow);
-    return fontPreviewBuilder(
+    final picker = fontPreviewBuilder(
         current.litePath,
         (family) => DropdownMenu<FontModel>(
               textStyle: family == null ? null : TextStyle(fontFamily: family),
@@ -439,12 +453,8 @@ class StyleWidgetState extends State<StyleWidget> {
                   .map((font) => DropdownMenuEntry(
                       value: font,
                       label: font.label,
-                      labelWidget: FontNamePreview(font.label,
-                          filename:
-                              RegExp(r'\.(ttf|otf)$', caseSensitive: false)
-                                      .hasMatch(font.litePath)
-                                  ? font.litePath
-                                  : null)))
+                      labelWidget:
+                          FontNamePreview(font.label, filename: font.litePath)))
                   .toList(),
               onSelected: (font) async {
                 if (font == null) return;
@@ -464,12 +474,18 @@ class StyleWidgetState extends State<StyleWidget> {
                           builder: (_) => const FontsSettingPage()));
                 } else {
                   final selected = font.name == 'follow' ? null : font;
-                  Prefs().englishFont = selected;
-                  readerKey?.currentState?.changeEnglishFont(selected);
+                  applyEnglishFont(selected);
+                  return;
                 }
                 if (mounted) setState(() {});
               },
             ));
+    return AnxPlatform.isDesktop
+        ? Row(children: [
+            Expanded(child: picker),
+            DesktopFontButton(onSelected: applyEnglishFont),
+          ])
+        : picker;
   }
 
   Padding sliders() {

@@ -31,6 +31,7 @@ import 'package:modu_reader/models/window_info.dart';
 import 'package:modu_reader/page/home_page.dart';
 import 'package:modu_reader/utils/webView/webview_environment_boot.dart';
 import 'package:modu_reader/page/reading_page.dart';
+import 'package:modu_reader/widgets/page_router/reading_route.dart';
 import 'package:modu_reader/page/android_storage_startup.dart';
 import 'package:modu_reader/page/migration_page.dart';
 import 'package:modu_reader/service/book_player/book_player_server.dart';
@@ -367,6 +368,17 @@ class _MyAppState extends ConsumerState<MyApp>
   Future<void> onWindowClose() async {
     if (_closingWindow) return;
     _closingWindow = true;
+    try {
+      if (await closeDesktopReader()) {
+        _closingWindow = false;
+        return;
+      }
+    } catch (error, stack) {
+      CrashJournal.recordError(error, stack);
+      _closingWindow = false;
+      SmartDialog.showToast('未能关闭当前书籍，请重试。');
+      return;
+    }
     try {
       CrashJournal.readerStage('closing_jobs');
       await bookKnowledgeIndexQueue

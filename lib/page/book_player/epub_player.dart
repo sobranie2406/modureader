@@ -157,6 +157,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       Prefs().writingMode.isVertical ||
       (Prefs().writingMode == WritingModeEnum.auto && writingMode.isVertical);
 
+  bool get pagedVerticalText =>
+      _verticalPage && !supportsDocumentImages && Prefs().pageTurnStyle != PageTurn.scroll;
+
   VerticalPageGeometry get _verticalGeometry {
     final info = Prefs().readingInfo;
     final textScaler = MediaQuery.textScalerOf(context);
@@ -560,10 +563,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     final keyboardActive =
         active && readingPageKey.currentState?.isReflowActive != true;
     if (!_readerReady || !mounted) return;
+    final verticalKeys = AnxPlatform.isDesktop ? readerPageShortcuts(vertical: true) : null;
     unawaited(webViewController
         .evaluateJavascript(
             source:
-                'window.setDocumentReaderActive?.($active, $keyboardActive); void 0;')
+                'window.setDocumentReaderActive?.($active, $keyboardActive, ${jsonEncode(verticalKeys)}); void 0;')
         .catchError((_) => null));
   }
 

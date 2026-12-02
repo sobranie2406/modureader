@@ -5,6 +5,38 @@ const source = await readFile(new URL('../assets/foliate-js/src/desktop-page-inp
 const { desktopPageKey, desktopDragDirection, installDesktopPageInput, readerShortcutAction } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const settle = () => new Promise(resolve => setImmediate(resolve));
+test('WebView arrows use tap sides only on vertical paginated text, including after live settings changes', async () => {
+  const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
+  const method = book.slice(book.indexOf('  installDesktopInput(doc) {'), book.indexOf('  turnFromKeyboard(direction) {'));
+  const bridge = book.slice(book.indexOf('window.setDocumentReaderActive ='), book.indexOf('window.setPdfReadingView ='));
+  const normal = {'0:arrowleft':'previous','0:arrowright':'next'};
+  const swapped = {'0:arrowleft':'next','0:arrowright':'previous'};
+  for (const [vertical, scrolled, pdf, followsSides] of [
+    [true,false,false,true], [false,false,false,false], [true,true,false,false], [true,false,true,false],
+  ]) {
+    const doc = new EventTarget(), installed = new WeakMap(), turns = [];
+    doc.getSelection = () => '';
+    const renderer = {vertical, scrolled, getContents:()=>[{doc}]};
+    const reader = {view:{renderer, next:()=>turns.push(1), prev:()=>turns.push(-1)}};
+    const window = {isFootNoteOpen:()=>false};
+    const style = {desktopPageInput:true, readerShortcuts:normal, verticalReaderShortcuts:swapped};
+    new Function('installDesktopPageInput','desktopInputDocuments','style','window','isPdf',
+      'return ({' + method + '}).installDesktopInput')(installDesktopPageInput,installed,style,window,pdf).call(reader,doc);
+    new Function('window','reader','autoScroll',bridge)(window,reader,{});
+    const press = async key => {
+      const event = new Event('keydown',{cancelable:true});
+      doc.dispatchEvent(Object.assign(event,{key}));
+      assert.ok(event.defaultPrevented);
+      await settle();
+    };
+    await press('ArrowLeft'); await press('ArrowRight');
+    window.setDocumentReaderActive(true,true,normal);
+    await press('ArrowLeft');
+    assert.deepEqual(turns, followsSides ? [1,-1,-1] : [-1,1,-1]);
+    installed.get(doc).destroy();
+  }
+});
+
 test('comparison disables source keys without disabling source gestures', async () => {
   const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
   const bridge = book.slice(book.indexOf('window.setDocumentReaderActive ='), book.indexOf('window.setPdfReadingView ='));

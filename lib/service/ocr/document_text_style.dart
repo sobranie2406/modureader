@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:modu_reader/models/font_model.dart';
 import 'package:flutter/services.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:flutter/material.dart';
@@ -35,7 +36,7 @@ class DocumentTextStyle {
       topMargin ?? verticalMargin, margin, bottomMargin ?? verticalMargin);
   static final _fonts = <String, Future<void>>{};
   Future<void> loadFont() async {
-    if (font.isEmpty) return;
+    if (font.isEmpty || FontModel.deviceFamily(font) != null) return;
     await (_fonts[font] ??= (() async {
       try {
         final data = await File('${getFontDir().path}/$font').readAsBytes();
@@ -54,7 +55,8 @@ class DocumentTextStyle {
       fontSize: size,
       height: height,
       letterSpacing: spacing,
-      fontFamily: font.isNotEmpty ? font : (serif ? 'SourceHanSerif' : null),
+      fontFamily: FontModel.deviceFamily(font) ??
+          (font.isNotEmpty ? font : (serif ? 'SourceHanSerif' : null)),
       fontWeight:
           FontWeight.values[((weight * 400 / 100).round() - 1).clamp(0, 8)]);
   TextAlign get alignment => switch (textAlignment) {
@@ -119,8 +121,9 @@ class DocumentTextStyle {
             : null,
         paragraphSpacing: number('paragraphSpacing', 1, 0, 3),
         font: v['font'] is String &&
-                RegExp(r'^[^/\\]+\.(ttf|otf)$', caseSensitive: false)
-                    .hasMatch(v['font'])
+                (FontModel.deviceFamily(v['font']) != null ||
+                    RegExp(r'^[^/\\]+\.(ttf|otf)$', caseSensitive: false)
+                        .hasMatch(v['font']))
             ? v['font']
             : '',
         serif: v['serif'] == true,

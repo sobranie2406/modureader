@@ -601,6 +601,7 @@ Future<void> pushToReadingPage(
     readingRoute<void>(
       animate: Prefs().openBookAnimation,
       builder: (c) => PrivateBookGate(
+          key: desktopReaderRouteKey,
           book: book,
           reader: true,
           builder: (c) => ReadingPage(

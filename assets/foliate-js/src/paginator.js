@@ -137,6 +137,7 @@ const getDirection = doc => {
   const { writingMode, direction } = defaultView.getComputedStyle(doc.body)
   const vertical = writingMode === 'vertical-rl'
     || writingMode === 'vertical-lr'
+  doc.documentElement.toggleAttribute('data-modu-vertical-text', vertical)
   const rtl = vertical ? writingMode === 'vertical-rl' : doc.body.dir === 'rtl'
     || direction === 'rtl'
     || doc.documentElement.dir === 'rtl'

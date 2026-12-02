@@ -39,7 +39,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE windowsapp)
-target_link_libraries(${BINARY_NAME} PRIVATE dbghelp shell32 ole32)
+target_link_libraries(${BINARY_NAME} PRIVATE dbghelp shell32 ole32 gdi32)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 

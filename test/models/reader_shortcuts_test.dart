@@ -1,9 +1,40 @@
 import 'dart:convert';
+import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/enums/page_turning_type.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:modu_reader/models/reader_shortcuts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('default vertical arrows respect tap sides and explicit bindings',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = Prefs();
+    await prefs.initPrefs();
+    expect(readerPageShortcuts(vertical: true)['0:arrowleft'], 'previous');
+    prefs.swapPageTurnArea = true;
+    final keys = readerPageShortcuts(vertical: true);
+    expect(keys['0:arrowleft'], 'next');
+    expect(keys['0:arrowright'], 'previous');
+    expect(keys['0:pageup'], 'previous');
+    expect(readerPageShortcuts()['0:arrowleft'], 'previous');
+    prefs.keyboardShortcutTurnPage = true;
+    expect(readerPageShortcuts(vertical: true)['0:arrowleft'], 'previous');
+    prefs.keyboardShortcutTurnPage = false;
+    prefs.swapPageTurnArea = false;
+    prefs.pageTurnMode = 'custom';
+    prefs.customPageTurnConfig = List.filled(9, PageTurningType.menu.index)
+      ..[3] = PageTurningType.next.index
+      ..[5] = PageTurningType.prev.index;
+    expect(readerPageShortcuts(vertical: true)['0:arrowleft'], 'next');
+    prefs.readerShortcuts = ReaderShortcuts.decode(
+        '{"previous":[],"menu":[{"key":"arrowleft","modifiers":0}]}');
+    expect(readerPageShortcuts(vertical: true)['0:arrowleft'], 'menu');
+    expect(readerPageShortcuts(vertical: true)['0:arrowright'], 'next');
+  });
   testWidgets('shifted symbol capture matches native and DOM key names',
       (tester) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);

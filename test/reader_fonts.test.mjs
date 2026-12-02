@@ -7,6 +7,15 @@ const source = await readFile(new URL('../assets/foliate-js/src/reader-fonts.js'
 const {readerFontCSS, englishUnicodeRange, captureBookFontFamilies} =
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
+test('installed body and Latin font families use local faces without a file request', () => {
+  const css = readerFontCSS({fontName:'deviceFamily', fontPath:'device:Songti SC',
+    englishFontName:'deviceFamily', englishFontPath:'device:A"B'});
+  assert.match(css.family, /"Songti SC", serif/);
+  assert.ok(css.faces.includes('local("A\\22 B")'));
+  assert.ok(css.faces.includes(englishUnicodeRange));
+  assert.doesNotMatch(css.faces + css.family, /url\(|device:/);
+});
+
 test('default preserves book/system/custom single-font behavior without English requests', () => {
   assert.deepEqual(readerFontCSS(), {faces:'', family:''});
   assert.deepEqual(readerFontCSS({fontName:'system'}), {faces:'', family:'font-family: system-ui !important;'});

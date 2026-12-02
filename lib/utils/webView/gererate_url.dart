@@ -7,6 +7,7 @@ import 'package:modu_reader/service/book_player/book_player_server.dart';
 import 'package:modu_reader/service/book_player/reading_appearance.dart';
 import 'package:modu_reader/utils/js/convert_dart_color_to_js.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 
 String generateUrl(
   String url,
@@ -76,9 +77,9 @@ String generateUrl(
     'desktopPageInput': AnxPlatform.isDesktop,
     'desktopZoomModifier': AnxPlatform.isMacOS ? 'meta' : 'ctrl',
     'keyboardShortcutTurnPage': Prefs().keyboardShortcutTurnPage,
-    'readerShortcuts': Prefs()
-        .readerShortcuts
-        .actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage),
+    'readerShortcuts': readerPageShortcuts(),
+    if (AnxPlatform.isDesktop)
+      'verticalReaderShortcuts': readerPageShortcuts(vertical: true),
     'mobileTouchPaging': AnxPlatform.isMobile,
     'mobileImageFit': AnxPlatform.isMobile,
     'readerPlatform': AnxPlatform.type.name,

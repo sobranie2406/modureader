@@ -14,6 +14,19 @@ class FontModel {
     required this.path,
   });
 
+  factory FontModel.device(String family) =>
+      FontModel(label: family, name: 'deviceFamily', path: 'device:$family');
+
+  static String? deviceFamily(String? path) {
+    if (path == null || !path.startsWith('device:')) return null;
+    final family = path.substring(7);
+    return family.isEmpty ||
+            family.length > 255 ||
+            RegExp(r'[\x00-\x1f\x7f/\\]').hasMatch(family)
+        ? null
+        : family;
+  }
+
   String toJson() {
     return jsonEncode({'label': label, 'name': name, 'path': litePath});
   }
@@ -30,6 +43,12 @@ class FontModel {
     final Map<String, dynamic> json = jsonDecode(fontJson);
     final name = json['name'] as String;
     final filename = json['path'] as String;
+    if (name == 'deviceFamily') {
+      final family = deviceFamily(filename);
+      return family == null
+          ? FontModel(label: 'System', name: 'system', path: 'system')
+          : FontModel.device(family);
+    }
     return FontModel(
       label: json['label'],
       name: name,

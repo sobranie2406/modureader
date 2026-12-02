@@ -426,6 +426,7 @@ const getCSS = ({ fontSize,
   textAlign,
   hyphenate,
   writingMode,
+  verticalRedFrame,
   backgroundImage,
   flow,
   customCSS,
@@ -445,6 +446,11 @@ const getCSS = ({ fontSize,
     ? Math.max(1, requestedLineHeight) : 1.8
 
   const writingModeCSS = writingMode === 'auto' ? '' : `writing-mode: ${writingMode} !important;`
+  const ruled = verticalRedFrame && !useBookStyles && !isPdf
+  const margin = `${paragraphSpacing / 2}em`
+  const paragraphMargin = ruled ? `var(--modu-ruled-margin, ${margin})` : margin
+  const defaultAlign = justify ? 'justify' : 'start'
+  const autoAlign = ruled ? `var(--modu-ruled-align, ${defaultAlign})` : defaultAlign
 
   // Background images are rendered by the paginator layer so blur/opacity
   // controls apply consistently across the whole reading surface.
@@ -457,6 +463,7 @@ const getCSS = ({ fontSize,
     ${fontFaces}
 
     ${readerSelectionCSS({ pdf: isPdf })}
+    ${ruled ? 'html[data-modu-vertical-text] { --modu-ruled-margin: 0em; --modu-ruled-align: start; }' : ''}
 
     html {
         --modu-align-pages: ${useBookStyles || customCSSEnabled || isPdf ? 0 : 1};
@@ -544,7 +551,7 @@ const getCSS = ({ fontSize,
     p, li, blockquote, dd, ${(globalThis.CSS?.supports?.('selector(:has(*))') ?? true) ? 'div:not(:has(*:not(b, a, em, i, strong, u, span, modu-page-run)))' : 'div[data-modu-paragraph]'}, font {
         color: var(--modu-reader-font-color, ${fontColor}) !important;
         ${useBookStyles ? '' : `line-height: ${lineHeight} !important;`}
-        ${useBookStyles ? '' : `text-align: ${textAlign === 'auto' ? (justify ? 'justify' : 'start') : textAlign};`}
+        ${useBookStyles ? '' : `text-align: ${textAlign === 'auto' ? autoAlign : textAlign};`}
         ${useBookStyles || textIndent < 0 ? '' : 'text-indent: ' + textIndent + 'em !important;'}
         -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'};
         hyphens: ${hyphenate ? 'auto' : 'manual'};
@@ -553,8 +560,8 @@ const getCSS = ({ fontSize,
         -webkit-hyphenate-limit-lines: 2;
         hanging-punctuation: allow-end last;
         ${useBookStyles ? '' : 'widows: 1; orphans: 1;'}
-        ${useBookStyles ? '' : `margin-block-start: ${paragraphSpacing / 2}em !important;`}
-        ${useBookStyles ? '' : `margin-block-end: ${paragraphSpacing / 2}em !important;`}
+        ${useBookStyles ? '' : `margin-block-start: ${paragraphMargin} !important;`}
+        ${useBookStyles ? '' : `margin-block-end: ${paragraphMargin} !important;`}
     }
 
     ${useBookStyles || isPdf ? '' : `
@@ -1175,7 +1182,9 @@ class Reader {
       onZoom: direction => callFlutter('onReaderWheelZoom', direction),
       pageWritingMode: () => this.view.renderer.scrolled ? null : this.view.renderer.writingMode,
       ctrlBrackets: () => style.keyboardShortcutTurnPage === true,
-      shortcuts: () => style.readerShortcuts,
+      shortcuts: () => !isPdf && this.view.renderer.vertical && !this.view.renderer.scrolled
+        ? this.verticalShortcuts ?? style.verticalReaderShortcuts ?? style.readerShortcuts
+        : style.readerShortcuts,
       onAction: action => callFlutter('onReaderShortcut', action),
       // Android receives remote keys through the scoped Activity bridge. Do not
       // also activate DOM keys behind a Flutter dialog or reader settings panel.
@@ -1754,6 +1763,7 @@ const setStyle = (oldStyle) => {
   reader.view.renderer.setAttribute('bgimg-fit', style.bgimgFit ?? 'cover')
 
   const newStyle = {
+    verticalRedFrame: style.verticalRedFrame === true && !!style.verticalPageInsets,
     eInkMode: style.eInkMode,
     eInkDisableAnimations: style.eInkDisableAnimations,
     fontSize: style.fontSize,
@@ -1888,7 +1898,8 @@ const getMetadata = async (book, inspectDocument = false) => {
 }
 
 window.refreshToc = () => onSetToc()
-window.setDocumentReaderActive = (active, keyboardActive = active) => {
+window.setDocumentReaderActive = (active, keyboardActive = active, verticalShortcuts) => {
+  if (reader && verticalShortcuts) reader.verticalShortcuts = verticalShortcuts
   if (active !== true) autoScroll.stop('inactive')
   if (reader) reader.keyboardActive = active === true && keyboardActive === true;
   if (reader?.view?.renderer) reader.view.renderer.readerActive = active === true;

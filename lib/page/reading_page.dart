@@ -73,6 +73,7 @@ import 'package:modu_reader/widgets/page_router/reader_cover_hero.dart';
 import 'package:modu_reader/widgets/reading_page/selection_search_browser.dart';
 import 'package:modu_reader/widgets/context_menu/translation_menu.dart';
 import 'package:modu_reader/widgets/reading_page/style_widget.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 import 'package:modu_reader/widgets/reading_page/document_extraction_panel.dart';
 import 'package:modu_reader/service/ocr/document_text_style.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
@@ -1116,9 +1117,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
 
     final key = ReaderKey.fromEvent(event);
-    final action = Prefs()
-        .readerShortcuts
-        .actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage)[key?.id];
+    final vertical = AnxPlatform.isDesktop &&
+        !isReflowActive &&
+        epubPlayerKey.currentState?.pagedVerticalText == true;
+    final action = readerPageShortcuts(vertical: vertical)[key?.id];
     if (action != null) {
       if (event is! KeyRepeatEvent ||
           action == 'previous' ||

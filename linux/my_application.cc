@@ -14,6 +14,22 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static void desktop_fonts_call(FlMethodChannel*, FlMethodCall* call, gpointer context) {
+  if (g_strcmp0(fl_method_call_get_name(call), "listFamilies") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  PangoFontFamily** families = nullptr;
+  int count = 0;
+  pango_context_list_families(PANGO_CONTEXT(context), &families, &count);
+  g_autoptr(FlValue) names = fl_value_new_list();
+  for (int i = 0; i < count; ++i) {
+    fl_value_append_take(names, fl_value_new_string(pango_font_family_get_name(families[i])));
+  }
+  g_free(families);
+  fl_method_call_respond_success(call, names, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
@@ -63,6 +79,12 @@ static void my_application_activate(GApplication* application) {
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) fonts = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "com.modu.reader/desktop_fonts", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(fonts, desktop_fonts_call,
+      g_object_ref(gtk_widget_get_pango_context(GTK_WIDGET(view))), g_object_unref);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

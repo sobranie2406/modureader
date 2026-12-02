@@ -2330,6 +2330,7 @@ class Prefs extends ChangeNotifier {
 
   set swapPageTurnArea(bool status) {
     prefs.setBool('swapPageTurnArea', status);
+    notifyListeners();
   }
 
   bool get swapPageTurnArea {

@@ -14,6 +14,17 @@ const getCSS = vm.runInNewContext(book.slice(start, book.indexOf('const fixHeadi
   readerSelectionCSS: () => '', isPdf: false,
 });
 
+test('ruled vertical prose uses the line height for both wrapped and new paragraphs', () => {
+  const options = {paragraphSpacing: 3, spacing: 1.8, justify: true, textAlign: 'auto'};
+  const ruled = getCSS({...options, verticalRedFrame: true});
+  assert.match(ruled, /html\[data-modu-vertical-text\]\s*\{[^}]*--modu-ruled-margin: 0em/);
+  assert.match(ruled, /margin-block-start: var\(--modu-ruled-margin, 1\.5em\)/);
+  assert.match(ruled, /text-align: var\(--modu-ruled-align, justify\)/);
+  assert.match(getCSS({...options, verticalRedFrame: true, textAlign: 'center'}), /text-align: center;/);
+  assert.doesNotMatch(getCSS(options), /--modu-ruled-margin/);
+  assert.doesNotMatch(getCSS({...options, verticalRedFrame: true, useBookStyles: true}), /--modu-ruled-margin/);
+});
+
 test('production paragraph selector survives stable page runs without styling structural wrappers', async () => {
   const layout=await readFile(new URL('../assets/foliate-js/src/text-page-layout.js',import.meta.url),'utf8');
   const {preparePageRuns}=await import(`data:text/javascript;base64,${Buffer.from(layout).toString('base64')}`);

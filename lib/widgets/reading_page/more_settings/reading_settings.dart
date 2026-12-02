@@ -280,8 +280,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                   context, '竖排红色边框', 'Red frame for vertical reading')),
               subtitle: Text(ModuStrings.text(
                   context,
-                  '含正文列间分隔线。章节名在右侧，剩余页数和全书位置在左侧。',
-                  'Includes rules between text columns. Chapter on the right; remaining pages and book position on the left.')),
+                  '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
+                  'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
               value: Prefs().verticalRedFrame,
               onChanged: (value) {
                 setState(() => Prefs().verticalRedFrame = value);

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:modu_reader/models/font_model.dart';
 
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:crypto/crypto.dart';
@@ -23,6 +24,8 @@ final fontPreviewProvider =
 });
 
 Widget fontPreviewBuilder(String? filename, Widget Function(String?) builder) {
+  final device = FontModel.deviceFamily(filename);
+  if (device != null) return builder(device);
   if (filename == null ||
       !RegExp(r'\.(ttf|otf)$', caseSensitive: false).hasMatch(filename)) {
     return builder(null);

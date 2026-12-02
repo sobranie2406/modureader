@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:modu_reader/service/ocr/document_text_style.dart';
+import 'package:modu_reader/widgets/settings/desktop_font_picker.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
@@ -49,6 +52,50 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+      'installed fonts are searchable, persist by family, and need no imported files',
+      (tester) async {
+    const channel = MethodChannel('com.modu.reader/desktop_fonts');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var lists = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'listFamilies');
+      lists++;
+      return ['Example Serif', 'Example Mono', 'Example Serif'];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await show(tester);
+    expect(lists, 0);
+    Future<void> open(Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    final buttons = find.byType(DesktopFontButton);
+    await open(buttons.first);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'sErIf');
+    await tester.pump();
+    expect(find.text('Example Mono'), findsNothing);
+    await tester.tap(find.text('Example Serif'));
+    await tester.pumpAndSettle();
+    expect(Prefs().font.path, 'device:Example Serif');
+    expect(Prefs().englishFont, isNull);
+    await open(buttons.last);
+    await tester.tap(find.text('Example Mono'));
+    await tester.pumpAndSettle();
+    expect(Prefs().englishFont?.path, 'device:Example Mono');
+    expect(Prefs().font.path, 'device:Example Serif');
+    expect(lists, 2);
+    final reflow = DocumentTextStyle.fromJson({'font': Prefs().font.path});
+    await reflow.loadFont();
+    expect(reflow.textStyle.fontFamily, 'Example Serif');
+    expect(getFontDir().listSync(), isEmpty);
+  });
 
   testWidgets('English selection changes only English and can return to body',
       (tester) async {

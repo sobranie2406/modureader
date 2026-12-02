@@ -37,6 +37,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Library'), findsOneWidget);
   });
+  testWidgets(
+      'desktop close dismisses the top panel, then returns to the library',
+      (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+        CupertinoApp(navigatorKey: key, home: const Text('Library')));
+    expect(await closeDesktopReader(), isFalse);
+    final nav = key.currentState!;
+    nav.push(
+        CupertinoPageRoute<void>(builder: (_) => const Text('Book details')));
+    await tester.pumpAndSettle();
+    nav.push(readingRoute<void>(
+        animate: false,
+        builder: (_) => Text('Reading', key: desktopReaderRouteKey)));
+    await tester.pumpAndSettle();
+    nav.push(CupertinoPageRoute<void>(builder: (_) => const Text('Settings')));
+    await tester.pumpAndSettle();
+    expect(await closeDesktopReader(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('Reading'), findsOneWidget);
+    final closed = closeDesktopReader();
+    await tester.pumpAndSettle();
+    expect(await closed, isTrue);
+    expect(find.text('Library'), findsOneWidget);
+    expect(await closeDesktopReader(), isFalse);
+  });
+
   test('enabled iOS route retains Cupertino gesture support with cover timing',
       () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

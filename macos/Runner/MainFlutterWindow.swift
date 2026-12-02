@@ -23,6 +23,15 @@ class MainFlutterWindow: NSWindow {
     registerConfigTransferChannel(flutterViewController)
     registerBrightnessChannel(flutterViewController)
     registerWordSelectionChannel(flutterViewController)
+    let fonts = FlutterMethodChannel(name: "com.modu.reader/desktop_fonts",
+                                     binaryMessenger: flutterViewController.engine.binaryMessenger)
+    fonts.setMethodCallHandler { call, result in
+      guard call.method == "listFamilies" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") })
+    }
 
     super.awakeFromNib()
   }

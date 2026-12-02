@@ -6,6 +6,7 @@ import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/service/book_player/reading_appearance.dart';
 import 'package:modu_reader/utils/js/convert_dart_color_to_js.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 Future<void> webviewInitialVariable(
@@ -43,7 +44,8 @@ Future<void> webviewInitialVariable(
           desktopPageInput: ${AnxPlatform.isDesktop},
           desktopZoomModifier: '${AnxPlatform.isMacOS ? 'meta' : 'ctrl'}',
           keyboardShortcutTurnPage: ${Prefs().keyboardShortcutTurnPage},
-          readerShortcuts: ${jsonEncode(Prefs().readerShortcuts.actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage))},
+          readerShortcuts: ${jsonEncode(readerPageShortcuts())},
+          verticalReaderShortcuts: ${jsonEncode(AnxPlatform.isDesktop ? readerPageShortcuts(vertical: true) : null)},
           mobileTouchPaging: ${AnxPlatform.isMobile},
           mobileImageFit: ${AnxPlatform.isMobile},
           readerPlatform: ${jsonEncode(AnxPlatform.type.name)},
@@ -53,8 +55,8 @@ Future<void> webviewInitialVariable(
           eInkMode: ${Prefs().eInkMode},
           eInkDisableAnimations: ${Prefs().eInkDisableAnimations},
           fontSize: ${bookStyle.fontSize},
-          fontName: '${replaceSingleQuote(fontName)}',
-          fontPath: '${replaceSingleQuote(fontPath)}',
+          fontName: ${jsonEncode(fontName)},
+          fontPath: ${jsonEncode(fontPath)},
           englishFontName: ${jsonEncode(Prefs().englishFont?.name)},
           englishFontPath: ${jsonEncode(Prefs().englishFont?.path)},
           fontWeight: ${bookStyle.fontWeight},

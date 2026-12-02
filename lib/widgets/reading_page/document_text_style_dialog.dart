@@ -1,5 +1,8 @@
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
+import 'package:modu_reader/widgets/settings/desktop_font_picker.dart';
+import 'package:modu_reader/models/font_model.dart';
+import 'package:modu_reader/utils/platform_utils.dart';
 import 'widget_title.dart';
 import 'reader_menu_group.dart';
 import 'package:flutter/material.dart';
@@ -140,6 +143,42 @@ class _DocumentTextStyleDialogState extends State<DocumentTextStyleDialog> {
               child: Text(t('保存失败，点击重试', 'Save failed. Tap to retry.'))),
       ]);
 
+  Widget _fontSelector() {
+    final family = FontModel.deviceFamily(_style.font);
+    void select(String? value) {
+      setState(() => _style = _style.withValue('font', value ?? ''));
+      _apply();
+    }
+
+    final menu = DropdownButtonFormField<String>(
+      key: ValueKey('document-font-${_style.font}'),
+      initialValue:
+          family != null || _fonts.contains(_style.font) ? _style.font : '',
+      isExpanded: true,
+      decoration: InputDecoration(
+          labelText: AnxPlatform.isDesktop
+              ? t('阅读字体', 'Reading font')
+              : t('已导入字体', 'Imported font')),
+      items: [
+        DropdownMenuItem(value: '', child: Text(t('使用上方字体', 'Use font above'))),
+        if (family != null)
+          DropdownMenuItem(
+              value: _style.font,
+              child: FontNamePreview(family, filename: _style.font)),
+        for (final font in _fonts)
+          DropdownMenuItem(
+              value: font, child: FontNamePreview(font, filename: font)),
+      ],
+      onChanged: _saving ? null : select,
+    );
+    if (!AnxPlatform.isDesktop) return menu;
+    return Row(children: [
+      Expanded(child: menu),
+      DesktopFontButton(
+          onSelected: _saving ? null : (font) => select(font.path)),
+    ]);
+  }
+
   Widget _content(BuildContext context) => DocumentPanelTheme(
       child: Padding(
           padding: const EdgeInsets.all(16),
@@ -226,32 +265,10 @@ class _DocumentTextStyleDialogState extends State<DocumentTextStyleDialog> {
                             0,
                             3,
                             12),
-                        if (_fonts.isNotEmpty)
-                          DropdownButtonFormField<String>(
-                              key: ValueKey('document-font-${_style.font}'),
-                              initialValue: _fonts.contains(_style.font)
-                                  ? _style.font
-                                  : '',
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                  labelText: t('已导入字体', 'Imported font')),
-                              items: [
-                                DropdownMenuItem(
-                                    value: '',
-                                    child: Text(t('使用上方字体', 'Use font above'))),
-                                for (final font in _fonts)
-                                  DropdownMenuItem(
-                                      value: font,
-                                      child: FontNamePreview(font,
-                                          filename: font)),
-                              ],
-                              onChanged: _saving
-                                  ? null
-                                  : (v) {
-                                      setState(() => _style =
-                                          _style.withValue('font', v ?? ''));
-                                      _apply();
-                                    }),
+                        if (_fonts.isNotEmpty ||
+                            AnxPlatform.isDesktop ||
+                            FontModel.deviceFamily(_style.font) != null)
+                          _fontSelector(),
                         SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(t('两端对齐', 'Justify text')),
