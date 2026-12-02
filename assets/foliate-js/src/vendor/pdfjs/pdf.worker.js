@@ -18945,6 +18945,7 @@ class JpxStream extends _decode_stream.DecodeStream {
       return;
     }
     const jpxImage = new _jpx.JpxImage();
+    jpxImage.preservePaletteIndexes = this.preservePaletteIndexes;
     jpxImage.parse(this.bytes);
     const width = jpxImage.width;
     const height = jpxImage.height;
@@ -19355,7 +19356,7 @@ class JpxImage {
         (0, _util.warn)(`JPX: Trying to recover from: "${e.message}".`);
       }
     }
-    this.tiles = transformComponents(context);
+    this.tiles = transformComponents(context, this.preservePaletteIndexes);
     this.width = context.SIZ.Xsiz - context.SIZ.XOsiz;
     this.height = context.SIZ.Ysiz - context.SIZ.YOsiz;
     this.componentsCount = context.SIZ.Csiz;
@@ -20206,7 +20207,7 @@ function transformTile(context, tile, c) {
     items: result.items
   };
 }
-function transformComponents(context) {
+function transformComponents(context, preservePaletteIndexes) {
   const siz = context.SIZ;
   const components = context.components;
   const componentsCount = siz.Csiz;
@@ -20272,7 +20273,17 @@ function transformComponents(context) {
     } else {
       for (let c = 0; c < componentsCount; c++) {
         const items = transformedTiles[c].items;
-        shift = components[c].precision - 8;
+        const { precision, isSigned } = components[c];
+        // A PDF Indexed color space uses the native sample values as palette indexes.
+        if (preservePaletteIndexes && componentsCount === 1 && precision < 8 && !isSigned) {
+          const levelShift = 1 << (precision - 1);
+          const maxIndex = (1 << precision) - 1;
+          for (j = 0, jj = items.length; j < jj; j++) {
+            out[j] = Math.max(0, Math.min(maxIndex, Math.round(items[j] + levelShift)));
+          }
+          continue;
+        }
+        shift = precision - 8;
         offset = (128 << shift) + 0.5;
         for (pos = c, j = 0, jj = items.length; j < jj; j++) {
           out[pos] = items[j] + offset >> shift;
@@ -40682,6 +40693,9 @@ class PDFImage {
         pdfFunctionFactory,
         localColorSpaceCache
       });
+      if (filterName === "JPXDecode" && this.colorSpace.name === "Indexed") {
+        image.preservePaletteIndexes = true;
+      }
       this.numComps = this.colorSpace.numComps;
     }
     this.decode = dict.getArray("D", "Decode");
