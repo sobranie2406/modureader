@@ -10,6 +10,8 @@ import 'package:modu_reader/widgets/reading_page/more_settings/other_settings.da
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:modu_reader/service/ocr/document_text_style.dart';
 import 'package:modu_reader/enums/text_alignment.dart';
+import 'package:modu_reader/enums/page_turning_type.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/style_settings.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/reader_setting_availability.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/reading_settings.dart';
@@ -55,6 +57,67 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+      'custom tap grid preserves saved regions and edits only the tapped cell',
+      (tester) async {
+    final prefs = Prefs();
+    const saved = '2,3,1,0,4,2,1,0,3';
+    await prefs.prefs.setString('customPageTurnConfig', saved);
+    prefs.pageTurnMode = 'custom';
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: const Scaffold(body: SingleChildScrollView(child: OtherSettings())),
+    ));
+    await tester.pumpAndSettle();
+
+    final cells = find.byType(PopupMenuButton<PageTurningType>);
+    const icons = [
+      Icons.block,
+      Icons.arrow_forward,
+      Icons.arrow_back,
+      Icons.menu,
+      Icons.menu_book_outlined
+    ];
+    final expected = saved.split(',').map(int.parse).toList();
+    expect(cells, findsNWidgets(9));
+    for (var i = 0; i < 9; i++) {
+      final cell = cells.at(i);
+      await tester.ensureVisible(cell);
+      expect(
+          find.descendant(of: cell, matching: find.byIcon(icons[expected[i]])),
+          findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(cell) + const Offset(5, 5));
+      await tester.pumpAndSettle();
+      final items = find.byType(PopupMenuItem<PageTurningType>);
+      expect(items, findsNWidgets(5));
+      final selected =
+          find.ancestor(of: find.byIcon(Icons.check), matching: items);
+      expect(
+          tester.widget<PopupMenuItem<PageTurningType>>(selected).value?.index,
+          expected[i]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(prefs.prefs.getString('customPageTurnConfig'), saved);
+    }
+
+    await tester.tap(cells.last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(PopupMenuItem<PageTurningType>),
+        matching: find.text('打开目录')));
+    await tester.pumpAndSettle();
+    expected[8] = PageTurningType.contents.index;
+    expect(
+        find.descendant(
+            of: cells.last, matching: find.byIcon(Icons.menu_book_outlined)),
+        findsOneWidget);
+    await prefs.initPrefs();
+    expect(prefs.customPageTurnConfig, expected);
+    expect(List.generate(9, (i) => readerTapAction(i).index), expected);
+  });
 
   for (final menu in [false, true]) {
     testWidgets('header/footer typography controls are independent: menu=$menu',
