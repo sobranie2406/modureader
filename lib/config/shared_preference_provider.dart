@@ -1267,6 +1267,17 @@ class Prefs extends ChangeNotifier {
     return prefs.getBool('autoTranslateSelection') ?? false;
   }
 
+  /// Show per-session start/end intervals on the book detail page.
+  /// Defaults to on so behaviour matches the upstream release.
+  set showReadingIntervals(bool status) {
+    prefs.setBool('showReadingIntervals', status);
+    notifyListeners();
+  }
+
+  bool get showReadingIntervals {
+    return prefs.getBool('showReadingIntervals') ?? true;
+  }
+
   set autoMarkSelection(bool status) {
     prefs.setBool('autoMarkSelection', status);
     notifyListeners();

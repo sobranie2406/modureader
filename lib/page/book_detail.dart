@@ -757,43 +757,51 @@ class _BookDetailState extends ConsumerState<BookDetail> {
 
     Widget buildMoreDetail() {
       Widget buildReadingDetail() {
-        return FutureBuilder<List<BookReadingDay>>(
-          future: readingTimeDao.selectReadingTimeByBookId(widget.book.id),
-          builder: (BuildContext context,
-              AsyncSnapshot<List<BookReadingDay>> snapshot) {
-            if (snapshot.hasData) {
-              final days = snapshot.data!;
-              return Column(
-                children: days.map((day) {
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(day.date,
-                                style: const TextStyle(fontSize: 15)),
-                            if (day.intervals.isNotEmpty)
-                              Text(day.intervals.join(' · '),
-                                  style: Theme.of(context).textTheme.bodySmall),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        convertSeconds(day.seconds),
-                        style: const TextStyle(
-                          fontSize: 15,
-                        ),
-                      ),
-                    ],
+        return ListenableBuilder(
+          listenable: Prefs(),
+          builder: (context, _) {
+            final showIntervals = Prefs().showReadingIntervals;
+            return FutureBuilder<List<BookReadingDay>>(
+              future: readingTimeDao.selectReadingTimeByBookId(widget.book.id),
+              builder: (BuildContext context,
+                  AsyncSnapshot<List<BookReadingDay>> snapshot) {
+                if (snapshot.hasData) {
+                  final days = snapshot.data!;
+                  return Column(
+                    children: days.map((day) {
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(day.date,
+                                    style: const TextStyle(fontSize: 15)),
+                                if (showIntervals && day.intervals.isNotEmpty)
+                                  Text(day.intervals.join(' · '),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            convertSeconds(day.seconds),
+                            style: const TextStyle(
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
                   );
-                }).toList(),
-              );
-            } else {
-              return const EinkStaticIndicator(
-                  child: CircularProgressIndicator());
-            }
+                } else {
+                  return const EinkStaticIndicator(
+                      child: CircularProgressIndicator());
+                }
+              },
+            );
           },
         );
       }

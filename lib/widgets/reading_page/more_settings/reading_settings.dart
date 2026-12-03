@@ -4,6 +4,7 @@ import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/utils/font_parser.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
+import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import '../reader_menu_appearance.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import '../reader_menu_group.dart';
@@ -726,6 +727,29 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
       );
     }
 
+    /// 书籍详情页「阅读时长」是否展示每次阅读的开始/结束时间区间。
+    Widget showReadingIntervals() {
+      return ListenableBuilder(
+        listenable: Prefs(),
+        builder: (context, _) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: SettingHelpTitle(
+              title: ModuStrings.text(context, '显示阅读时段', 'Show reading intervals'),
+              description: ModuStrings.text(
+                  context,
+                  '开启后，书籍详情页的每日阅读时长会列出每次阅读的开始与结束时间；关闭时只显示当天总时长。',
+                  'When enabled, the daily reading time on the book detail page lists the start and end time of each session. When disabled, only the daily total is shown.'),
+            ),
+            trailing: Switch(
+              value: Prefs().showReadingIntervals,
+              onChanged: (value) => Prefs().showReadingIntervals = value,
+            ),
+          );
+        },
+      );
+    }
+
     Widget codeHighlightTheme() {
       return StatefulBuilder(
         builder: (context, setState) {
@@ -870,6 +894,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           const Divider(height: 20),
           dailyCheckIn(),
           const Divider(height: 20),
+          showReadingIntervals(),
+          const Divider(height: 20),
           ReaderSettingAvailability(
             enabled: !widget.documentMode,
             child: Column(children: [
@@ -896,6 +922,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
               padding: const EdgeInsets.all(12), child: manageFonts()),
           ReaderMenuGroup(
               padding: const EdgeInsets.all(12), child: dailyCheckIn()),
+          ReaderMenuGroup(
+              padding: const EdgeInsets.all(12), child: showReadingIntervals()),
           ReaderSettingAvailability(
               enabled: !widget.documentMode,
               child: Column(
