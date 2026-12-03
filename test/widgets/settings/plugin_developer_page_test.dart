@@ -11,6 +11,7 @@ import 'package:modu_reader/page/settings_page/plugins/plugin_detail_page.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_developer_page.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_install_preview.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugins_page.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_catalog.dart';
 import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
@@ -128,6 +129,9 @@ class _Session extends PluginDeveloperSession {
   PluginScriptRuntime? get runtime => active ? testRuntime : null;
   @override
   List<PluginDeveloperLog> get logs => List.unmodifiable(_entries);
+  PluginAgentBridge? testBridge;
+  @override
+  PluginAgentBridge? get bridge => active ? testBridge : null;
   @override
   Future<void> setEnabled(bool value) async {
     events.add('enabled:$value');
@@ -190,6 +194,25 @@ class _Session extends PluginDeveloperSession {
     _entries.clear();
     notifyListeners();
   }
+}
+
+class _AgentHost implements PluginAgentHost {
+  @override
+  bool get agentAvailable => true;
+  @override
+  List<Map<String, Object?>> agentPlugins() => const [];
+  @override
+  Future<Map<String, Object?>> agentPack(String directory) async => {};
+  @override
+  Future<Map<String, Object?>> agentInstall(String path) async => {};
+  @override
+  Future<Map<String, Object?>> agentUninstall(String id) async => {};
+  @override
+  Future<Map<String, Object?>> agentRun(String id, String actionId,
+          {String selection = '', String context = ''}) async =>
+      {};
+  @override
+  List<Map<String, Object?>> agentLogs() => const [];
 }
 
 class _Catalog extends PluginCatalog {
@@ -521,6 +544,26 @@ void main() {
     expect(session.active, false);
     expect(host.installed, false);
     expect(find.byType(PluginDeveloperPage), findsNothing);
+  });
+
+  testWidgets('the agent endpoint is shown only while the session is open',
+      (tester) async {
+    final bridge =
+        PluginAgentBridge(host: _AgentHost(), token: 'widget-test-token');
+    await tester.runAsync(bridge.start);
+    addTearDown(bridge.stop);
+    session.testBridge = bridge;
+    await pump(tester, PluginDeveloperPage(session: session));
+    // Closed session: no endpoint, no token on screen.
+    expect(find.byKey(const ValueKey('plugin-developer-agent')), findsNothing);
+    session.active = true;
+    host.installed = false;
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('plugin-developer-agent')), findsOneWidget);
+    expect(find.textContaining('127.0.0.1'), findsOneWidget);
+    expect(find.text('widget-test-token'), findsOneWidget);
   });
 
   testWidgets('logs expose only fixed execution metadata and can be cleared',

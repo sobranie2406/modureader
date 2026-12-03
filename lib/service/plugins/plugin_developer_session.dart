@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_development_trust.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/service/plugins/plugin_package.dart';
+import 'package:modu_reader/service/plugins/plugin_packer.dart';
 import 'package:modu_reader/service/plugins/plugin_paths.dart';
 import 'package:modu_reader/service/plugins/plugin_script_engine.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
@@ -44,6 +46,7 @@ class PluginDeveloperSession extends ChangeNotifier {
   PluginHost? _host;
   PluginScriptRuntime? _runtime;
   PluginDevelopmentTrust? _trust;
+  PluginAgentBridge? _bridge;
   Directory? _directory;
   bool _enabled = false, _disposed = false;
   int _operations = 0;
@@ -58,6 +61,9 @@ class PluginDeveloperSession extends ChangeNotifier {
   PluginHost? get host => _host;
   PluginScriptRuntime? get runtime => _runtime;
   List<PluginDeveloperLog> get logs => List.unmodifiable(_logs);
+
+  /// The loopback endpoint a coding agent uses, or null when debugging is off.
+  PluginAgentBridge? get bridge => _bridge;
 
   void _changed() {
     if (!_disposed) notifyListeners();
@@ -135,6 +141,18 @@ class PluginDeveloperSession extends ChangeNotifier {
               onDiagnostic: _log);
           _enabled = true;
           developer.addListener(_changed);
+          // Opened last: the bridge refuses every call until the session is
+          // fully live, and a binding failure must not leave a half session.
+          final bridge =
+              PluginAgentBridge(host: DeveloperSessionAgentHost(this));
+          _bridge = bridge;
+          try {
+            await bridge.start();
+          } catch (_) {
+            _bridge = null;
+            await bridge.stop();
+            rethrow;
+          }
         } catch (_) {
           developer.dispose();
           if (await directory.exists()) await directory.delete(recursive: true);
@@ -160,6 +178,47 @@ class PluginDeveloperSession extends ChangeNotifier {
   Future<PluginInstallResult> reload(File package,
           {required String expectedSha256}) =>
       install(package, expectedSha256: expectedSha256);
+
+  /// Packs a directory, or reads an existing package, then installs it — all
+  /// inside one exclusive operation.
+  ///
+  /// The agent bridge needs preview and install to happen back to back: a
+  /// preview that confirmed one digest and an install of different bytes would
+  /// be exactly the swap the digest is there to catch.
+  Future<PluginInstallResult> installFrom(FileSystemEntity source) =>
+      _exclusive(() => _installFrom(source));
+
+  Future<PluginInstallResult> _installFrom(FileSystemEntity source) async {
+    final owner = _requireHost();
+    Directory? scratch;
+    try {
+      final File package;
+      if (source is Directory) {
+        final packed = await PluginPacker.pack(source);
+        scratch = await Directory.systemTemp.createTemp('modu-agent-');
+        package = File(p.join(scratch.path, packed.name));
+        await package.writeAsBytes(packed.bytes, flush: true);
+      } else if (source is File) {
+        package = source;
+        if (await package.length() > PluginLimits.maxPackageBytes) {
+          throw const PluginInstallError(PluginErrorCode.packageTooLarge,
+              'The package exceeds the size limit.');
+        }
+      } else {
+        throw const PluginInstallError(PluginErrorCode.invalidPackage,
+            'Pass a plugin directory or a .moduplugin file.');
+      }
+      final preview = await owner.preview(package, allowSameVersion: true);
+      _alive();
+      // `_install` already accepts a same-version package, so a reload and a
+      // first install follow one path; keeping them separate made the two
+      // digests drift apart once.
+      return await _install(package, preview.sha256);
+    } finally {
+      if (scratch != null) await scratch.delete(recursive: true);
+    }
+  }
+
   Future<PluginInstallResult> _install(File file, String expected) async {
     final owner = _requireHost(), trust = _trust!;
     final package = await PluginPackageReader(paths: owner.paths).read(file);
@@ -205,6 +264,9 @@ class PluginDeveloperSession extends ChangeNotifier {
   Future<void> _close({bool authorized = false}) async {
     final owner = _host;
     if (!_enabled || owner == null) return;
+    final bridge = _bridge;
+    _bridge = null;
+    await bridge?.stop();
     await owner.closeDevelopment(skipAuthorization: authorized);
     _enabled = false;
     _runtime?.dispose();
@@ -227,6 +289,9 @@ class PluginDeveloperSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    final bridge = _bridge;
+    _bridge = null;
+    unawaited(bridge?.stop() ?? Future<void>.value());
     _runtime?.dispose();
     _host?.removeListener(_changed);
     if (_host != null) {

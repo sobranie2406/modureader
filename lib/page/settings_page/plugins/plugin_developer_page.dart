@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_detail_page.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_install_preview.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/widgets/plugins/plugin_script_action.dart';
@@ -228,6 +230,9 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
                             icon: const Icon(Icons.add_box_outlined),
                             label:
                                 Text(t('导入临时插件…', 'Import temporary plugin…'))),
+                        if (_session.bridge case final bridge?
+                            when bridge.endpointUrl != null)
+                          _agentCard(bridge),
                         if (host.plugins.isEmpty)
                           Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -263,6 +268,74 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
           );
         },
       );
+
+  /// The loopback endpoint and token a coding agent needs.
+  ///
+  /// Shown only while the session is open and readable inline, because the
+  /// whole point is to paste it into an agent without digging through logs.
+  Widget _agentCard(PluginAgentBridge bridge) {
+    final endpoint = bridge.endpointUrl;
+    if (endpoint == null) return const SizedBox.shrink();
+    Future<void> copy(String value) async {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(t('已复制', 'Copied'))));
+    }
+
+    return Card(
+        key: const ValueKey('plugin-developer-agent'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.terminal_outlined),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(t('智能体调试接口', 'Agent debugging endpoint'),
+                      style: Theme.of(context).textTheme.titleSmall)),
+            ]),
+            const SizedBox(height: 8),
+            Text(t('把下面两项填进 AI 编程助手的 MCP 客户端，它就能直接打包、安装并运行本机插件。',
+                'Add these two values to an MCP client in your coding agent so it can pack, install and run local plugins directly.')),
+            const SizedBox(height: 12),
+            _agentValue(
+                label: t('地址', 'Address'),
+                value: endpoint,
+                copyLabel: t('复制地址', 'Copy address'),
+                onCopy: () => copy(endpoint)),
+            const SizedBox(height: 8),
+            _agentValue(
+              label: t('令牌', 'Token'),
+              value: bridge.secret,
+              copyLabel: t('复制令牌', 'Copy token'),
+              onCopy: () => copy(bridge.secret),
+            ),
+          ]),
+        ));
+  }
+
+  Widget _agentValue({
+    required String label,
+    required String value,
+    required String copyLabel,
+    required VoidCallback onCopy,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(children: [
+      SizedBox(
+          width: 48,
+          child: Text(label, style: TextStyle(color: scheme.onSurfaceVariant))),
+      Expanded(
+          child: SelectableText(value,
+              style: const TextStyle(fontFamily: 'monospace'))),
+      IconButton(
+          tooltip: copyLabel,
+          onPressed: onCopy,
+          icon: const Icon(Icons.copy_outlined, size: 18)),
+    ]);
+  }
 
   Widget _pluginCard(PluginHost host, PluginRecord plugin) {
     final manifest = host.manifestFor(plugin.id);
