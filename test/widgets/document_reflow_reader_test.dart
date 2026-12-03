@@ -43,16 +43,17 @@ class MemoryStore extends DocumentReflowStore {
   Future<DocumentReflowPage?> readAnchor(DocumentReflowAnchor anchor) async =>
       revisions[anchor.revision];
   @override
-  Future<void> save(DocumentReflowPage value, String profile,
+  Future<DocumentReflowPage> save(DocumentReflowPage value, String profile,
       {bool onlyIfAbsent = false, bool replaceEmbeddedText = false}) async {
     final saved = latest['${value.page}'];
     if (onlyIfAbsent &&
         saved != null &&
         !(replaceEmbeddedText && value.ocr && !saved.ocr)) {
-      return;
+      return saved;
     }
     latest['${value.page}'] = value;
     revisions[value.revision] = value;
+    return value;
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'document_text_reflow.dart';
 import 'document_text_geometry.dart';
+import 'vertical_ocr_paragraphs.dart';
 
 enum DocumentTextExportFormat {
   txt('txt', 'text/plain'),
@@ -164,6 +165,54 @@ class DocumentReflowPage {
   late final String text, revision;
   final List<DocumentTextRegion> rawRegions;
   late final List<DocumentTextRegion> regions;
+  DocumentReflowPage? _sourceLayout;
+  String get extractionDraft => _sourceLayout?.rawText ?? text;
+  bool get hasVerticalParagraphs => _sourceLayout != null;
+
+  DocumentReflowPage readingLayout({bool fullPage = true}) {
+    if (!ocr || editedText != null || ocrProfile != 'vertical') return this;
+    final source =
+        verticalOcrParagraphs(rawText, rawRegions, fullPage: fullPage);
+    if (source == null) return this;
+    final formatted = DocumentReflowPage(
+        page: page,
+        ocr: true,
+        ocrProfile: ocrProfile,
+        rawText: source.text,
+        rawRegions: source.regions);
+    if (formatted.revision == revision) return this;
+    formatted._sourceLayout = this;
+    return formatted;
+  }
+
+  // Only project notes from the exact source used for this layout. A new OCR
+  // pass or a manual correction may have moved words even at similar coordinates.
+  DocumentReflowAnchor? visibleAnchor(DocumentReflowAnchor? note) {
+    if (note == null) return null;
+    if (note.matches(this)) return note;
+    final source = _sourceLayout;
+    if (source == null || !note.matches(source)) return null;
+    int? start, end;
+    for (final old in source.regions) {
+      final hasStart = old.start <= note.start && note.start < old.end;
+      final hasEnd = old.start < note.end && note.end <= old.end;
+      if (!hasStart && !hasEnd) continue;
+      final current = _regionsByRect[old.rect];
+      if (current == null ||
+          source.text.substring(old.start, old.end) !=
+              text.substring(current.start, current.end)) {
+        return null;
+      }
+      if (hasStart) start = current.start + note.start - old.start;
+      if (hasEnd) end = current.start + note.end - old.start;
+    }
+    if (start == null || end == null || end <= start) return null;
+    return DocumentReflowAnchor(page, ocr, revision, start, end,
+        rects: note.rects, original: note.original);
+  }
+
+  late final _regionsByRect = {for (final r in regions) r.rect: r};
+
   DocumentReflowAnchor anchor(int start, int end) =>
       DocumentReflowAnchor(page, ocr, revision, start, end,
           rects: List.unmodifiable(regions
@@ -316,10 +365,12 @@ class DocumentReflowStore {
     return page;
   }
 
-  Future<void> _write(Directory root, Map<String, dynamic> data) async {
+  Future<bool> _write(Directory root, Map<String, dynamic> data,
+      {bool optionalLayout = false}) async {
     await root.create(recursive: true);
     final bytes = utf8.encode(jsonEncode(data));
-    if (bytes.length > 256 * 1024 * 1024) {
+    if (bytes.length > DocumentReflowSyncData.maxBytes) {
+      if (optionalLayout) return false;
       throw const FormatException('Saved OCR book is too large');
     }
     final file = File('${root.path}/book.json');
@@ -328,6 +379,10 @@ class DocumentReflowStore {
     try {
       await temporary.writeAsBytes(bytes, flush: true);
       await temporary.rename(file.path);
+      return true;
+    } on FileSystemException {
+      if (optionalLayout) return false;
+      rethrow;
     } finally {
       if (await temporary.exists()) await temporary.delete();
     }
@@ -353,21 +408,20 @@ class DocumentReflowStore {
   Future<DocumentReflowPage?> read(int page, String profile) =>
       _locked((root) async {
         final data = await _book(root);
-        final result = _page(data, page);
-        if (result != null &&
-            result.layoutVersion < 4 &&
-            result.editedText == null) {
-          final updated = DocumentReflowPage(
+        var result = _page(data, page);
+        if (result == null) return null;
+        var changed = false;
+        if (result.layoutVersion < 4 && result.editedText == null) {
+          result = DocumentReflowPage(
               page: page,
               ocr: result.ocr,
               ocrProfile: result.ocrProfile,
               rawText: result.rawText,
               rawRegions: result.rawRegions);
-          _put(data, updated);
-          await _write(root, data);
-          return updated;
+          _put(data, result);
+          changed = true;
         }
-        return result;
+        return _readingPage(root, data, result, saveSource: changed);
       });
 
   Future<DocumentReflowPage?> readAnchor(DocumentReflowAnchor anchor) =>
@@ -375,10 +429,42 @@ class DocumentReflowStore {
         final data = await _book(root);
         final result = DocumentReflowPage.decode(
             (data['revisions'] as Map)['${anchor.page}-${anchor.revision}']);
-        return result != null && anchor.matches(result) ? result : null;
+        if (result == null || !anchor.matches(result)) return null;
+        final head = (data['pages'] as Map)['${anchor.page}'];
+        if (result.ocrProfile == 'vertical' &&
+            result.editedText == null &&
+            head != '${anchor.page}-${anchor.revision}') {
+          final source =
+              DocumentReflowPage.decode((data['revisions'] as Map)[head]);
+          final view = source?.readingLayout();
+          if (view != null && anchor.matches(view)) return view;
+        }
+        return result;
       });
 
-  Future<void> save(DocumentReflowPage value, String profile,
+  // The source stays the sync head. Notes created in either layout can reopen
+  // their exact v4 revision, even in clients predating vertical paragraphs.
+  Future<DocumentReflowPage> _readingPage(
+      Directory root, Map<String, dynamic> data, DocumentReflowPage source,
+      {required bool saveSource}) async {
+    final view = source.readingLayout();
+    final revisions = data['revisions'] as Map;
+    final key = '${view.page}-${view.revision}';
+    if (!identical(view, source) && !revisions.containsKey(key)) {
+      if (revisions.length < DocumentReflowSyncData.maxRevisions) {
+        revisions[key] = view.toJson();
+        if (await _write(root, data, optionalLayout: true)) return view;
+        revisions.remove(key);
+      }
+      // A display-only revision must never make the source page unreadable.
+      if (saveSource) await _write(root, data);
+      return source;
+    }
+    if (saveSource) await _write(root, data);
+    return view;
+  }
+
+  Future<DocumentReflowPage> save(DocumentReflowPage value, String profile,
           {bool onlyIfAbsent = false, bool replaceEmbeddedText = false}) =>
       _locked((root) async {
         if (bookKey.isEmpty ||
@@ -395,10 +481,10 @@ class DocumentReflowStore {
             existing != null &&
             existing.acceptsOcrProfile(value.ocrProfile) &&
             !(replaceEmbeddedText && value.ocr && !existing.ocr)) {
-          return;
+          return _readingPage(root, data, existing, saveSource: false);
         }
         _put(data, value, explicit: !onlyIfAbsent);
-        await _write(root, data);
+        return _readingPage(root, data, value, saveSource: true);
       });
 
   Future<DocumentReflowPage> saveEdit(
@@ -408,7 +494,10 @@ class DocumentReflowStore {
           throw const FormatException('Invalid edited page');
         }
         final data = await _book(root);
-        if (_page(data, original.page)?.revision != original.revision) {
+        final current = _page(data, original.page);
+        if (current == null ||
+            (current.revision != original.revision &&
+                current.readingLayout().revision != original.revision)) {
           throw StateError('Page changed; reopen before editing');
         }
         final edited = DocumentReflowPage(
@@ -451,12 +540,12 @@ class DocumentReflowStore {
         if (format == DocumentTextExportFormat.markdown) {
           return numbers
               .map((number) =>
-                  '## 第${number + 1}页\n\n${_page(data, number)!.text}\n')
+                  '## 第${number + 1}页\n\n${_page(data, number)!.readingLayout().text}\n')
               .join('\n---\n\n');
         }
         return numbers
             .map((number) =>
-                '第${number + 1}页\n$separator\n${_page(data, number)!.text}\n$separator')
+                '第${number + 1}页\n$separator\n${_page(data, number)!.readingLayout().text}\n$separator')
             .join('\n\n');
       });
 }
@@ -465,6 +554,7 @@ class DocumentReflowStore {
 /// Explicit edits/re-OCR beat passive prefetch; all immutable note revisions survive.
 abstract final class DocumentReflowSyncData {
   static const maxBytes = 256 * 1024 * 1024;
+  static const maxRevisions = 200000;
 
   static Map<String, dynamic> normalize(Map<String, dynamic> data) {
     if (data['version'] != 1 ||
@@ -476,7 +566,7 @@ abstract final class DocumentReflowSyncData {
     final pages = data['pages'] as Map;
     final revisions = data['revisions'] as Map;
     final heads = data['heads'] as Map? ?? {};
-    if (pages.length > 100000 || revisions.length > 200000) {
+    if (pages.length > 100000 || revisions.length > maxRevisions) {
       throw const FormatException('OCR sync data exceeds limits');
     }
     final cleanRevisions = <String, dynamic>{};

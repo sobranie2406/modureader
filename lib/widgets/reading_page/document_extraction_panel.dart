@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'document_reader_surface.dart';
 import 'package:modu_reader/service/ocr/document_text_style.dart';
 import 'package:modu_reader/service/ocr/document_text_geometry.dart';
-import 'package:modu_reader/service/ocr/document_text_reflow.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
 import 'document_saved_text_actions.dart';
 import '../common/app_scroll_behavior.dart';
@@ -80,7 +79,7 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
   final _textScroll = ScrollController();
   final _pageRange = TextEditingController();
   final _results = <int, String>{};
-  final _formatted = <int, String>{};
+  final _formatted = <int, ({String text, String spoken})>{};
   final _savedPages = <int, DocumentReflowPage>{};
   List<int> _batchPages = [];
   bool _multiple = false;
@@ -185,6 +184,15 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }
     return false;
+  }
+
+  void _showPageText(DocumentReflowPage view, String draft) {
+    _results[view.page] = draft;
+    _formatted[view.page] = (
+      text: view.text,
+      spoken: view.hasVerticalParagraphs ? view.text : draft
+    );
+    _result = _results[_page];
   }
 
   void _clearResults() {
@@ -320,8 +328,10 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
       _error = null;
       _progress = null;
     });
-    final r =
-        _wholePage || _multiple ? const Rect.fromLTWH(0, 0, 1, 1) : _region;
+    final wholePage = refresh || _wholePage || _multiple;
+    final forceOcr = refresh || _forceOcr;
+    final r = wholePage ? const Rect.fromLTWH(0, 0, 1, 1) : _region;
+    final persistent = wholePage ? widget.reflowStore : null;
     try {
       // One page at a time: the OCR worker and image memory are never multiplied.
       for (var index = 0; index < pages.length; index++) {
@@ -341,23 +351,19 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
             'height': r.height
           }
         };
-        final persistent =
-            (_wholePage || _multiple) ? widget.reflowStore : null;
         final cached = !refresh ? await persistent?.read(page, '') : null;
         cancel.check();
         if (!mounted) return;
         if (cached != null && cached.acceptsOcrProfile(profile)) {
           setState(() {
             _savedPages[page] = cached;
-            _results[page] = cached.text;
-            _formatted[page] = cached.text;
-            _result = _results[_page];
+            _showPageText(cached, cached.extractionDraft);
           });
           continue;
         }
         var result = DocumentTextResult('');
         var usedOcr = false;
-        if (!_forceOcr) {
+        if (!forceOcr) {
           final reply = await widget.extractText(request);
           result = DocumentTextResult.decode(reply);
         }
@@ -396,23 +402,25 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
               'No text found. Select a single upright column and retry.'));
           return;
         }
-        DocumentReflowPage? saved;
-        if (persistent != null && text.trim().isNotEmpty) {
-          saved = DocumentReflowPage(
-              page: page,
-              ocr: usedOcr,
-              ocrProfile: usedOcr ? profile : '',
-              rawText: text,
-              rawRegions: result.regions);
-          await persistent.save(saved, '');
-          cancel.check();
-          if (!mounted) return;
-        }
+        final recognized = DocumentReflowPage(
+            page: page,
+            ocr: usedOcr,
+            ocrProfile: usedOcr ? profile : '',
+            rawText: text,
+            rawRegions: result.regions);
+        final saved = persistent != null && text.trim().isNotEmpty
+            ? await persistent.save(recognized, '', onlyIfAbsent: !refresh)
+            : null;
+        cancel.check();
+        if (!mounted) return;
+        final view = saved ?? recognized.readingLayout(fullPage: wholePage);
         setState(() {
           if (saved != null) _savedPages[page] = saved;
-          _results[page] = text;
-          _formatted[page] = reflowDocumentText(text, regions: result.regions);
-          _result = _results[_page];
+          _showPageText(
+              view,
+              saved == null || identical(saved, recognized)
+                  ? text
+                  : saved.extractionDraft);
         });
       }
       if (toAi && _complete && _draft.trim().isNotEmpty) {
@@ -450,15 +458,12 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
     if (!mounted || edited == null) return;
     setState(() {
       _savedPages[edited.page] = edited;
-      _results[edited.page] = edited.text;
-      _formatted[edited.page] = edited.text;
-      _result = _results[_page];
+      _showPageText(edited, edited.text);
     });
   }
 
   Future<void> _recognizeSavedPage() async {
     if (_busy || !await confirmDocumentRecognition(context) || !mounted) return;
-    setState(() => _forceOcr = true);
     await _extract(toAi: false, pages: [_page], refresh: true);
   }
 
@@ -471,7 +476,8 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
                 widget.narrationBuilder != null
             ? Builder(builder: (_) {
                 _narrationOpened = true;
-                return widget.narrationBuilder!(_result!);
+                return widget
+                    .narrationBuilder!(_formatted[_page]?.spoken ?? _result!);
               })
             : null,
         header: Row(children: [
@@ -504,7 +510,8 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
                                           _result!.trim().isEmpty
                                               ? t('此页未识别到文字',
                                                   'No text found on this page')
-                                              : _formatted[_page] ?? _result!),
+                                              : _formatted[_page]?.text ??
+                                                  _result!),
                                       textAlign: _textStyle.alignment)))))
                   : _preview == null
                       ? Center(

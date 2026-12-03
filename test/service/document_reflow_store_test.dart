@@ -12,6 +12,59 @@ void main() {
   setUp(() async =>
       directory = await Directory.systemTemp.createTemp('modu-reflow-test-'));
   tearDown(() async => directory.delete(recursive: true));
+  test('vertical view preserves old sync heads, notes, corrections and exports',
+      () async {
+    final store = DocumentReflowStore('vertical', directory: directory);
+    final legacy = DocumentReflowPage(
+        page: 0,
+        ocr: true,
+        ocrProfile: 'vertical',
+        rawText: '第一列文章\n12\n第二列文章',
+        rawRegions: const [
+          DocumentTextRegion(0, 5, DocumentImageRect(.7, .1, .04, .6)),
+          DocumentTextRegion(6, 8, DocumentImageRect(.48, .94, .05, .02)),
+          DocumentTextRegion(9, 14, DocumentImageRect(.6, .1, .04, .6))
+        ]);
+    final key = '0-${legacy.revision}';
+    await store.mergeSynced({
+      'version': 1,
+      'pages': {'0': key},
+      'heads': {
+        '0': {'clock': 17, 'explicit': true}
+      },
+      'revisions': {key: legacy.toJson()}
+    });
+    final view = (await store.read(0, ''))!;
+    final link = view.anchor(5, 8);
+    final old =
+        legacy.anchor(legacy.text.indexOf('第二'), legacy.text.indexOf('第二') + 3);
+    final projected = view.visibleAnchor(old)!;
+    expect(view.text, '第一列文章第二列文章');
+    expect([projected.start, projected.end], [link.start, link.end]);
+    expect((await store.readAnchor(old))!.text, legacy.text);
+    expect((await store.readAnchor(link))!.text, view.text);
+    final synced = await store.syncSnapshot();
+    expect(synced['pages']['0'], key);
+    expect(synced['heads']['0'], {'clock': 17, 'explicit': true});
+    for (final revision in (synced['revisions'] as Map).values) {
+      expect(revision['version'], 4);
+      expect(DocumentReflowPage.decode(revision), isNotNull);
+    }
+    final second = DocumentReflowStore('replica', directory: directory);
+    await second.mergeSynced(synced);
+    expect((await second.readAnchor(link))!.revision, view.revision);
+    expect((await second.read(0, ''))!.text, view.text);
+    expect(await second.syncSnapshot(), synced);
+    for (final f in DocumentTextExportFormat.values) {
+      expect(await second.exportText(format: f), contains(view.text));
+    }
+    final edit = await second.saveEdit(view, '人工校訂');
+    await store.mergeSynced(await second.syncSnapshot());
+    expect((await store.read(0, ''))!.editedText, edit.text);
+    await expectLater(store.saveEdit(view, '旧稿'), throwsStateError);
+    expect((await store.readAnchor(link))!.text, view.text);
+  });
+
   test('cached OCR upgrades without recognition and old note revisions survive',
       () async {
     final store = DocumentReflowStore('book', directory: directory);

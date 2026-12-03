@@ -14,6 +14,96 @@ DocumentTextResult source(List<String> lines, List<DocumentImageRect> boxes) {
 }
 
 void main() {
+  test('vertical OCR joins columns and filters only marginal printed folios',
+      () {
+    const words = ['第一列日本語の文章', '次の列へ続きます', '◎見出し', '次の段落です'];
+    const boxes = [
+      DocumentImageRect(.8, .1, .03, .65),
+      DocumentImageRect(.7, .1, .03, .65),
+      DocumentImageRect(.6, .1, .03, .3),
+      DocumentImageRect(.5, .1, .03, .65)
+    ];
+    DocumentReflowPage page(List<String> text, List<DocumentImageRect> rects,
+        {String profile = 'vertical', bool ocr = true}) {
+      final input = source(text, rects);
+      return DocumentReflowPage(
+          page: 0,
+          ocr: ocr,
+          ocrProfile: profile,
+          rawText: input.text,
+          rawRegions: input.regions);
+    }
+
+    final plain = page(words, boxes).readingLayout();
+    expect(plain.text, '${words[0]}${words[1]}\n\n${words[2]}\n\n${words[3]}');
+    for (final entry in [('1-', .94), ('第４頁', .01)]) {
+      final lines = [...words]..insert(1, entry.$1);
+      final rects = [...boxes]
+        ..insert(1, DocumentImageRect(.46, entry.$2, .06, .02));
+      final raw = page(lines, rects);
+      final view = raw.readingLayout();
+      expect(view.text, plain.text);
+      expect(view.regions.map((r) => r.rect), boxes);
+      expect(view.extractionDraft, raw.rawText);
+      expect(raw.readingLayout(fullPage: false).text, contains(entry.$1));
+      for (final profile in ['', 'manga', 'manga-vertical']) {
+        final other = page(lines, rects, profile: profile);
+        expect(other.readingLayout(), same(other));
+      }
+      final embedded = page(lines, rects, ocr: false);
+      expect(embedded.readingLayout(), same(embedded));
+    }
+    for (final label in ['図注', '序章', '丁', 'A 12']) {
+      expect(
+          page([
+            ...words,
+            label
+          ], [
+            ...boxes,
+            const DocumentImageRect(.46, .94, .06, .02)
+          ]).readingLayout().text,
+          contains(label));
+    }
+    expect(
+        page([
+          ...words,
+          '12'
+        ], [
+          ...boxes,
+          const DocumentImageRect(.46, .6, .06, .02)
+        ]).readingLayout().text,
+        contains('12'));
+  });
+
+  test('vertical paragraph starts follow printed indents and short columns',
+      () {
+    final words = List.filled(6, '縦書きの段落を読むための本文');
+    final input = source(words, [
+      for (var i = 0; i < 6; i++)
+        DocumentImageRect(
+            .85 - i * .1,
+            i == 2 ? .14 : .1,
+            .03,
+            i == 3
+                ? .34
+                : i == 2
+                    ? .56
+                    : .6)
+    ]);
+    final page = DocumentReflowPage(
+            page: 0,
+            ocr: true,
+            ocrProfile: 'vertical',
+            rawText: input.text,
+            rawRegions: input.regions)
+        .readingLayout();
+    expect(page.text.split('\n\n').map((p) => p.trim()),
+        List.filled(3, words.first * 2));
+    for (final r in page.regions) {
+      expect(page.text.substring(r.start, r.end), words.first);
+    }
+  });
+
   test('source geometry joins soft wraps and preserves paragraph indent', () {
     final input = source([
       '甲乙丙丁戊己庚辛壬。',

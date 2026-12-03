@@ -2197,9 +2197,9 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
         }
         final ids = _notes
             .where((note) {
-              final saved = DocumentReflowAnchor.parse(note.cfi);
+              final saved =
+                  page.visibleAnchor(DocumentReflowAnchor.parse(note.cfi));
               return saved != null &&
-                  saved.matches(page) &&
                   saved.start < selection.end &&
                   saved.end > selection.start;
             })
@@ -2533,9 +2533,9 @@ class _ReflowTextController extends TextEditingController {
     final marks = <(DocumentReflowAnchor, BookNote)>[];
     if (page != null && page!.text == text) {
       for (final note in notes) {
-        final anchor = DocumentReflowAnchor.parse(note.cfi);
+        final anchor =
+            page!.visibleAnchor(DocumentReflowAnchor.parse(note.cfi));
         if (anchor != null &&
-            anchor.matches(page!) &&
             (note.type == 'highlight' || note.type == 'underline')) {
           marks.add((anchor, note));
         }

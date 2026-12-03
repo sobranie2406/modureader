@@ -30,6 +30,7 @@ class FakeStore extends OcrModelStore {
 
 Future<void> open(WidgetTester tester,
     {DocumentRequest? extract,
+    DocumentRequest? render,
     FakeStore? store,
     DocumentReflowStore? saved,
     DocumentOcr? ocr,
@@ -63,8 +64,8 @@ Future<void> open(WidgetTester tester,
                                           'width': 600,
                                           'height': 800
                                         },
-                                    render: (_) async =>
-                                        {'dataUrl': fixture.pixel},
+                                    render: render ??
+                                        (_) async => {'dataUrl': fixture.pixel},
                                     cancelRender: () {},
                                     extractText: extract ??
                                         (_) async =>
@@ -169,6 +170,83 @@ void main() {
     expect(calls, 1);
     expect(saved.latest['0']!.text, '整页校对稿');
   });
+  testWidgets(
+      'confirmed re-recognition replaces one whole page and retains the batch',
+      (tester) async {
+    final saved = reflow_fixture.MemoryStore();
+    final rendered = <Map<String, dynamic>>[];
+    var calls = 0;
+    await open(tester,
+        saved: saved,
+        store: FakeStore()..ready = true,
+        render: (request) async {
+          if (request.containsKey('region')) rendered.add(request);
+          return {'dataUrl': fixture.pixel};
+        },
+        extract: (request) async => {'text': 'Original ${request['page']}'},
+        ocr: (_, __, ___) async {
+          calls++;
+          return 'Replacement';
+        });
+    await tap(tester, 'Multiple pages');
+    await tester.enterText(
+        find.byKey(const ValueKey('extraction-page-range')), '1-2');
+    await tap(tester, 'Preview extracted text');
+    await tap(tester, 'Recognize this page again');
+    await tap(tester, 'Cancel');
+    expect(calls, 0);
+    await tap(tester, 'Recognize this page again');
+    await tester.tap(find.byKey(const ValueKey('confirm-page-recognition')));
+    await tester.pumpAndSettle();
+    expect(rendered.single['region'],
+        {'x': 0.0, 'y': 0.0, 'width': 1.0, 'height': 1.0});
+    expect(calls, 1);
+    expect(saved.latest['0']!.text, 'Replacement');
+    expect(saved.latest['1']!.text, 'Original 1');
+    await tap(tester, 'Original');
+    expect(
+        tester
+            .widget<ChoiceChip>(
+                find.widgetWithText(ChoiceChip, 'Multiple pages'))
+            .selected,
+        isTrue);
+  });
+
+  testWidgets(
+      'vertical preview narrates the reflow and keeps the original AI draft',
+      (tester) async {
+    await Prefs().saveOcrVertical(true);
+    final saved = reflow_fixture.MemoryStore();
+    final page = DocumentReflowPage(
+        page: 0,
+        ocr: true,
+        ocrProfile: 'vertical',
+        rawText: '第一列本文\n1-\n第二列本文',
+        rawRegions: const [
+          DocumentTextRegion(0, 5, DocumentImageRect(.7, .1, .04, .6)),
+          DocumentTextRegion(6, 8, DocumentImageRect(.48, .94, .05, .02)),
+          DocumentTextRegion(9, 14, DocumentImageRect(.6, .1, .04, .6))
+        ]);
+    await saved.save(page.readingLayout(), '');
+    String? spoken, draft;
+    await open(tester,
+        saved: saved,
+        narration: (text) {
+          spoken = text;
+          return const Text('Narration controls');
+        },
+        result: (value) => draft = value);
+    await tap(tester, 'Whole page');
+    await tap(tester, 'Preview extracted text');
+    expect(find.text('第一列本文第二列本文'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Read aloud'));
+    await tester.tap(find.byTooltip('Read aloud'));
+    await tester.pumpAndSettle();
+    expect(spoken, '第一列本文第二列本文');
+    await tap(tester, 'Extract to AI draft');
+    expect(draft, page.rawText);
+  });
+
   testWidgets('source layout affects preview but not the original AI draft',
       (tester) async {
     const raw = '甲乙丙丁戊己庚辛壬。\n接着同一段正文内容';

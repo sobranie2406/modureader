@@ -96,8 +96,8 @@ Future<DocumentReflowPage> loadDocumentReflowPage({
       ocrProfile: ocr ? profile : '',
       rawText: result.text,
       rawRegions: result.regions);
-  await store.save(value, '',
+  final saved = await store.save(value, '',
       onlyIfAbsent: !refresh, replaceEmbeddedText: forceOcr);
   cancel.check();
-  return refresh ? value : (await store.read(page, '') ?? value);
+  return saved;
 }
