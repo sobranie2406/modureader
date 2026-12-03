@@ -13,6 +13,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// These tests build the info bar without mounting the EPUB WebView.
+class _ReadingInfoPlayerState extends EpubPlayerState {
+  @override
+  String get cssBookKey => 'reading-info-test';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const batteryChannel = MethodChannel('dev.fluttercommunity.plus/battery');
@@ -27,7 +33,7 @@ void main() {
   testWidgets(
       'real horizontal reader uses independent imported fonts and colors',
       (tester) async {
-    final player = EpubPlayerState()
+    final player = _ReadingInfoPlayerState()
       ..chapterCurrentPage = 1
       ..percentage = .25
       ..chapterTitle = 'Chapter'
@@ -114,7 +120,7 @@ void main() {
               center: fields[1],
               right: fields[2],
               fontSize: fontSize);
-          final player = EpubPlayerState()
+          final player = _ReadingInfoPlayerState()
             ..chapterCurrentPage = 1
             ..percentage = .25
             ..chapterTitle = title
@@ -158,7 +164,7 @@ void main() {
             '${header ? 'header' : 'footer'} size=$size scale=$scale keeps geometry with/without battery',
             (tester) async {
           messenger.setMockMethodCallHandler(batteryChannel, (_) async => 80);
-          final player = EpubPlayerState()
+          final player = _ReadingInfoPlayerState()
             ..chapterCurrentPage = 1
             ..percentage = .25
             ..chapterTitle = '第262章'
@@ -228,7 +234,7 @@ void main() {
             right: ReadingInfoEnum.battery,
             fontSize: 10),
         footer: ReadingInfoSectionModel());
-    final player = EpubPlayerState()
+    final player = _ReadingInfoPlayerState()
       ..chapterCurrentPage = 1
       ..percentage = .25
       ..chapterTitle = '第262章'

@@ -96,6 +96,24 @@ void main() {
         for (final key in Prefs().prefs.getKeys()) key: Prefs().prefs.get(key),
       };
 
+  test('showReadingIntervals defaults on and survives a settings roundtrip',
+      () async {
+    await initialize({});
+    expect(Prefs().showReadingIntervals, isTrue,
+        reason: 'interval display must match the upstream default');
+
+    await initialize({'showReadingIntervals': false});
+    expect(Prefs().showReadingIntervals, isFalse);
+    expect(settingsModuleForKey('showReadingIntervals'), 'reading');
+
+    final data = await GlobalSettingsTransfer.decode(
+        await GlobalSettingsTransfer.export(Prefs()));
+    expect(data['showReadingIntervals']['type'], 'bool');
+    await initialize({});
+    await GlobalSettingsTransfer.apply(Prefs(), data);
+    expect(Prefs().showReadingIntervals, isFalse);
+  });
+
   for (final (key, minimum) in [
     ('languageTranslationPrefetchPages', 0),
     ('classicalTranslationPrefetchPages', 0),
