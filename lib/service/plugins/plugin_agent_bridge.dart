@@ -560,6 +560,26 @@ class _Outcome {
   final String? message;
 }
 
+/// Captures a frame, backing the density off until the PNG fits [limit].
+///
+/// A full window at 3x can run to several megabytes — more than a model can
+/// absorb and more than a client budget allows. Truncating would hand back a
+/// half-decoded image, so the density drops instead. Split out from the host
+/// so the retry policy is testable without a running application.
+Future<(List<int>, double)> captureScreenshotWithin(
+  double requested,
+  Future<List<int>> Function(double ratio) capture, {
+  int limit = 1 << 20,
+}) async {
+  var ratio = requested.clamp(0.5, 3.0);
+  var bytes = await capture(ratio);
+  while (bytes.length > limit && ratio > 0.5) {
+    ratio = (ratio / 2).clamp(0.5, 3.0);
+    bytes = await capture(ratio);
+  }
+  return (bytes, ratio);
+}
+
 /// Adapts [PluginDeveloperSession] to the narrow surface the bridge needs.
 class DeveloperSessionAgentHost implements PluginAgentHost, PluginAgentUiHost {
   DeveloperSessionAgentHost(this.session);
@@ -593,10 +613,12 @@ class DeveloperSessionAgentHost implements PluginAgentHost, PluginAgentUiHost {
 
   @override
   Future<Map<String, Object?>> agentScreenshot({double pixelRatio = 1}) async {
-    final bytes = await PluginUiCapture()
-        .png(pixelRatio: pixelRatio.clamp(0.5, 3.0), awaitFrames: true);
+    final (bytes, ratio) = await captureScreenshotWithin(
+        pixelRatio, (ratio) =>
+            PluginUiCapture().png(pixelRatio: ratio, awaitFrames: true));
     return {
       'mimeType': 'image/png',
+      'pixelRatio': ratio,
       'bytes': bytes.length,
       'base64': base64Encode(bytes),
     };

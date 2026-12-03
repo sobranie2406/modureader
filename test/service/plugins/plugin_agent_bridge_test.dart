@@ -364,6 +364,32 @@ void uiTests() {
     expect(text['text'], contains('AAA='));
   });
 
+  test('a screenshot backs its density off instead of overflowing the client',
+      () async {
+    final tried = <double>[];
+    final (bytes, ratio) = await captureScreenshotWithin(3, (value) async {
+      tried.add(value);
+      // Behave like a real frame: smaller density, smaller PNG.
+      return List<int>.filled((value * 400000).round(), 7);
+    });
+    expect(ratio, lessThan(3));
+    expect(bytes.length, lessThanOrEqualTo(1 << 20));
+    expect(tried.first, 3, reason: 'it must try what was asked for first');
+    expect(tried.length, greaterThan(1), reason: 'it must back off');
+  });
+
+  test('a screenshot that already fits is captured once at full density',
+      () async {
+    final tried = <double>[];
+    final (bytes, ratio) = await captureScreenshotWithin(2, (value) async {
+      tried.add(value);
+      return List<int>.filled(100, 7);
+    });
+    expect(tried, [2.0]);
+    expect(ratio, 2);
+    expect(bytes, hasLength(100));
+  });
+
   test('a script failure reports its code, detail and console to the author',
       () async {
     host.failure = const PluginScriptFailure('execution',
