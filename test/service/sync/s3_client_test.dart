@@ -1,3 +1,4 @@
+import 'matched_reading_transport_check.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -276,6 +277,10 @@ void main() {
       await server.server.close(force: true);
       await temp.delete(recursive: true);
     });
+    test('metadata-only sync matches local books using S3 objects', () async {
+      await checkMatchedReadingTransport(server.client());
+    });
+
     test('V1/V2 complete pagination, virtual directories and special names',
         () async {
       for (final name in [

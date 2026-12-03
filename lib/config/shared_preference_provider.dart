@@ -75,6 +75,11 @@ const Set<String> _prefsImportSkipKeys = {
   FtpConnectionStore.key,
   'privateLibrary_v1',
   'iCloudReadingSync',
+  'iCloudLibrarySelected',
+  'iCloudLibraryAccount',
+  'bookFiles.icloud',
+  'bookFiles.webdav',
+  'bookFiles.s3',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -122,6 +127,11 @@ const Set<String> _prefsExportSkipKeys = {
   FtpConnectionStore.key,
   'privateLibrary_v1',
   'iCloudReadingSync',
+  'iCloudLibrarySelected',
+  'iCloudLibraryAccount',
+  'bookFiles.icloud',
+  'bookFiles.webdav',
+  'bookFiles.s3',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -393,6 +403,14 @@ class Prefs extends ChangeNotifier {
     prefs = await SharedPreferences.getInstance();
     _readyForReads = true;
     _initialized = true;
+    if (supportsICloud &&
+        !prefs.containsKey('iCloudLibrarySelected') &&
+        prefs.getBool('iCloudReadingSync') == true &&
+        (syncProtocol ?? 'webdav') == 'webdav') {
+      // A reading-history opt-in did not grant automatic upload of book files.
+      await prefs.setBool('webdavStatus', false);
+      await prefs.setBool('iCloudLibrarySelected', true);
+    }
     // Remove only the retired toggle, never local indexes or remote files.
     if (prefs.containsKey('syncKnowledgeIndexes')) {
       await prefs.remove('syncKnowledgeIndexes');
@@ -845,18 +863,21 @@ class Prefs extends ChangeNotifier {
   // }
 
   // Sync protocol selection
-  static bool get supportsICloudReading =>
+  static bool get supportsICloud =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
 
-  bool get iCloudReadingSync =>
-      supportsICloudReading &&
-      (syncProtocol ?? 'webdav') == 'webdav' &&
-      (prefs.getBool('iCloudReadingSync') ?? false);
-  set iCloudReadingSync(bool value) =>
-      prefs.setBool('iCloudReadingSync', value);
-  bool get syncsBookFiles => webdavStatus && !iCloudReadingSync;
+  bool get iCloudLibrarySelected =>
+      supportsICloud && prefs.getBool('iCloudLibrarySelected') == true;
+
+  String get _bookFilesKey =>
+      'bookFiles.${iCloudLibrarySelected ? 'icloud' : syncProtocol ?? 'webdav'}';
+  bool get syncBookFilesEnabled => prefs.getBool(_bookFilesKey) ?? true;
+  Future<void> setSyncBookFiles(bool enabled) =>
+      prefs.setBool(_bookFilesKey, enabled);
+  bool get readingDataOnly => !syncBookFilesEnabled;
+  bool get syncsBookFiles => webdavStatus && syncBookFilesEnabled;
 
   String? get syncProtocol {
     return prefs.getString('syncProtocol');

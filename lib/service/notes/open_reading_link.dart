@@ -1,3 +1,4 @@
+import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:io';
 
@@ -43,7 +44,8 @@ Future<void> openReadingLink(
       await windowManager.focus();
     }
     final link = ReadingLink.parse(raw);
-    final books = await bookDao.selectBooks(includeDeleted: false, visibleOnly: true);
+    final books =
+        await bookDao.selectBooks(includeDeleted: false, visibleOnly: true);
     final matches = link.matches(books);
     if (!context.mounted) return;
     if (matches.isEmpty) {
@@ -79,6 +81,11 @@ Future<void> openReadingLink(
       if (book.isLinked) {
         await explain(tr('请在书籍菜单中选择“重新关联原文件”，关联同一本书后即可返回原文。',
             'Relink the same original from the book menu, then open the passage again.'));
+        return;
+      }
+      if (Prefs().readingDataOnly) {
+        await explain(tr('请在本机导入同一份书籍文件，然后再打开这条笔记。',
+            'Import the same book on this device, then open this note again.'));
         return;
       }
       final download = await showDialog<bool>(

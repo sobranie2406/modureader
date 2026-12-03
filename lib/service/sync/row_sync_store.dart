@@ -275,7 +275,7 @@ class RowSyncStore {
       db.transaction((txn) => _snapshot(txn, readingOnly: true));
 
   static const _readingKinds =
-      "kind IN ('book','life','time','round','position')";
+      "kind IN ('book','life','time','round','position','note','review')";
   static Future<List<RowSyncRecord>> _snapshot(Transaction txn,
       {bool readingOnly = false}) async {
     final metadata = await txn.query(syncRecordsTable,
@@ -525,8 +525,8 @@ class RowSyncStore {
   }
 
   static String? historyOwner(RowSyncRecord r) => switch (r.kind) {
-        'position' => r.id,
-        'time' || 'round' => r.data['book_id'] as String?,
+        'position' || 'review' => r.id,
+        'note' || 'time' || 'round' => r.data['book_id'] as String?,
         _ => null,
       };
 
@@ -534,6 +534,7 @@ class RowSyncStore {
       {bool importOnlyMissingRecords = false,
       bool protectPrivateBooks = false,
       bool readingOnly = false,
+      Map<String, String>? readingBookHashes,
       List<RowSyncRecord> pendingRecords = const [],
       SyncConflictResolution resolution =
           SyncConflictResolution.newest}) async {
@@ -557,6 +558,15 @@ class RowSyncStore {
       }
       if (readingOnly) {
         final allowed = readingBookIds(snapshot);
+        if (readingBookHashes != null) {
+          allowed.retainAll(snapshot
+              .where((r) =>
+                  r.kind == 'book' &&
+                  readingBookHashes.containsKey(r.id) &&
+                  readingBookHashes[r.id] ==
+                      (r.data['file_md5'] as String? ?? '').toLowerCase())
+              .map((r) => r.id));
+        }
         final owners = {for (final r in snapshot) r.key: historyOwner(r)};
         remote = remote
             .where((r) =>

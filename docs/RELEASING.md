@@ -42,11 +42,11 @@ Embedding and OCR weights are **not bundled**. Packages contain pinned metadata 
 
 Linux DEB packages target Debian 13 (trixie). The x64 AppImage is built on Ubuntu 24.04 with a bundled WPE WebKit runtime and uses the system GTK3 and graphics drivers. Windows needs Microsoft Edge WebView2 Runtime.
 
-### Apple reading history in iCloud
+### Apple library sync in iCloud
 
 For App Store or TestFlight builds, select the same Apple Developer team for the iOS and macOS Runner targets. In Certificates, Identifiers & Profiles, associate both app identifiers with the CloudKit container `iCloud.com.modu.reader` and regenerate their provisioning profiles. Xcode selects the CloudKit entitlements when a development team is set. Builds without a team keep their existing signing entitlements. Set `MODU_ICLOUD=NO` to explicitly build without CloudKit.
 
-The private database uses the record type `ModuReadingHistory` with one Asset field named `history`. Sync a test book in the development environment, then deploy the schema to Production in CloudKit Console before testing with TestFlight. On two devices signed into the same iCloud account, import the same book, sync a reading session, and verify its position and duration on the other device. [Apple CloudKit setup](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app)
+In the private database, the custom `ModuLibrary` zone uses record type `ModuLibraryItem`. Its fields are `filePath` (String), `directory` and `byteCount` (Int64), and `parts` (List of Asset). The client lists metadata using zone change tokens. Keep the earlier `ModuReadingHistory.history` Asset for migration. Deploy the schema to Production before testing with TestFlight. On two devices using the same iCloud account, sync a book with notes and reading time, then download and open it on the second device. Verify the cover, notes and progress. Test a large PDF and concurrent progress edits. With **Sync book files** disabled, import identical files under different names on the two devices and verify the progress and notes match. A different file with the same title must keep its own history. Check a mix of enabled and disabled devices. Across iCloud, WebDAV and S3, reading-only devices publish content-addressed reading records under `modu/reading-v1/<md5>/`. This works without conditional writes. Full-sync devices continue using their regular checkpoint or record log. Verify the independent WebDAV remote library can still browse and download while iCloud is selected. [Apple CloudKit setup](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app)
 
 ## Installation
 

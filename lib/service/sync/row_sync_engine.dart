@@ -204,6 +204,7 @@ class RowSyncEngine {
       this.beforeMerge,
       this.afterMerge,
       this.onPreview,
+      this.additionalReadingRecords = const [],
       this.maxAttempts = 3,
       this.validatorRetryDelay = const Duration(seconds: 1)});
   final RowSyncStore store;
@@ -217,6 +218,7 @@ class RowSyncEngine {
   /// Read-only confirmation invoked once per synchronization, after both sides
   /// are fully loaded and before any library merge or cloud write.
   final SyncPreviewHook? onPreview;
+  final List<RowSyncRecord> additionalReadingRecords;
   final int maxAttempts;
   final Duration validatorRetryDelay;
   static final remotePath = SyncPaths.database('database8.db');
@@ -386,8 +388,8 @@ class RowSyncEngine {
         var localSnapshot = await store.snapshot();
         var privacy = PrivateBookSyncFilter(
             [...localSnapshot, ...remoteBaseline, ...pendingRecords]);
-        remoteRecords =
-            mergeSyncRecords(privacy.allowedRecords(remoteBaseline), []);
+        remoteRecords = mergeSyncRecords(privacy.allowedRecords(remoteBaseline),
+            privacy.allowedRecords(additionalReadingRecords));
         final repairsRemoteIdentity = !sameSyncRecords(
             privacy.allowedRecords(remoteBaseline), remoteRecords);
         var local = privacy.allowedRecords(localSnapshot);
@@ -429,8 +431,9 @@ class RowSyncEngine {
           privacy = PrivateBookSyncFilter(
               [...localSnapshot, ...remoteBaseline, ...pendingRecords]);
           local = privacy.allowedRecords(localSnapshot);
-          remoteRecords =
-              mergeSyncRecords(privacy.allowedRecords(remoteBaseline), []);
+          remoteRecords = mergeSyncRecords(
+              privacy.allowedRecords(remoteBaseline),
+              privacy.allowedRecords(additionalReadingRecords));
         }
         final allowedPending = privacy.allowedRecords(pendingRecords);
         if (hasNewRemovals(local, remoteRecords, allowedPending)) {

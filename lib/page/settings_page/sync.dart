@@ -60,7 +60,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
   Widget build(BuildContext context) {
     final protocol = SyncClientFactory.getCurrentSyncProtocol();
     final s3 = protocol == SyncProtocol.s3;
-    final iCloud = Prefs().iCloudReadingSync;
+    final iCloud = protocol == SyncProtocol.icloud;
     final canConfigure = !Prefs().webdavStatus;
     return settingsSections(
       sections: [
@@ -93,20 +93,24 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (Prefs.supportsICloud)
+                  Text(ModuStrings.text(context, '同步方式', 'Sync method'),
+                      style: Theme.of(context).textTheme.titleSmall),
                 SegmentedButton<SyncProtocol>(
                   key: const ValueKey('sync-backend-tabs'),
                   showSelectedIcon: false,
                   segments: [
-                    ButtonSegment(
-                        value: SyncProtocol.webdav,
-                        label: Text(Prefs.supportsICloudReading
-                            ? ModuStrings.text(
-                                context, '阅读记录', 'Reading history')
-                            : 'WebDAV')),
+                    if (Prefs.supportsICloud)
+                      const ButtonSegment(
+                          value: SyncProtocol.icloud, label: Text('iCloud')),
+                    const ButtonSegment(
+                        value: SyncProtocol.webdav, label: Text('WebDAV')),
                     ButtonSegment(
                         value: SyncProtocol.s3,
-                        label: Text(ModuStrings.text(
-                            context, '对象存储', 'Object storage'))),
+                        label: Text(Prefs.supportsICloud
+                            ? 'S3'
+                            : ModuStrings.text(
+                                context, '对象存储', 'Object storage'))),
                   ],
                   selected: {protocol},
                   onSelectionChanged: canConfigure
@@ -132,8 +136,12 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                         ModuStrings.text(context, "切换服务", "Switch services")),
                     description: Text(ModuStrings.text(
                         context,
-                        "切换同步服务前，请关闭同步并等待传输结束。",
-                        "Turn off sync and wait for transfers to finish before switching services."))),
+                        Prefs.supportsICloud
+                            ? "三种方式默认都同步书籍、封面、笔记和阅读记录。iCloud 使用本机登录的 Apple 账户。切换前，请关闭同步并等待传输结束。"
+                            : "切换同步服务前，请关闭同步并等待传输结束。",
+                        Prefs.supportsICloud
+                            ? "By default all three services sync books, covers, notes and reading history. iCloud uses the Apple Account on this device. Turn sync off and wait for transfers to finish before switching."
+                            : "Turn off sync and wait for transfers to finish before switching services."))),
               ],
             ),
           ),
@@ -141,36 +149,26 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         SettingsSection(
           title: Text(ModuStrings.text(context, '云端同步', 'Cloud sync')),
           tiles: [
-            if (!s3 && Prefs.supportsICloudReading)
-              SettingsTile(
-                  title: SettingHelp(
-                      title: Text(ModuStrings.text(
-                          context, '阅读记录同步方式', 'Reading history sync')),
-                      description: Text(ModuStrings.text(
-                          context,
-                          'iCloud 在同一 Apple 账户的设备间同步已导入书籍的阅读位置、时长和重读记录。WebDAV 远程书库可独立使用。',
-                          'iCloud syncs positions, reading time and rereads for imported books on devices using the same Apple account. The WebDAV remote library is configured separately.'))),
-                  trailing: SegmentedButton<bool>(
-                    key: const ValueKey('apple-reading-sync-source'),
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('WebDAV')),
-                      ButtonSegment(value: true, label: Text('iCloud'))
-                    ],
-                    selected: {iCloud},
-                    onSelectionChanged: canConfigure
-                        ? (selected) {
-                            if (Prefs().webdavStatus ||
-                                Sync().hasActiveTransfers) {
-                              return;
-                            }
-                            Sync().pauseAutomaticSync();
-                            setState(() =>
-                                Prefs().iCloudReadingSync = selected.single);
-                          }
-                        : null,
-                  )),
             webdavSwitch(context, setState, ref),
+            SettingsTile.switchTile(
+              key: const ValueKey('sync-book-files'),
+              title:
+                  Text(ModuStrings.text(context, '同步书籍文件', 'Sync book files')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '关闭后，仅同步本机已导入的同一文件的进度、笔记、划线、书评及阅读时长。文件名可以不同。原书和封面保留在各自设备上。',
+                  'When off, only progress, notes, highlights, reviews and reading history sync for identical files imported on each device. Filenames can differ. Book files and covers stay on each device.')),
+              initialValue: Prefs().syncBookFilesEnabled,
+              onToggle: (value) async {
+                if (Sync().hasActiveTransfers) {
+                  AnxToast.show(ModuStrings.text(context, '请等待当前同步结束。',
+                      'Wait for the current sync to finish.'));
+                  return;
+                }
+                await Prefs().setSyncBookFiles(value);
+                if (mounted) setState(() {});
+              },
+            ),
             if (!iCloud)
               SettingsTile.navigation(
                   title: Text(s3
@@ -282,18 +280,15 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   });
                 }),
             const ReadingSyncSettings(),
-            if (!iCloud)
-              SettingsTile.navigation(
-                  title: Text(L10n.of(context).restoreBackup),
-                  leading: const Icon(Icons.restore),
-                  onPressed: (context) {
-                    ref
-                        .read(syncProvider.notifier)
-                        .showBackupManagementDialog();
-                  })
+            SettingsTile.navigation(
+                title: Text(L10n.of(context).restoreBackup),
+                leading: const Icon(Icons.restore),
+                onPressed: (context) {
+                  ref.read(syncProvider.notifier).showBackupManagementDialog();
+                })
           ],
         ),
-        if (!iCloud)
+        if (!Prefs().readingDataOnly)
           SettingsSection(
             title: Text(
                 ModuStrings.text(context, '敏感数据同步', 'Sensitive data sync')),

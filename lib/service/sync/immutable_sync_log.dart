@@ -18,12 +18,19 @@ import 'package:modu_reader/utils/log/common.dart';
 class ImmutableSyncLog {
   ImmutableSyncLog(this.client, this.staging, Directory cache,
       {required Directory durableDirectory,
+      this.directory = SyncPaths.recordLog,
+      this.beforeWrite,
       this.filterPending,
       this.filteringNeeded})
       : verifiedCache = Directory('${cache.path}/modu-sync-record-cache-v1'),
         pending = Directory(
-            '${durableDirectory.path}/modu-sync-pending-v1/${sha256.convert(utf8.encode(jsonEncode(client.syncIdentity)))}');
+            '${durableDirectory.path}/modu-sync-pending-v1/${sha256.convert(utf8.encode(jsonEncode(directory == SyncPaths.recordLog ? client.syncIdentity : [
+                ...client.syncIdentity,
+                directory
+              ])))}');
   final SyncClientBase client;
+  final String directory;
+  final void Function()? beforeWrite;
   final Directory staging;
   final Directory pending;
   final Directory verifiedCache;
@@ -39,6 +46,7 @@ class ImmutableSyncLog {
   static const compactAfterBatches = 64;
   Map<String, RemoteFile>? _readFiles;
   List<RowSyncRecord>? _readRecords;
+  bool get needsCompaction => (_readFiles?.length ?? 0) >= compactAfterBatches;
   bool get hasReadBatches => _readFiles?.isNotEmpty == true;
 
   // Finder/Explorer may create these files when the WebDAV directory is browsed.
@@ -193,17 +201,17 @@ class ImmutableSyncLog {
   }
 
   Future<Map<String, RemoteFile>> _listBatches() async {
-    final root = await client.readProps(SyncPaths.recordLog);
+    final root = await client.readProps(directory);
     if (root == null) return {};
     if (root.isDir != true) throw const FormatException('同步记录目录无效');
     final files = <String, RemoteFile>{};
     final shards = <String>[];
-    for (final first in await client.readSyncDirectory(SyncPaths.recordLog)) {
+    for (final first in await client.readSyncDirectory(directory)) {
       if (_isSystemSidecar(first)) continue;
       if (first.isDir != true || !_shard.hasMatch(first.name ?? '')) {
         throw const FormatException('未知同步记录目录，请更新所有客户端');
       }
-      final firstPath = '${SyncPaths.recordLog}/${first.name}';
+      final firstPath = '$directory/${first.name}';
       if (shards.contains(firstPath)) {
         throw const FormatException('同步记录目录包含重复分片');
       }
@@ -253,7 +261,7 @@ class ImmutableSyncLog {
       return 0;
     }
     final digest = await publish(records);
-    final keep = '${SyncPaths.recordLog}/${digest[0]}/$digest.db';
+    final keep = '$directory/${digest[0]}/$digest.db';
     return reclaimReadBatches(keep: keep);
   }
 
@@ -272,6 +280,7 @@ class ImmutableSyncLog {
       await Future.wait(obsolete.skip(i).take(4).map((path) async {
         if (_filterActive) return;
         try {
+          beforeWrite?.call();
           await client.remove(path);
           removed++;
         } on DioException catch (e) {
@@ -303,8 +312,9 @@ class ImmutableSyncLog {
   }
 
   Future<void> _upload(File source, String digest) async {
-    final folder = '${SyncPaths.recordLog}/${digest.substring(0, 1)}';
+    final folder = '$directory/${digest.substring(0, 1)}';
     final target = '$folder/$digest.db';
+    beforeWrite?.call();
     await client.mkdirAll(folder);
     if (_filterActive) {
       final records = await RowSyncArchive.read(source.path);
@@ -314,6 +324,7 @@ class ImmutableSyncLog {
     }
     // Plain PUT is allowed ONLY for this content-addressed, immutable object,
     // never database8.db. Retrying the same name can only resend the same bytes.
+    beforeWrite?.call();
     await client.uploadFile(source.path, target);
     final verify = File('${staging.path}/verify-log.db');
     await client.downloadFile(target, verify.path);

@@ -49,9 +49,11 @@ extension _WebdavSyncSupport on WebdavClient {
           SyncPaths.books,
           SyncPaths.covers,
           SyncPaths.recordLog,
+          'modu/reading-v1',
           'modu/weread-metadata-v1',
           'modu/document-reflow-v1',
         }.contains(clean) ||
+        RegExp(r'^modu/reading-v1/[0-9a-f]{32}(/[0-9a-f])?$').hasMatch(clean) ||
         RegExp(r'^modu/record-log-v1/[0-9a-f]$').hasMatch(clean) ||
         RegExp(r'^modu/(weread-metadata-v1|document-reflow-v1)/[0-9a-f]{32}$')
             .hasMatch(clean);

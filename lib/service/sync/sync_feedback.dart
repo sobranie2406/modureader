@@ -104,8 +104,8 @@ String syncFailureMessage(Object error, {required bool chinese}) {
       'icloud_quota' => text('iCloud 存储空间不足。', 'Your iCloud storage is full.'),
       'icloud_conflict' => text('其他设备正在更新阅读记录，请稍后重试。',
           'Another device is updating reading history. Try again shortly.'),
-      _ => text('暂时无法读写 iCloud 阅读记录，请检查网络及 iCloud 服务后重试。',
-          'Could not access iCloud reading history. Check your connection and iCloud service, then retry.'),
+      _ => text('暂时无法读写 iCloud 书库，请检查网络及 iCloud 服务后重试。',
+          'Could not access the iCloud library. Check your connection and iCloud service, then retry.'),
     };
   } else if (error is DatabaseException) {
     reason = text('同步数据库读写失败，请更新客户端后重试；请勿清除本机书库或删除云端数据。',

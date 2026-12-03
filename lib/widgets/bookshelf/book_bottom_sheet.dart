@@ -314,7 +314,7 @@ class BookBottomSheet extends ConsumerWidget {
         ref.read(bookListProvider.notifier).refresh();
         if (!menuOnly && context.mounted) Navigator.pop(context);
 
-        if (Prefs().syncsBookFiles) {
+        if (Prefs().webdavStatus) {
           ref.read(syncProvider.notifier).syncData(SyncDirection.upload, ref);
         }
       } catch (e) {

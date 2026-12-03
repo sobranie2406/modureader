@@ -38,19 +38,29 @@ class BookSourceFormat {
     return ['TXT', 'MD', 'UMD'].contains(cached) ? cached as String : extension;
   }
 
-  Future<void> remember(Book book, String sourceFormat) async {
+  String? sourceHash(Book book) {
+    final hash = _cached(book)?['sourceMd5'];
+    return hash is String ? hash : null;
+  }
+
+  Future<void> remember(Book book, String sourceFormat,
+      {String? sourceMd5}) async {
     final format = sourceFormat.toUpperCase();
     if (!['TXT', 'MD', 'MARKDOWN', 'UMD'].contains(format)) return;
     final stat = await File(book.fileFullPath).stat();
     if (stat.type != FileSystemEntityType.file) return;
-    await _save(book, stat, format == 'MARKDOWN' ? 'MD' : format);
+    await _save(book, stat, format == 'MARKDOWN' ? 'MD' : format,
+        sourceMd5: sourceMd5);
   }
 
-  Future<void> _save(Book book, FileStat stat, String format) async {
+  Future<void> _save(Book book, FileStat stat, String format,
+      {String? sourceMd5}) async {
+    final hash = sourceMd5 ?? sourceHash(book);
     await prefs.setString(
         _key(book),
         jsonEncode({
           'format': format,
+          if (hash != null) 'sourceMd5': hash,
           'size': stat.size,
           'modified': stat.modified.microsecondsSinceEpoch,
           'changed': stat.changed.microsecondsSinceEpoch,

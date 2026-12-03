@@ -149,29 +149,69 @@ void main() {
   });
 
   testWidgets(
-      'Apple history source switches without changing the WebDAV connections',
+      'Apple sync method switches without changing the WebDAV connections',
       (tester) async {
     final prefs = Prefs();
     final dav = prefs.getSyncInfo(SyncProtocol.webdav);
     await prefs.prefs
         .setString('remoteLibraryConnection', 'independent-library');
     await open(tester);
-    final sources = find.byKey(const ValueKey('apple-reading-sync-source'));
+    final sources = find.byKey(const ValueKey('sync-backend-tabs'));
+    expect(find.text('Sync method'), findsOneWidget);
+    expect(find.byType(SegmentedButton<SyncProtocol>), findsOneWidget);
+    expect(find.descendant(of: sources, matching: find.text('S3')),
+        findsOneWidget);
     await tester
         .tap(find.descendant(of: sources, matching: find.text('iCloud')));
     await tester.pumpAndSettle();
-    expect(prefs.iCloudReadingSync, isTrue);
+    expect(prefs.iCloudLibrarySelected, isTrue);
     expect(find.text('https://old.example.test/dav'), findsNothing);
+    expect(find.text('Sensitive data sync'), findsOneWidget);
+    final bookSwitch = find.byKey(const ValueKey('sync-book-files'));
+    expect(prefs.syncBookFilesEnabled, isTrue);
+    await tester
+        .tap(find.descendant(of: bookSwitch, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(prefs.readingDataOnly, isTrue);
+    await tester.tap(find.descendant(of: sources, matching: find.text('S3')));
+    await tester.pumpAndSettle();
+    expect(prefs.syncProtocol, 's3');
+    expect(prefs.readingDataOnly, isFalse);
+    expect(find.byKey(const ValueKey('sync-book-files')), findsOneWidget);
     await tester
         .tap(find.descendant(of: sources, matching: find.text('WebDAV')));
     await tester.pumpAndSettle();
-    expect(prefs.iCloudReadingSync, isFalse);
+    expect(prefs.iCloudLibrarySelected, isFalse);
     expect(find.text('https://old.example.test/dav'), findsOneWidget);
     expect(prefs.getSyncInfo(SyncProtocol.webdav), dav);
     expect(prefs.prefs.getString('remoteLibraryConnection'),
         'independent-library');
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets(
+      'book file setting defaults on and is saved for each service on every platform',
+      (tester) async {
+    await open(tester);
+    final prefs = Prefs();
+    final setting = find.byKey(const ValueKey('sync-book-files'));
+    expect(setting, findsOneWidget);
+    expect(prefs.syncBookFilesEnabled, isTrue);
+    await tester
+        .tap(find.descendant(of: setting, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(prefs.readingDataOnly, isTrue);
+    final services = find.byKey(const ValueKey('sync-backend-tabs'));
+    await tester.tap(find.descendant(
+        of: services,
+        matching: find.text(Prefs.supportsICloud ? 'S3' : 'Object storage')));
+    await tester.pumpAndSettle();
+    expect(prefs.syncBookFilesEnabled, isTrue);
+    await tester
+        .tap(find.descendant(of: services, matching: find.text('WebDAV')));
+    await tester.pumpAndSettle();
+    expect(prefs.readingDataOnly, isTrue);
+  }, variant: TargetPlatformVariant.all());
 
   testWidgets(
       'backend tabs restore independent connection settings without enabling sync',

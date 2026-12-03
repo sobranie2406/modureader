@@ -1,3 +1,7 @@
+import 'package:modu_reader/service/book_source_format.dart';
+import 'package:modu_reader/service/sync/matched_reading_sync.dart';
+import 'package:modu_reader/service/sync/row_sync_record.dart';
+import 'package:modu_reader/service/sync/icloud_client.dart';
 import 'package:modu_reader/service/sync/icloud_reading_sync.dart';
 import 'package:modu_reader/service/sync/book_cloud_deletions.dart';
 import 'package:modu_reader/service/private_library.dart';
@@ -209,7 +213,7 @@ class Sync extends _$Sync {
   void _retryPendingSyncLater() {
     if (!_pendingSync.pending ||
         !_autoSyncAllowed ||
-        (!Prefs().iCloudReadingSync && _syncClient?.isConfigured != true) ||
+        _syncClient?.isConfigured != true ||
         _retryAutomatic != null) {
       return;
     }
@@ -250,7 +254,6 @@ class Sync extends _$Sync {
   }
 
   SyncClientBase? get _syncClient {
-    if (Prefs().iCloudReadingSync) return null;
     if (SyncClientFactory.currentClient == null) {
       SyncClientFactory.initializeCurrentClient();
     }
@@ -258,7 +261,6 @@ class Sync extends _$Sync {
   }
 
   Future<void> init() async {
-    if (Prefs().iCloudReadingSync) return;
     final client = _syncClient;
     if (client == null) {
       AnxLog.severe('No sync client configured');
@@ -372,7 +374,6 @@ class Sync extends _$Sync {
     }
     bool automaticAllowed() => _automaticSyncAllowed(background: background);
     Future<bool> networkReady() => _networkReady(silent: lifecycleRequest);
-    final iCloud = Prefs().iCloudReadingSync;
     final scheduledClient = _syncClient;
     final policy =
         scheduledClient is WebdavClient ? scheduledClient.requestPolicy : null;
@@ -423,7 +424,6 @@ class Sync extends _$Sync {
       if (!await _autoStart.wait(
           () =>
               automaticAllowed() &&
-              iCloud == Prefs().iCloudReadingSync &&
               identical(scheduledClient, _syncClient) &&
               (scheduledClient is! WebdavClient ||
                   identical(policy, scheduledClient.requestPolicy)) &&
@@ -466,7 +466,6 @@ class Sync extends _$Sync {
       final identity = List<Object?>.of(scheduledClient?.syncIdentity ?? []);
       bool stillAllowed() =>
           (shouldStart?.call() ?? true) &&
-          iCloud == Prefs().iCloudReadingSync &&
           identical(scheduledClient, _syncClient) &&
           listEquals(identity, scheduledClient?.syncIdentity ?? []) &&
           (!automatic ||
@@ -559,31 +558,6 @@ class Sync extends _$Sync {
       return false;
     }
 
-    if (Prefs().iCloudReadingSync) {
-      if (state.isSyncing) return false;
-      changeState(state.copyWith(isSyncing: true));
-      final database = await DBHelper().database;
-      final completed =
-          await ICloudReadingSync(RowSyncStore(database)).synchronize(
-        enabled: () =>
-            Prefs().webdavStatus &&
-            Prefs().iCloudReadingSync &&
-            (shouldStart?.call() ?? true),
-        preview: trigger == SyncTrigger.manual && Prefs().syncPreviewBeforeSync
-            ? _confirmPreview
-            : null,
-      );
-      if (completed) {
-        this.ref.read(syncDatabaseRevisionProvider.notifier).state++;
-        this.ref.invalidate(bookListProvider);
-        if (_readingFeedback.success(
-            reading: _isReading,
-            enabled: Prefs().syncCompletedToast && !background)) {
-          AnxToast.show(syncSuccessMessage(chinese: _chineseFeedback));
-        }
-      }
-      return completed;
-    }
     final client = _syncClient;
     if (client == null) {
       throw const SyncFeedbackFailure(SyncFailureCode.notConfigured);
@@ -621,6 +595,31 @@ class Sync extends _$Sync {
             Prefs().syncPreviewBeforeSync
         ? _confirmPreview
         : null;
+    if (Prefs().readingDataOnly) {
+      changeState(state.copyWith(isSyncing: true));
+      try {
+        final store = RowSyncStore(await DBHelper().database);
+        final old = client is ICloudSyncClient &&
+                Prefs().prefs.getBool('iCloudReadingSync') == true
+            ? await readLegacyICloudHistory(store, client.account!)
+            : null;
+        final matched =
+            await _prepareMatchedReading(store, client, readFullLibrary: true);
+        await matched.mergeAndPublish(
+            preview: preview, legacy: old ?? const []);
+        Prefs().lastUploadBookDate = DateTime.now();
+        this.ref.read(syncDatabaseRevisionProvider.notifier).state++;
+        this.ref.invalidate(bookListProvider);
+        if (_readingFeedback.success(
+            reading: _isReading,
+            enabled: Prefs().syncCompletedToast && !background)) {
+          AnxToast.show(syncSuccessMessage(chinese: _chineseFeedback));
+        }
+        return true;
+      } finally {
+        changeState(state.copyWith(isSyncing: false));
+      }
+    }
     if (preview == null) await _prepareSyncWrites();
     AnxLog.info('Sync ping success');
 
@@ -644,7 +643,10 @@ class Sync extends _$Sync {
     try {
       final assetListing = SyncAssetListing(client);
       final outcome = await syncDatabase(direction,
-          assetListing: assetListing, preview: preview);
+          assetListing: assetListing,
+          preview: preview,
+          hasMatchedReading: remoteFiles.any((f) =>
+              f.isDir == true && f.name == MatchedReadingSync.folderName));
       final hasPendingChanges =
           outcome == RowSyncOutcome.publishedWithPendingChanges;
       if (hasPendingChanges) await _pendingSync.request();
@@ -749,6 +751,7 @@ class Sync extends _$Sync {
   }
 
   Future<void> queueCloudBookDeletion(Iterable<Book> books) async {
+    if (Prefs().readingDataOnly) return;
     final publicBooks =
         books.where(PrivateLibrary.instance.canSyncBook).toList();
     if (publicBooks.isEmpty) return;
@@ -765,6 +768,7 @@ class Sync extends _$Sync {
     final client = _syncClient;
     if (client == null) return;
 
+    if (Prefs().readingDataOnly) return;
     AnxLog.info('Sync: syncFiles');
     final localBooks = await bookDao.selectNotDeleteBooks();
     final allBooks = await bookDao.selectAllBooks();
@@ -832,8 +836,35 @@ class Sync extends _$Sync {
     }
   }
 
+  Future<MatchedReadingSync> _prepareMatchedReading(
+      RowSyncStore store, SyncClientBase client,
+      {bool readFullLibrary = false}) async {
+    final matched = MatchedReadingSync(store, client, await getAnxCacheDir(),
+        durableDirectory: await getAnxDataBasesDir(),
+        enabled: () => Prefs().webdavStatus && identical(client, _syncClient));
+    final hashes = <String>{};
+    final originals = <String, String>{};
+    final formats = BookSourceFormat(Prefs().prefs);
+    for (final book in await bookDao.selectNotDeleteBooks()) {
+      if (book.md5 != null &&
+          !book.isRemovedLocally &&
+          PrivateLibrary.instance.canSyncBook(book) &&
+          await io.File(book.fileFullPath).exists()) {
+        final hash = book.md5!.toLowerCase();
+        hashes.add(hash);
+        final original = formats.sourceHash(book);
+        if (original != null) originals[hash] = original;
+      }
+    }
+    await matched.prepare(hashes,
+        sourceHashes: originals, readFullLibrary: readFullLibrary);
+    return matched;
+  }
+
   Future<RowSyncOutcome> syncDatabase(SyncDirection direction,
-      {SyncAssetListing? assetListing, SyncPreviewHook? preview}) async {
+      {SyncAssetListing? assetListing,
+      SyncPreviewHook? preview,
+      bool hasMatchedReading = false}) async {
     final client = _syncClient;
     if (client == null) {
       throw const SyncFeedbackFailure(SyncFailureCode.notConfigured);
@@ -842,12 +873,30 @@ class Sync extends _$Sync {
     // directions; no entry point may overwrite a whole live library.
     try {
       var prepared = preview == null;
+      final store = RowSyncStore(await DBHelper().database);
+      final migrateHistory = client is ICloudSyncClient &&
+          Prefs().prefs.getBool('iCloudReadingSync') == true;
+      final oldHistory = migrateHistory
+          ? await readLegacyICloudHistory(store, client.account!)
+          : const <RowSyncRecord>[];
+      final matched = hasMatchedReading
+          ? await _prepareMatchedReading(store, client)
+          : null;
+      var importHistory = true;
       final outcome = await RowSyncEngine(
-        store: RowSyncStore(await DBHelper().database),
+        store: store,
+        additionalReadingRecords: [...?oldHistory, ...?matched?.incoming],
         client: client,
         cache: await getAnxCacheDir(),
         durableDirectory: await getAnxDataBasesDir(),
-        onPreview: preview,
+        onPreview: preview == null
+            ? null
+            : (context) async {
+                final decision = await preview(context);
+                importHistory =
+                    decision.resolution != SyncConflictResolution.uploadOnly;
+                return decision;
+              },
         beforePublish: () async {
           if (!prepared) {
             await _prepareSyncWrites();
@@ -865,6 +914,9 @@ class Sync extends _$Sync {
                   localFile: (path) => io.File(getBasePath(path)));
         },
       ).synchronize();
+      if (migrateHistory && importHistory && oldHistory != null) {
+        await Prefs().prefs.remove('iCloudReadingSync');
+      }
       AnxLog.info('Row sync database outcome: ${outcome.name}');
       await _restoreAiSettingsAfterDatabaseDownload();
       // Compatibility mode may not have a database8.db at all. Completion is
@@ -914,6 +966,9 @@ class Sync extends _$Sync {
     if (!remotePath.startsWith(prefix)) return client;
     final path = remotePath.substring(prefix.length);
     if (!path.startsWith('file/') && !path.startsWith('cover/')) return client;
+    if (Prefs().readingDataOnly) {
+      throw StateError('Book file synchronization is off');
+    }
     final books = await bookDao.selectAllBooks();
     final guarded =
         PrivateBookSyncClient(client, () => canSyncBookAsset(books, path));
@@ -1011,7 +1066,7 @@ class Sync extends _$Sync {
 
   Future<List<String>> listRemoteBookFiles() async {
     final client = _syncClient;
-    if (client == null) return [];
+    if (client == null || Prefs().readingDataOnly) return [];
     // Share only an in-flight request, never a cached snapshot: a later sync
     // must still see changes made by other devices.
     if (identical(client, _remoteListClient) && _remoteBookListing != null) {
@@ -1039,7 +1094,9 @@ class Sync extends _$Sync {
 
   Future<void> releaseBook(Book book) async {
     book = await bookDao.selectBookById(book.id);
-    if (!PrivateLibrary.instance.canSyncBook(book)) return;
+    if (Prefs().readingDataOnly || !PrivateLibrary.instance.canSyncBook(book)) {
+      return;
+    }
     if (book.isLinked) {
       AnxToast.show(ModuStrings.text(
           navigatorKey.currentContext!,
@@ -1069,6 +1126,7 @@ class Sync extends _$Sync {
       if (!PrivateLibrary.instance.canSyncBook(book)) {
         throw const PrivateBookSyncBlocked();
       }
+      if (Prefs().readingDataOnly) return;
       await io.File(book.fileFullPath).delete();
       await BookSources.store?.remove(book.md5, book.filePath);
     }
@@ -1172,6 +1230,14 @@ class Sync extends _$Sync {
 
   Future<void> _downloadBook(Book book, {bool asInternalCopy = false}) async {
     try {
+      if (Prefs().readingDataOnly) {
+        final context = navigatorKey.currentContext;
+        if (context != null) {
+          AnxToast.show(ModuStrings.text(context, '请在本机导入同一份书籍文件，即可匹配阅读记录。',
+              'Import the same book file on this device to match its reading history.'));
+        }
+        return;
+      }
       // A shelf widget can still hold the pre-replacement filename.
       book = await bookDao.selectBookById(book.id);
       if (book.isDeleted) return;

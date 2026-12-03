@@ -1,3 +1,4 @@
+import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/read_only_book_file.dart';
 import 'dart:io';
 import 'package:modu_reader/models/book.dart';
@@ -105,7 +106,10 @@ class MD5Service {
       results.add(ImportFileCheck(
         filePath: filePath,
         md5: md5,
-        isDuplicate: duplicateBook != null && !duplicateBook.isDeleted,
+        isDuplicate: duplicateBook != null &&
+            !duplicateBook.isDeleted &&
+            (!Prefs().readingDataOnly ||
+                await File(duplicateBook.fileFullPath).exists()),
         duplicateBook: duplicateBook,
       ));
     }

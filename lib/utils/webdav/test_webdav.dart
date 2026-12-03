@@ -1,4 +1,4 @@
-import 'package:modu_reader/service/sync/icloud_reading_sync.dart';
+import 'package:modu_reader/service/sync/icloud_client.dart';
 import 'package:modu_reader/service/sync/sync_feedback.dart';
 import 'package:flutter/widgets.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
@@ -15,10 +15,14 @@ import 'package:modu_reader/utils/toast/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<bool> testEnableWebdav() async {
-  if (Prefs().iCloudReadingSync) {
+  final protocol = SyncClientFactory.getCurrentSyncProtocol();
+  if (protocol == SyncProtocol.icloud) {
     try {
-      await ICloudReadingSync.account();
-      return Prefs().iCloudReadingSync;
+      final id = await ICloudSyncClient.currentAccount();
+      if (!Prefs().iCloudLibrarySelected || !Prefs().webdavStatus) return false;
+      await Prefs().prefs.setString('iCloudLibraryAccount', id);
+      SyncClientFactory.initializeCurrentClient();
+      return true;
     } catch (error) {
       final context = navigatorKey.currentContext;
       if (context != null && context.mounted) {
@@ -28,7 +32,6 @@ Future<bool> testEnableWebdav() async {
       return false;
     }
   }
-  final protocol = SyncClientFactory.getCurrentSyncProtocol();
   final info = Prefs().getSyncInfo(protocol);
   if (info.isNotEmpty) {
     final result = await SyncConnectionTester.testConnection(

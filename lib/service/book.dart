@@ -735,7 +735,8 @@ Future<void> saveBook(
   // A cache failure must not discard an otherwise successfully imported book.
   if (sourceFormat != null) {
     try {
-      await BookSourceFormat(Prefs().prefs).remember(book, sourceFormat);
+      await BookSourceFormat(Prefs().prefs)
+          .remember(book, sourceFormat, sourceMd5: sourceMd5);
     } catch (_) {
       AnxLog.warning('Imported source format could not be cached');
     }

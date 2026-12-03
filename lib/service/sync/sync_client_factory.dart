@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/sync/icloud_client.dart';
 import 'package:modu_reader/enums/sync_protocol.dart';
 import 'package:modu_reader/service/sync/sync_client_base.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
@@ -28,6 +29,9 @@ class SyncClientFactory {
           password: config['password'] ?? '',
           policyStateDirectory: getApplicationSupportDirectory,
         );
+      case SyncProtocol.icloud:
+        return ICloudSyncClient(
+            Prefs().prefs.getString('iCloudLibraryAccount'));
       case SyncProtocol.ftp:
         throw UnimplementedError('FTP client not implemented yet');
       case SyncProtocol.s3:
@@ -47,7 +51,7 @@ class SyncClientFactory {
     final config = getConfigForProtocol(protocol);
 
     _currentClient = null;
-    if (config.isNotEmpty) {
+    if (protocol == SyncProtocol.icloud || config.isNotEmpty) {
       try {
         _currentClient = createClient(protocol, config);
       } on FormatException {
@@ -60,9 +64,10 @@ class SyncClientFactory {
 
   /// Get the currently selected sync protocol from preferences
   static SyncProtocol getCurrentSyncProtocol() {
+    if (Prefs().iCloudLibrarySelected) return SyncProtocol.icloud;
     final protocolName = Prefs().syncProtocol ?? 'webdav';
     return SyncProtocol.values.firstWhere(
-      (p) => p.name == protocolName,
+      (p) => p != SyncProtocol.icloud && p.name == protocolName,
       orElse: () => SyncProtocol.webdav,
     );
   }
@@ -89,7 +94,17 @@ class SyncClientFactory {
 
   /// Switch to a different sync protocol
   static void switchProtocol(SyncProtocol newProtocol) {
-    Prefs().syncProtocol = newProtocol.name;
+    if (newProtocol == SyncProtocol.icloud && !Prefs.supportsICloud) {
+      throw UnsupportedError('iCloud requires an Apple device');
+    }
+    if (Prefs.supportsICloud) {
+      Prefs()
+          .prefs
+          .setBool('iCloudLibrarySelected', newProtocol == SyncProtocol.icloud);
+    }
+    if (newProtocol != SyncProtocol.icloud) {
+      Prefs().syncProtocol = newProtocol.name;
+    }
     initializeCurrentClient();
   }
 
@@ -101,6 +116,7 @@ class SyncClientFactory {
   /// Get list of available sync protocols
   static List<SyncProtocol> get availableProtocols {
     return [
+      if (Prefs.supportsICloud) SyncProtocol.icloud,
       SyncProtocol.webdav,
       SyncProtocol.s3,
       // Add other protocols as they are implemented

@@ -1,3 +1,4 @@
+import 'matched_reading_transport_check.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,6 +131,11 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+
+  test('metadata-only sync without strong ETags matches local books', () async {
+    mode = 'none';
+    await checkMatchedReadingTransport(client);
+  });
 
   test('directory existence uses collection metadata, not child file size',
       () async {
