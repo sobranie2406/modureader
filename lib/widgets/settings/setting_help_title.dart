@@ -13,30 +13,38 @@ class SettingHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         Flexible(child: title),
-        PopupMenuButton<void>(
-          tooltip: ModuStrings.text(context, '说明', 'Help'),
-          icon: const Icon(Icons.help_outline, size: 20),
-          position: PopupMenuPosition.under,
-          popUpAnimationStyle: AppMotion.style,
-          constraints: BoxConstraints(
-            minWidth: 0,
-            maxWidth: math.min(360, MediaQuery.sizeOf(context).width - 32),
-            maxHeight: MediaQuery.sizeOf(context).height * .6,
-          ),
-          itemBuilder: (context) => [
-            PopupMenuItem<void>(
-              enabled: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: DefaultTextStyle(
-                  style: Theme.of(context).textTheme.bodyMedium!,
-                  child: description,
-                ),
+        SettingHelpButton(description: description),
+      ]);
+}
+
+class SettingHelpButton extends StatelessWidget {
+  const SettingHelpButton({super.key, required this.description});
+  final Widget description;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<void>(
+        tooltip: ModuStrings.text(context, '说明', 'Help'),
+        icon: const Icon(Icons.help_outline, size: 20),
+        position: PopupMenuPosition.under,
+        popUpAnimationStyle: AppMotion.style,
+        constraints: BoxConstraints(
+          minWidth: 0,
+          maxWidth: math.min(360, MediaQuery.sizeOf(context).width - 32),
+          maxHeight: MediaQuery.sizeOf(context).height * .6,
+        ),
+        itemBuilder: (context) => [
+          PopupMenuItem<void>(
+            enabled: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: DefaultTextStyle(
+                style: Theme.of(context).textTheme.bodyMedium!,
+                child: description,
               ),
             ),
-          ],
-        ),
-      ]);
+          ),
+        ],
+      );
 }
 
 class SettingHelpTitle extends StatelessWidget {

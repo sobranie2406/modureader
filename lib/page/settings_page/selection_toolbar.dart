@@ -327,12 +327,14 @@ class _SelectionToolbarSettingsState extends State<SelectionToolbarSettings> {
                               iconColor: Theme.of(context).colorScheme.primary,
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.travel_explore),
-                              title: Text(ModuStrings.text(
-                                  context, '选词搜索', 'Selection search')),
-                              subtitle: Text(ModuStrings.text(
-                                  context,
-                                  '内置浏览器 · 自定义搜索引擎',
-                                  'In-app browser · Custom search engines')),
+                              title: SettingHelpTitle(
+                                title: ModuStrings.text(
+                                    context, '选词搜索', 'Selection search'),
+                                description: ModuStrings.text(
+                                    context,
+                                    '内置浏览器 · 自定义搜索引擎',
+                                    'In-app browser · Custom search engines'),
+                              ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _openLookupSettings(
                                   ModuStrings.text(
@@ -346,12 +348,14 @@ class _SelectionToolbarSettingsState extends State<SelectionToolbarSettings> {
                               iconColor: Theme.of(context).colorScheme.primary,
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.menu_book_outlined),
-                              title: Text(ModuStrings.text(
-                                  context, '自定义字典', 'Custom dictionaries')),
-                              subtitle: Text(ModuStrings.text(
-                                  context,
-                                  '本地导入 · 查询来源 · 离线选词查询',
-                                  'Local import · Query sources · Offline lookup')),
+                              title: SettingHelpTitle(
+                                title: ModuStrings.text(
+                                    context, '自定义字典', 'Custom dictionaries'),
+                                description: ModuStrings.text(
+                                    context,
+                                    '本地导入 · 查询来源 · 离线选词查询',
+                                    'Local import · Query sources · Offline lookup'),
+                              ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _openLookupSettings(
                                   ModuStrings.text(
@@ -359,12 +363,14 @@ class _SelectionToolbarSettingsState extends State<SelectionToolbarSettings> {
                                   const DictionarySettings())),
                           ListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: Text(ModuStrings.text(context, '直接显示的按钮数量',
-                                  'Visible action count')),
-                              subtitle: Text(ModuStrings.text(
-                                  context,
-                                  "放不下的按钮收进“更多”。",
-                                  "Extra buttons appear in More.")),
+                              title: SettingHelpTitle(
+                                title: ModuStrings.text(context, '直接显示的按钮数量',
+                                    'Visible action count'),
+                                description: ModuStrings.text(
+                                    context,
+                                    "放不下的按钮收进“更多”。",
+                                    "Extra buttons appear in More."),
+                              ),
                               trailing: DropdownButton<int>(
                                   key: const ValueKey(
                                       'selection-toolbar-visible-count'),

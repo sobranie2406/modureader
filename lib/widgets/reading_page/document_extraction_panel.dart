@@ -655,8 +655,9 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
                     decoration: InputDecoration(
                       labelText: t('页码范围', 'Page range'),
                       hintText: '1-5,8,10-12',
-                      helperText: t('使用文档页码（共 $_total 页），逗号分隔',
-                          'Document page numbers ($_total total), separated by commas'),
+                      suffixIcon: SettingHelpButton(
+                          description: Text(t('使用文档页码（共 $_total 页），逗号分隔',
+                              'Document page numbers ($_total total), separated by commas'))),
                       counterText: '',
                     ),
                     onChanged: (_) => setState(_clearResults),

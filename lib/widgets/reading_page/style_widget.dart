@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/auto_scroll_tile.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import 'package:modu_reader/widgets/settings/desktop_font_picker.dart';
@@ -195,10 +196,13 @@ class StyleWidgetState extends State<StyleWidget> {
         if (_bookKey != null)
           SwitchListTile.adaptive(
             key: const ValueKey('reader-style-only-this-book'),
-            title: Text(ModuStrings.text(
-                context, '仅本书使用独立样式', 'Use a separate style for this book')),
-            subtitle: Text(ModuStrings.text(context, '单独保存字体、排版、翻页方式和配色背景',
-                'Save fonts, layout, page turning and colours for this book')),
+            title: SettingHelpTitle(
+              title: ModuStrings.text(context, '本书独立样式', 'Book-specific style'),
+              description: ModuStrings.text(
+                  context,
+                  '在本机单独保存这本书的字体、排版、翻页方式和配色背景。关闭后跟随全局样式，再次开启可恢复。',
+                  'Save fonts, layout, page turning and colours for this book on this device. Turn off to use the shared style, or turn on again to restore this one.'),
+            ),
             value: _stylePrefs.usesBookReadingStyle,
             onChanged: _switchingStyle ? null : _switchStyleScope,
           ),

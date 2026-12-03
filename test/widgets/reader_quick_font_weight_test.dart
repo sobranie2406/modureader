@@ -101,6 +101,17 @@ void main() {
 
     await show(tester, bookKey: 'first');
     expect(tester.widget<SwitchListTile>(scope).value, isFalse);
+    final help =
+        find.descendant(of: scope, matching: find.byIcon(Icons.help_outline));
+    final explanation = find.textContaining('for this book on this device');
+    expect(explanation, findsNothing);
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+    expect(explanation, findsOneWidget);
+    expect(Prefs.forReading('first').usesBookReadingStyle, isFalse);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(explanation, findsNothing);
     await toggle();
     await setWeight(1.5);
     await show(tester, bookKey: 'second');

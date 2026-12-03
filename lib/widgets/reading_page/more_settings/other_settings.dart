@@ -289,11 +289,12 @@ class _OtherSettingsState extends State<OtherSettings> {
     ListTile keyboardTurnPage() {
       return ListTile(
         contentPadding: EdgeInsets.zero,
-        title: Text(L10n.of(context).readingPageVolumeKeyTurnPage),
-        subtitle: AnxPlatform.isIOS
-            ? Text(ModuStrings.text(context, "音量加翻上一页，音量减翻下一页。",
-                "Volume up turns back; volume down turns forward."))
-            : null,
+        title: AnxPlatform.isIOS
+            ? SettingHelpTitle(
+                title: L10n.of(context).readingPageVolumeKeyTurnPage,
+                description: ModuStrings.text(context, "音量加翻上一页，音量减翻下一页。",
+                    "Volume up turns back; volume down turns forward."))
+            : Text(L10n.of(context).readingPageVolumeKeyTurnPage),
         trailing: Switch(
           value: Prefs().volumeKeyTurnPage,
           onChanged: (bool value) => setState(() {
@@ -374,10 +375,13 @@ class _OtherSettingsState extends State<OtherSettings> {
             if (widget.showKeyboardShortcuts)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(
-                    ModuStrings.text(context, '自定义按键', 'Keyboard shortcuts')),
-                subtitle: Text(ModuStrings.text(context, '翻页、菜单和朗读控制 · 支持多个按键',
-                    'Pages, menu and narration · multiple bindings')),
+                title: SettingHelpTitle(
+                    title: ModuStrings.text(
+                        context, '自定义按键', 'Keyboard shortcuts'),
+                    description: ModuStrings.text(
+                        context,
+                        '翻页、菜单和朗读控制 · 支持多个按键',
+                        'Pages, menu and narration · multiple bindings')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const ReaderShortcutsSettings())),

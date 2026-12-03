@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'dart:convert';
@@ -400,12 +401,16 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
             value: _enabled,
             onChanged: _busy ? null : _toggle),
       ]),
-      Text(
-          widget.bookKey == null
-              ? ModuStrings.text(context, '默认 CSS 方案', 'Default CSS profile')
-              : ModuStrings.text(context, '本书 CSS 方案（本机记忆）',
-                  'CSS profile for this book (this device)'),
-          style: Theme.of(context).textTheme.titleSmall),
+      SettingHelp(
+        title: Text(
+            widget.bookKey == null
+                ? ModuStrings.text(context, '默认 CSS 方案', 'Default CSS profile')
+                : ModuStrings.text(context, '本书 CSS 方案（本机记忆）',
+                    'CSS profile for this book (this device)'),
+            style: Theme.of(context).textTheme.titleSmall),
+        description: Text(ModuStrings.text(context, '可同时启用多套方案，点击名称编辑。',
+            'Enable multiple profiles and tap a name to edit it.')),
+      ),
       const SizedBox(height: 8),
       Wrap(
         key: const ValueKey('css-profile-picker'),
@@ -432,10 +437,6 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
         ],
       ),
       const SizedBox(height: 8),
-      Text(
-          ModuStrings.text(context, "可同时启用多套方案，点击名称编辑。",
-              "Enable multiple profiles and tap a name to edit it."),
-          style: Theme.of(context).textTheme.bodySmall),
       Wrap(spacing: 8, children: [
         TextButton.icon(
             onPressed: _busy ? null : _template,
@@ -560,9 +561,10 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
             onChanged: (_) => _autoSave(),
             decoration: InputDecoration(
                 labelText:
-                    _text('每行一条匹配文字（非正则）', 'One literal phrase per line'))),
-        Text(_text('仅改变显示，朗读跳过过滤内容；关闭后恢复原文。',
-            'Hide content and skip it in narration. Disable to restore the original.')),
+                    _text('每行一条匹配文字（非正则）', 'One literal phrase per line'),
+                suffixIcon: SettingHelpButton(
+                    description: Text(_text('仅改变显示，朗读跳过过滤内容；关闭后恢复原文。',
+                        'Hide content and skip it in narration. Disable to restore the original.'))))),
       ],
       TextField(
           key: const ValueKey('custom-css-name'),

@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/common/color_picker_sheet.dart';
 import 'package:modu_reader/models/text_color.dart';
 import 'package:modu_reader/service/installed_fonts.dart';
@@ -51,8 +52,12 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(L10n.of(context).readingPageConvertChinese,
-                  style: Theme.of(context).textTheme.titleMedium),
+              SettingHelp(
+                title: Text(L10n.of(context).readingPageConvertChinese,
+                    style: Theme.of(context).textTheme.titleMedium),
+                description:
+                    Text(L10n.of(context).readingPageConvertChineseTips),
+              ),
               Row(
                 children: [
                   Expanded(
@@ -86,18 +91,6 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                               ?.changeReadingRules(Prefs().readingRules);
                         });
                       },
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  const Icon(Icons.error_outline),
-                  Expanded(
-                    child: Text(
-                      L10n.of(context).readingPageConvertChineseTips,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
@@ -195,8 +188,13 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           children: [
             Row(
               children: [
-                Text(L10n.of(context).readingPageColumnThreshold,
-                    style: Theme.of(context).textTheme.titleMedium),
+                Flexible(
+                    child: Text(L10n.of(context).readingPageColumnThreshold,
+                        style: Theme.of(context).textTheme.titleMedium)),
+                if (_stylePrefs.bookStyle.maxColumnCount == 0)
+                  SettingHelpButton(
+                      description:
+                          Text(L10n.of(context).readingPageColumnThresholdTip)),
                 const SizedBox(width: 8),
                 Text(
                   '${_stylePrefs.bookStyle.columnThreshold.toInt()}px',
@@ -204,13 +202,6 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                 ),
               ],
             ),
-            if (_stylePrefs.bookStyle.maxColumnCount == 0)
-              Text(
-                L10n.of(context).readingPageColumnThresholdTip,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.grey,
-                    ),
-              ),
             Slider(
               value: _stylePrefs.bookStyle.columnThreshold,
               min: 400,
@@ -280,12 +271,13 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
             ),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: Text(ModuStrings.text(
-                  context, '竖排红色边框', 'Red frame for vertical reading')),
-              subtitle: Text(ModuStrings.text(
-                  context,
-                  '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
-                  'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
+              title: SettingHelpTitle(
+                  title: ModuStrings.text(
+                      context, '竖排红色边框', 'Red frame for vertical reading'),
+                  description: ModuStrings.text(
+                      context,
+                      '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
+                      'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
               value: _stylePrefs.verticalRedFrame,
               onChanged: (value) {
                 setState(() => _stylePrefs.verticalRedFrame = value);
@@ -303,14 +295,15 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(L10n.of(context).translationMode,
-                style: Theme.of(context).textTheme.titleMedium),
-            if (!isReading)
-              Text(L10n.of(context).readingPageTranslationModeTip,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: Colors.grey)),
+            Row(children: [
+              Flexible(
+                  child: Text(L10n.of(context).translationMode,
+                      style: Theme.of(context).textTheme.titleMedium)),
+              if (!isReading)
+                SettingHelpButton(
+                    description:
+                        Text(L10n.of(context).readingPageTranslationModeTip)),
+            ]),
             Row(
               children: [
                 Expanded(
@@ -693,10 +686,14 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
             children: [
               Row(
                 children: [
-                  Text(
+                  Flexible(
+                      child: Text(
                     L10n.of(context).settingsDailyCheckInSection,
                     style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  )),
+                  SettingHelpButton(
+                      description:
+                          Text(L10n.of(context).settingsDailyCheckInTip)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -705,13 +702,6 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     ),
                   ),
                 ],
-              ),
-              Text(
-                L10n.of(context).settingsDailyCheckInTip,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: Colors.grey),
               ),
               Slider(
                 allowedInteraction: SliderInteraction.slideThumb,

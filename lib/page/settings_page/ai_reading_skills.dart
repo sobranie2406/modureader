@@ -163,10 +163,11 @@ class _AiReadingSkillsSettingsState
                     ListTile(
                       key: ValueKey('reading-feature-${item.prompt.name}'),
                       leading: const Icon(Icons.code_outlined),
-                      title:
-                          Text(ModuStrings.text(context, item.name, item.name)),
-                      subtitle: Text(ModuStrings.text(
-                          context, item.description, item.description)),
+                      title: SettingHelpTitle(
+                        title: ModuStrings.text(context, item.name, item.name),
+                        description: ModuStrings.text(
+                            context, item.description, item.description),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => _showFeaturePromptDialog(item),
                     ),

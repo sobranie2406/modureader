@@ -359,10 +359,11 @@ class _ThemeColorsPageState extends State<ThemeColorsPage> {
                         leading: const Icon(Icons.add),
                         title: Text(ModuStrings.text(
                             context, '新建自定义主题', 'New custom theme')),
-                        subtitle: Text(ModuStrings.text(
-                            context,
-                            '保存名称与颜色，之后可一键切换或继续修改。',
-                            'Save a name and colour to switch back or edit later.')),
+                        trailing: SettingHelpButton(
+                            description: Text(ModuStrings.text(
+                                context,
+                                '保存名称与颜色，之后可一键切换或继续修改。',
+                                'Save a name and colour to switch back or edit later.'))),
                         onTap: () => _editCustom(),
                       ),
                     ),

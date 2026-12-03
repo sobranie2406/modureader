@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:flutter/material.dart';
@@ -69,7 +70,14 @@ class _EinkRefreshControlsState extends State<EinkRefreshControls> {
           label: Text(ModuStrings.text(context, '立即刷新', 'Refresh now')),
         ),
         if (_supported == true) ...[
-          Text(ModuStrings.text(context, '每几页自动全刷', 'Full refresh interval')),
+          SettingHelpTitle(
+            title:
+                ModuStrings.text(context, '每几页自动全刷', 'Full refresh interval'),
+            description: ModuStrings.text(
+                context,
+                '0 为关闭，1–100 页；按原页计数，分格不重复计数',
+                '0 is off; 1–100 original pages. Panels are not counted separately.'),
+          ),
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             IconButton(
                 tooltip: '-10',
@@ -98,10 +106,6 @@ class _EinkRefreshControlsState extends State<EinkRefreshControls> {
                     ? () => _setInterval(pages + 10)
                     : null),
           ]),
-          Text(
-              ModuStrings.text(context, '0 为关闭，1–100 页；按原页计数，分格不重复计数',
-                  '0 is off; 1–100 original pages. Panels are not counted separately.'),
-              style: Theme.of(context).textTheme.bodySmall),
         ] else
           Text(
               _supported == null

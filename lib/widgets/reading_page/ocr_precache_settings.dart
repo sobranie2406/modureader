@@ -51,8 +51,10 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
                 title: SettingHelpTitle(
                     title: ModuStrings.text(
                         context, '后台预缓存 OCR', 'Background OCR cache'),
-                    description: ModuStrings.text(context, "提前识别当前页及后续页面，加快重排。",
-                        "Recognize the current and following pages in advance for faster reflow.")),
+                    description: ModuStrings.text(
+                        context,
+                        "提前识别当前页及后续页面，加快重排。已缓存的页面自动跳过。",
+                        "Recognize the current and following pages in advance for faster reflow. Cached pages are skipped.")),
                 enabled: Prefs().ocrPrecacheEnabled,
                 pages: Prefs().ocrPrecachePages,
                 pagesLabel: ModuStrings.text(context, '缓存页数', 'Cache pages'),
@@ -87,7 +89,9 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
                     return Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                            '$message\n${cache.running ? ModuStrings.text(context, '正在处理第 ${cache.currentPage! + 1} 页${cache.progress == null ? '' : '（${cache.progress!.$1}/${cache.progress!.$2}）'}', 'Processing page ${cache.currentPage! + 1}${cache.progress == null ? '' : ' (${cache.progress!.$1}/${cache.progress!.$2})'}') : ModuStrings.text(context, "已缓存的页面自动跳过。", "Cached pages are skipped.")}',
+                            cache.running
+                                ? '$message\n${ModuStrings.text(context, '正在处理第 ${cache.currentPage! + 1} 页${cache.progress == null ? '' : '（${cache.progress!.$1}/${cache.progress!.$2}）'}', 'Processing page ${cache.currentPage! + 1}${cache.progress == null ? '' : ' (${cache.progress!.$1}/${cache.progress!.$2})'}')}'
+                                : message,
                             style: Theme.of(context).textTheme.bodySmall));
                   }),
           ]));
