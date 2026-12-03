@@ -52,6 +52,16 @@ void main() {
         }
         if (section == 'reading') {
           expect(find.text('翻译模式'), readerMenu ? findsNothing : findsOneWidget);
+          final lastReadingTimeTile = find.ancestor(
+              of: find.text('显示最后阅读时间'), matching: find.byType(ListTile));
+          final toggle = find.descendant(
+              of: lastReadingTimeTile, matching: find.byType(Switch));
+          expect(tester.widget<Switch>(toggle).value, isTrue);
+          await tester.ensureVisible(toggle);
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          expect(Prefs().showLastReadingTime, isFalse);
+          expect(tester.widget<Switch>(toggle).value, isFalse);
         }
         expect(tester.takeException(), isNull);
       });

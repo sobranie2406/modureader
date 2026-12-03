@@ -10,27 +10,26 @@ import 'package:modu_reader/models/reading_time_deletion.dart';
 import 'package:modu_reader/providers/reading_data_revision.dart';
 import 'package:modu_reader/providers/sync.dart';
 
-typedef BookReadingDay = ({String date, List<String> intervals, int seconds});
+typedef BookReadingDay = ({String date, String? lastReadingTime, int seconds});
 
 class ReadingTimeDao extends BaseDao {
   ReadingTimeDao();
 
   static const String table = 'tb_reading_time';
   static const String dailyBookReadingQuery = '''
-    SELECT day AS date, SUM(reading_time) AS reading_time,
-           GROUP_CONCAT(
-             strftime('%H:%M', start) || '–' ||
-             CASE WHEN DATE(finish) = day THEN strftime('%H:%M', finish)
-                  ELSE strftime('%Y-%m-%d %H:%M', finish) END
-           ) AS intervals
+    SELECT day AS date, reading_time,
+           CASE WHEN DATE(last_finish) = day THEN strftime('%H:%M', last_finish)
+                ELSE strftime('%Y-%m-%d %H:%M', last_finish)
+           END AS last_reading_time
     FROM (
-      SELECT DATE(date) AS day, reading_time,
-             CASE WHEN length(date) > 10 THEN date END AS start,
-             datetime(date, '+' || reading_time || ' seconds') AS finish
+      SELECT DATE(date) AS day, SUM(reading_time) AS reading_time,
+             MAX(CASE WHEN length(date) > 10
+                      THEN datetime(date, '+' || reading_time || ' seconds')
+                 END) AS last_finish
       FROM tb_reading_time WHERE book_id = ?
-      ORDER BY datetime(date), id
+      GROUP BY DATE(date)
     )
-    GROUP BY day ORDER BY 1 DESC
+    ORDER BY day DESC
   ''';
 
   Future<void> insertReadingTime(
@@ -227,14 +226,11 @@ class ReadingTimeDao extends BaseDao {
   }
 
   Future<List<BookReadingDay>> selectReadingTimeByBookId(int bookId) {
-    // Keep the book detail UI daily, even though storage now has independent
-    // sessions. Rendering one row per interval could otherwise grow unbounded.
     return rawQueryList(
       dailyBookReadingQuery,
       mapper: (row) => (
         date: row['date'] as String? ?? '',
-        intervals:
-            (row['intervals'] as String?)?.split(',') ?? const <String>[],
+        lastReadingTime: row['last_reading_time'] as String?,
         seconds: row['reading_time'] as int,
       ),
       arguments: [bookId],

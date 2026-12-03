@@ -299,7 +299,7 @@ void main() {
     final daily = await a.rawQuery(ReadingTimeDao.dailyBookReadingQuery, [1]);
     expect(daily.length, 1);
     expect(daily.single['reading_time'], 70);
-    expect(daily.single['intervals'], '20:16–20:17');
+    expect(daily.single['last_reading_time'], '20:17');
     await a.delete('tb_reading_time');
     await converge();
     expect(await b.query('tb_reading_time'), isEmpty);

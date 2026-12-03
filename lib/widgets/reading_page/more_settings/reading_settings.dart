@@ -720,23 +720,23 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
       );
     }
 
-    /// 书籍详情页「阅读时长」是否展示每次阅读的开始/结束时间区间。
-    Widget showReadingIntervals() {
+    Widget showLastReadingTime() {
       return ListenableBuilder(
         listenable: Prefs(),
         builder: (context, _) {
           return ListTile(
             contentPadding: EdgeInsets.zero,
             title: SettingHelpTitle(
-              title: ModuStrings.text(context, '显示阅读时段', 'Show reading intervals'),
+              title: ModuStrings.text(
+                  context, '显示最后阅读时间', 'Show last reading time'),
               description: ModuStrings.text(
                   context,
-                  '开启后，书籍详情页的每日阅读时长会列出每次阅读的开始与结束时间；关闭时只显示当天总时长。',
-                  'When enabled, the daily reading time on the book detail page lists the start and end time of each session. When disabled, only the daily total is shown.'),
+                  '开启后，书籍数据详情页会显示每天最后一次阅读的结束时间。',
+                  'Show the latest session end time for each day on the book detail page.'),
             ),
             trailing: Switch(
-              value: Prefs().showReadingIntervals,
-              onChanged: (value) => Prefs().showReadingIntervals = value,
+              value: Prefs().showLastReadingTime,
+              onChanged: (value) => Prefs().showLastReadingTime = value,
             ),
           );
         },
@@ -891,7 +891,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           const Divider(height: 20),
           dailyCheckIn(),
           const Divider(height: 20),
-          showReadingIntervals(),
+          showLastReadingTime(),
           const Divider(height: 20),
           ReaderSettingAvailability(
             enabled: !widget.documentMode,
@@ -920,7 +920,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           ReaderMenuGroup(
               padding: const EdgeInsets.all(12), child: dailyCheckIn()),
           ReaderMenuGroup(
-              padding: const EdgeInsets.all(12), child: showReadingIntervals()),
+              padding: const EdgeInsets.all(12), child: showLastReadingTime()),
           ReaderSettingAvailability(
               enabled: !widget.documentMode,
               child: Column(

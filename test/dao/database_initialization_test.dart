@@ -97,7 +97,8 @@ void main() {
     expect(await dao.selectThemes(), hasLength(2));
   });
 
-  test('book history preserves local session times and date-only legacy totals',
+  test(
+      'book history shows the latest daily session end and keeps legacy totals',
       () async {
     final db = await DBHelper().database;
     await db.insert('tb_books', bookRow(1));
@@ -105,21 +106,21 @@ void main() {
       await db.insert(
           'tb_reading_time', {'book_id': 1, 'date': day, 'reading_time': 60});
     }
-    for (final start in [
-      DateTime(2026, 10, 7, 19, 35),
-      DateTime(2026, 10, 7),
-      DateTime(2026, 10, 7, 23, 59, 55)
+    for (final (start, seconds) in [
+      (DateTime(2026, 10, 7, 19, 35), 10),
+      (DateTime(2026, 10, 7), 10),
+      (DateTime(2026, 10, 7, 23, 59, 55), 10),
+      (DateTime(2026, 10, 8, 20), 120),
+      (DateTime(2026, 10, 8, 20, 1), 10),
     ]) {
       await readingTimeDao.insertReadingSession(
-          bookId: 1, readingTime: 10, startedAt: start);
+          bookId: 1, readingTime: seconds, startedAt: start);
     }
     final days = await readingTimeDao.selectReadingTimeByBookId(1);
-    expect(days.map((d) => d.date), ['2026-10-07', '2026-10-06']);
-    expect(days.first.intervals,
-        ['00:00–00:00', '19:35–19:35', '23:59–2026-10-08 00:00']);
-    expect(days.first.seconds, 90);
-    expect(days.last.intervals, isEmpty);
-    expect(days.last.seconds, 60);
+    expect(days.map((d) => d.date), ['2026-10-08', '2026-10-07', '2026-10-06']);
+    expect(days.map((d) => d.lastReadingTime),
+        ['20:02', '2026-10-08 00:00', null]);
+    expect(days.map((d) => d.seconds), [130, 90, 60]);
   });
 
   test(

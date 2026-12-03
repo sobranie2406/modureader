@@ -96,22 +96,24 @@ void main() {
         for (final key in Prefs().prefs.getKeys()) key: Prefs().prefs.get(key),
       };
 
-  test('showReadingIntervals defaults on and survives a settings roundtrip',
+  test('the last reading time preference keeps its existing settings key',
       () async {
     await initialize({});
-    expect(Prefs().showReadingIntervals, isTrue,
-        reason: 'interval display must match the upstream default');
+    expect(Prefs().showLastReadingTime, isTrue);
 
     await initialize({'showReadingIntervals': false});
-    expect(Prefs().showReadingIntervals, isFalse);
+    expect(Prefs().showLastReadingTime, isFalse);
     expect(settingsModuleForKey('showReadingIntervals'), 'reading');
 
+    Prefs().showLastReadingTime = true;
+    expect(Prefs().prefs.getBool('showReadingIntervals'), isTrue);
+    Prefs().showLastReadingTime = false;
     final data = await GlobalSettingsTransfer.decode(
         await GlobalSettingsTransfer.export(Prefs()));
     expect(data['showReadingIntervals']['type'], 'bool');
     await initialize({});
     await GlobalSettingsTransfer.apply(Prefs(), data);
-    expect(Prefs().showReadingIntervals, isFalse);
+    expect(Prefs().showLastReadingTime, isFalse);
   });
 
   for (final (key, minimum) in [

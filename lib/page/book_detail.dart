@@ -757,18 +757,21 @@ class _BookDetailState extends ConsumerState<BookDetail> {
 
     Widget buildMoreDetail() {
       Widget buildReadingDetail() {
+        final readingDays =
+            readingTimeDao.selectReadingTimeByBookId(widget.book.id);
         return ListenableBuilder(
           listenable: Prefs(),
           builder: (context, _) {
-            final showIntervals = Prefs().showReadingIntervals;
+            final showLastReadingTime = Prefs().showLastReadingTime;
             return FutureBuilder<List<BookReadingDay>>(
-              future: readingTimeDao.selectReadingTimeByBookId(widget.book.id),
+              future: readingDays,
               builder: (BuildContext context,
                   AsyncSnapshot<List<BookReadingDay>> snapshot) {
                 if (snapshot.hasData) {
                   final days = snapshot.data!;
                   return Column(
                     children: days.map((day) {
+                      final lastReadingTime = day.lastReadingTime;
                       return Row(
                         children: [
                           Expanded(
@@ -777,8 +780,9 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                               children: [
                                 Text(day.date,
                                     style: const TextStyle(fontSize: 15)),
-                                if (showIntervals && day.intervals.isNotEmpty)
-                                  Text(day.intervals.join(' · '),
+                                if (showLastReadingTime &&
+                                    lastReadingTime != null)
+                                  Text(lastReadingTime,
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodySmall),
