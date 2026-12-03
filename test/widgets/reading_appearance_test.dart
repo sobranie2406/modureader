@@ -32,6 +32,25 @@ void main() {
     Prefs().autoAdjustReadingTheme = true;
   });
 
+  test(
+      'a book can select colours without changing the shared background or night mode',
+      () async {
+    final shared = Prefs();
+    final local = Prefs.forReading('local');
+    await local.setUseBookReadingStyle(true);
+    shared.readingNightMode = true;
+    final palette = theme()..textColor = 'ff543210';
+    selectReadingColorTheme(palette, prefs: local, apply: (_) {});
+    expect(shared.readingNightMode, isTrue);
+    expect(readingThemeForDisplay(local).textColor, 'FFD8D8D8');
+    expect(local.bgimg.type, BgimgType.none);
+    expect(shared.bgimg, image);
+    expect(shared.autoAdjustReadingTheme, isTrue);
+    shared.readingNightMode = false;
+    expect(readingThemeForDisplay(local).textColor, 'ff543210');
+    expect(shared.readTheme.textColor, 'ff123456');
+  });
+
   test('obsolete body override cannot replace the existing style palette',
       () async {
     final prefs = Prefs();

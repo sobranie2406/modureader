@@ -49,6 +49,9 @@ void main() {
           'header': {'font': filename, 'color': '#123456', 'opacity': .7},
           'footer': {'font': 'other.otf', 'fontSize': 14},
         }));
+    final local = Prefs.forReading('independent');
+    await local.setUseBookReadingStyle(true);
+    local.pageCurl = true;
     final events = <String>[];
     final subscription = removedFonts.listen(events.add);
     final changed = await removeInstalledFont(filename, directory: fonts);
@@ -69,6 +72,9 @@ void main() {
       'header': {'font': '', 'color': '#123456', 'opacity': .7},
       'footer': {'font': 'other.otf', 'fontSize': 14},
     });
+    expect(local.readerFontJson, isNull);
+    expect(local.englishFont, isNull);
+    expect(local.pageCurl, isTrue);
     expect(events, [filename]);
     await subscription.cancel();
   });

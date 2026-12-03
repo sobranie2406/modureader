@@ -4,9 +4,11 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:flutter/material.dart';
 
 class ScrollAutoAlignTile extends StatefulWidget {
-  const ScrollAutoAlignTile({super.key, required this.onChanged});
+  const ScrollAutoAlignTile({super.key, this.bookKey, required this.onChanged});
 
   final ValueChanged<bool> onChanged;
+
+  final String? bookKey;
 
   @override
   State<ScrollAutoAlignTile> createState() => _ScrollAutoAlignTileState();
@@ -22,9 +24,10 @@ class _ScrollAutoAlignTileState extends State<ScrollAutoAlignTile> {
                 ModuStrings.text(context, '滚动翻页自动对齐', 'Auto-align scrolling'),
             description: ModuStrings.text(context, "滚动停止时，将文字对齐页面边缘。",
                 "Align text to the page edge when scrolling stops.")),
-        value: Prefs().scrollAutoAlign,
+        value: Prefs.forReading(widget.bookKey).scrollAutoAlign,
         onChanged: (value) {
-          setState(() => Prefs().scrollAutoAlign = value);
+          setState(
+              () => Prefs.forReading(widget.bookKey).scrollAutoAlign = value);
           widget.onChanged(value);
         },
       );

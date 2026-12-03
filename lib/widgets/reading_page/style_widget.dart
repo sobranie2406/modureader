@@ -62,6 +62,7 @@ class StyleWidget extends StatefulWidget {
     super.key,
     required this.themes,
     this.epubPlayerKey,
+    this.bookKey,
     required this.setCurrentPage,
     required this.hideAppBarAndBottomBar,
     this.documentStyle,
@@ -70,6 +71,7 @@ class StyleWidget extends StatefulWidget {
     this.onDocumentSettings,
   });
 
+  final String? bookKey;
   final List<ReadTheme> themes;
   final GlobalKey<EpubPlayerState>? epubPlayerKey;
   final DocumentTextStyle? documentStyle;
@@ -85,15 +87,20 @@ class StyleWidget extends StatefulWidget {
 
 class StyleWidgetState extends State<StyleWidget> {
   late BookStyle bookStyle = _initialStyle();
-  int? currentThemeId = Prefs().readTheme.id;
+  String? get _bookKey => _document
+      ? null
+      : widget.bookKey ?? widget.epubPlayerKey?.currentState?.cssBookKey;
+  Prefs get _stylePrefs => Prefs.forReading(_bookKey);
+  bool _switchingStyle = false;
+  int? get currentThemeId => _stylePrefs.readTheme.id;
   bool get _document => widget.documentStyle != null;
   bool get _enabled =>
-      _document ? !widget.documentSaving : !Prefs().useBookStyles;
+      _document ? !widget.documentSaving : !_stylePrefs.useBookStyles;
 
   BookStyle _initialStyle() {
     final document = widget.documentStyle;
     return document == null
-        ? Prefs().bookStyle
+        ? _stylePrefs.bookStyle
         : BookStyle(
             fontSize: document.size,
             fontWeight: document.weight * 400,
@@ -104,8 +111,42 @@ class StyleWidgetState extends State<StyleWidget> {
   @override
   void didUpdateWidget(covariant StyleWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.documentStyle != oldWidget.documentStyle) {
+    if (widget.documentStyle != oldWidget.documentStyle ||
+        widget.bookKey != oldWidget.bookKey) {
       bookStyle = _initialStyle();
+    }
+  }
+
+  Future<void> _switchStyleScope(bool enabled) async {
+    final bookKey = _bookKey;
+    final prefs = _stylePrefs;
+    final player = widget.epubPlayerKey?.currentState;
+    final previousTurn = prefs.pageTurnStyle;
+    final previousCurl = prefs.pageCurl;
+    setState(() => _switchingStyle = true);
+    try {
+      await prefs.setUseBookReadingStyle(enabled);
+      if (mounted && _bookKey == bookKey) bookStyle = _initialStyle();
+      if (player == null || !player.mounted || player.cssBookKey != bookKey) {
+        return;
+      }
+      player.changeStyle(null);
+      player.changeFont(prefs.font);
+      player.changeEnglishFont(prefs.englishFont);
+      player.refreshReadingTheme();
+      if (previousTurn != prefs.pageTurnStyle ||
+          previousCurl != prefs.pageCurl) {
+        player.changePageTurnStyle(prefs.pageTurnStyle);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text(ModuStrings.text(context, '保存阅读样式失败，请重试。',
+              'Could not save reading style. Please try again.')),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _switchingStyle = false);
     }
   }
 
@@ -121,7 +162,7 @@ class StyleWidgetState extends State<StyleWidget> {
       }));
     } else {
       widget.epubPlayerKey?.currentState?.changeStyle(bookStyle);
-      Prefs().saveBookStyleToPrefs(bookStyle);
+      _stylePrefs.saveBookStyleToPrefs(bookStyle);
     }
   }
 
@@ -145,44 +186,61 @@ class StyleWidgetState extends State<StyleWidget> {
   Widget _textBookStyle(BuildContext context) {
     return ReaderSettingsScrollView(
         child: Column(
+      key: ValueKey((_bookKey, _stylePrefs.usesBookReadingStyle)),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widgetTitle(L10n.of(context).readingPageStyle,
             _document ? null : ReadingSettings.theme,
             onSettings: _document ? widget.onDocumentSettings : null),
+        if (_bookKey != null)
+          SwitchListTile.adaptive(
+            key: const ValueKey('reader-style-only-this-book'),
+            title: Text(ModuStrings.text(
+                context, '仅本书使用独立样式', 'Use a separate style for this book')),
+            subtitle: Text(ModuStrings.text(context, '单独保存字体、排版、翻页方式和配色背景',
+                'Save fonts, layout, page turning and colours for this book')),
+            value: _stylePrefs.usesBookReadingStyle,
+            onChanged: _switchingStyle ? null : _switchStyleScope,
+          ),
         ReaderMenuGroup(padding: const EdgeInsets.all(12), child: sliders()),
         ReaderMenuGroup(
           padding: const EdgeInsets.all(12),
           child: Column(children: [
             fontAndPageTurn(),
-            if (!_document && Prefs().pageTurnStyle == PageTurn.slide)
+            if (!_document && _stylePrefs.pageTurnStyle == PageTurn.slide)
               SwitchListTile(
                 key: const ValueKey('reader-page-curl'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(ModuStrings.text(context, '仿真翻页', 'Page curl')),
-                value: Prefs().pageCurl,
+                value: _stylePrefs.pageCurl,
                 onChanged: (value) {
-                  setState(() => Prefs().pageCurl = value);
+                  setState(() => _stylePrefs.pageCurl = value);
                   widget.epubPlayerKey?.currentState
                       ?.changePageTurnStyle(PageTurn.slide);
                 },
               ),
-            AutoScrollTile(forceScroll: _document),
-            if (!_document && Prefs().pageTurnStyle == PageTurn.scroll) ...[
+            AutoScrollTile(bookKey: _bookKey, forceScroll: _document),
+            if (!_document && _stylePrefs.pageTurnStyle == PageTurn.scroll) ...[
               const SizedBox(height: 16),
-              ContinuousScrollTile(onChanged: (value) {
-                widget.epubPlayerKey?.currentState
-                    ?.changeContinuousScroll(value);
-              }),
+              ContinuousScrollTile(
+                  bookKey: _bookKey,
+                  onChanged: (value) {
+                    widget.epubPlayerKey?.currentState
+                        ?.changeContinuousScroll(value);
+                  }),
               const SizedBox(height: 12),
-              ScrollPagePercentTile(onChanged: (value) {
-                widget.epubPlayerKey?.currentState
-                    ?.changeScrollPagePercent(value);
-              }),
-              ScrollAutoAlignTile(onChanged: (value) {
-                widget.epubPlayerKey?.currentState
-                    ?.changeScrollAutoAlign(value);
-              }),
+              ScrollPagePercentTile(
+                  bookKey: _bookKey,
+                  onChanged: (value) {
+                    widget.epubPlayerKey?.currentState
+                        ?.changeScrollPagePercent(value);
+                  }),
+              ScrollAutoAlignTile(
+                  bookKey: _bookKey,
+                  onChanged: (value) {
+                    widget.epubPlayerKey?.currentState
+                        ?.changeScrollAutoAlign(value);
+                  }),
             ],
             if (!_document) ...[
               const SizedBox(height: 20),
@@ -200,8 +258,9 @@ class StyleWidgetState extends State<StyleWidget> {
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
                   onPressed: () {
-                    widget.setCurrentPage(
-                        BgimgSelector(onChanged: _document ? () {} : null));
+                    widget.setCurrentPage(BgimgSelector(
+                        bookKey: _bookKey,
+                        onChanged: _document ? () {} : null));
                   },
                   icon: const Icon(Icons.arrow_forward_ios),
                   iconAlignment: IconAlignment.end,
@@ -279,7 +338,7 @@ class StyleWidgetState extends State<StyleWidget> {
   Widget fontAndPageTurn() {
     final document = widget.documentStyle;
     final selectedPath = document == null
-        ? Prefs().font.path
+        ? _stylePrefs.font.path
         : document.font.isNotEmpty
             ? document.font
             : document.serif
@@ -304,7 +363,7 @@ class StyleWidgetState extends State<StyleWidget> {
                 ['system', 'serif'].contains(font.name) ? '' : font.path));
       } else {
         widget.epubPlayerKey?.currentState?.changeFont(font);
-        Prefs().font = font;
+        _stylePrefs.font = font;
       }
       if (mounted) setState(() {});
     }
@@ -321,7 +380,7 @@ class StyleWidgetState extends State<StyleWidget> {
     final pageTurn = DropdownMenu<PageTurn>(
       key: const ValueKey('reader-page-turn'),
       label: Text(L10n.of(context).readingPagePageTurningMethod),
-      initialSelection: _document ? PageTurn.scroll : Prefs().pageTurnStyle,
+      initialSelection: _document ? PageTurn.scroll : _stylePrefs.pageTurnStyle,
       enabled: !_document,
       expandedInsets: const EdgeInsets.only(right: 5),
       inputDecorationTheme: InputDecorationTheme(
@@ -331,7 +390,7 @@ class StyleWidgetState extends State<StyleWidget> {
       ),
       onSelected: (PageTurn? value) {
         if (value != null) {
-          setState(() => Prefs().pageTurnStyle = value);
+          setState(() => _stylePrefs.pageTurnStyle = value);
           widget.epubPlayerKey?.currentState?.changePageTurnStyle(value);
         }
       },
@@ -362,11 +421,16 @@ class StyleWidgetState extends State<StyleWidget> {
                 if (font.name == 'newFont') {
                   // Hiding the toolbar disposes this StyleWidget. Keep the reader
                   // key, and apply even when this settings panel is no longer mounted.
-                  final readerKey = widget.epubPlayerKey;
+                  final reader = widget.epubPlayerKey?.currentState;
+                  final prefs = _stylePrefs;
                   widget.hideAppBarAndBottomBar(false);
-                  await importFont(onApplied: (imported) {
-                    readerKey?.currentState?.changeFont(imported);
-                  });
+                  await importFont(
+                      stylePrefs: prefs,
+                      onApplied: (imported) {
+                        if (reader != null && reader.mounted) {
+                          reader.changeFont(imported);
+                        }
+                      });
                   if (mounted) setState(() {});
                   return;
                 } else if (font.name == 'download') {
@@ -424,12 +488,12 @@ class StyleWidgetState extends State<StyleWidget> {
         name: 'follow',
         path: 'follow');
     final choices = [follow, ...fonts().where((font) => font.name != 'book')];
-    final selected = Prefs().englishFont;
+    final selected = _stylePrefs.englishFont;
     if (selected != null && FontModel.deviceFamily(selected.path) != null) {
       choices.add(selected);
     }
     void applyEnglishFont(FontModel? font) {
-      Prefs().englishFont = font;
+      _stylePrefs.englishFont = font;
       widget.epubPlayerKey?.currentState?.changeEnglishFont(font);
       if (mounted) setState(() {});
     }
@@ -458,13 +522,17 @@ class StyleWidgetState extends State<StyleWidget> {
                   .toList(),
               onSelected: (font) async {
                 if (font == null) return;
-                final readerKey = widget.epubPlayerKey;
+                final reader = widget.epubPlayerKey?.currentState;
+                final prefs = _stylePrefs;
                 if (font.name == 'newFont') {
                   widget.hideAppBarAndBottomBar(false);
                   await importFont(
+                      stylePrefs: prefs,
                       target: FontTarget.english,
                       onApplied: (imported) {
-                        readerKey?.currentState?.changeEnglishFont(imported);
+                        if (reader != null && reader.mounted) {
+                          reader.changeEnglishFont(imported);
+                        }
                       });
                 } else if (font.name == 'download') {
                   widget.hideAppBarAndBottomBar(false);
@@ -541,7 +609,7 @@ class StyleWidgetState extends State<StyleWidget> {
               key: const ValueKey('reading-simulated-bold-toggle'),
               button: true,
               toggled: bookStyle.simulateBold,
-              enabled: !Prefs().useBookStyles,
+              enabled: !_stylePrefs.useBookStyles,
               child: SizedBox(
                 width: 108,
                 child: TextButton(
@@ -574,14 +642,14 @@ class StyleWidgetState extends State<StyleWidget> {
                     disabledForegroundColor:
                         colors.onSurface.withValues(alpha: 0.38),
                   ),
-                  onPressed: Prefs().useBookStyles
+                  onPressed: _stylePrefs.useBookStyles
                       ? null
                       : () {
                           setState(() =>
                               bookStyle.simulateBold = !bookStyle.simulateBold);
                           widget.epubPlayerKey?.currentState
                               ?.changeStyle(bookStyle);
-                          Prefs().saveBookStyleToPrefs(bookStyle);
+                          _stylePrefs.saveBookStyleToPrefs(bookStyle);
                         },
                   child: Row(
                     children: [
@@ -713,16 +781,38 @@ class StyleWidgetState extends State<StyleWidget> {
   }
 
   SizedBox themeSelector() {
+    final local = _stylePrefs.usesBookReadingStyle;
+    final selected = _stylePrefs.readTheme;
+    final themes = [...widget.themes];
+    if (local) {
+      final index = themes.indexWhere((theme) => theme.id == selected.id);
+      if (index < 0) {
+        themes.add(selected);
+      } else {
+        themes[index] = selected;
+      }
+    }
+    void editTheme(ReadTheme theme) {
+      widget.setCurrentPage(ThemeChangeWidget(
+        bookKey: _bookKey,
+        readTheme: local ? ReadTheme.fromJson(theme.toJson()) : theme,
+        saveTheme: local ? (_) async {} : null,
+        allowDelete: !local,
+        applyTheme: _document ? (_) {} : null,
+        setCurrentPage: widget.setCurrentPage,
+      ));
+    }
+
     const size = 40.0;
     const paddingSize = 5.0;
     EdgeInsetsGeometry padding = const EdgeInsets.all(paddingSize);
     return SizedBox(
       height: size + paddingSize * 2,
       child: ListView.builder(
-        itemCount: widget.themes.length + 1,
+        itemCount: themes.length + 1,
         scrollDirection: Axis.horizontal,
         itemBuilder: (context, index) {
-          if (index == widget.themes.length) {
+          if (index == themes.length) {
             // add a new theme
             return Padding(
               padding: padding,
@@ -738,19 +828,12 @@ class StyleWidgetState extends State<StyleWidget> {
                   ),
                   child: InkWell(
                     onTap: () async {
-                      int currId = await themeDao.insertTheme(ReadTheme(
+                      final theme = ReadTheme(
                           backgroundColor: 'ff121212',
                           textColor: 'ffcccccc',
-                          backgroundImagePath: ''));
-                      widget.setCurrentPage(ThemeChangeWidget(
-                        applyTheme: _document ? (_) {} : null,
-                        readTheme: ReadTheme(
-                            id: currId,
-                            backgroundColor: 'ff121212',
-                            textColor: 'ffcccccc',
-                            backgroundImagePath: ''),
-                        setCurrentPage: widget.setCurrentPage,
-                      ));
+                          backgroundImagePath: '');
+                      if (!local) theme.id = await themeDao.insertTheme(theme);
+                      if (mounted) editTheme(theme);
                     },
                     child: Icon(Icons.add,
                         size: size / 2,
@@ -764,55 +847,35 @@ class StyleWidgetState extends State<StyleWidget> {
             child: Container(
               padding: padding,
               decoration: BoxDecoration(
-                color: Color(
-                    int.parse('0x${widget.themes[index].backgroundColor}')),
+                color: Color(int.parse('0x${themes[index].backgroundColor}')),
                 borderRadius: BorderRadius.circular(50),
                 border: Border.all(
-                  color: widget.themes[index].id == currentThemeId
+                  color: themes[index].id == currentThemeId
                       ? Theme.of(context).primaryColor
                       : Colors.black45,
-                  width: widget.themes[index].id == currentThemeId ? 3 : 1,
+                  width: themes[index].id == currentThemeId ? 3 : 1,
                 ),
               ),
               height: size,
               width: size,
               child: InkWell(
                 onTap: () {
-                  selectReadingColorTheme(widget.themes[index], prefs: Prefs(),
+                  selectReadingColorTheme(themes[index], prefs: _stylePrefs,
                       apply: (theme) {
                     if (!_document) {
                       widget.epubPlayerKey?.currentState?.changeTheme(theme);
                       widget.epubPlayerKey?.currentState?.changeBgimgEffect();
                     }
                   });
-                  setState(() {
-                    currentThemeId = widget.themes[index].id;
-                  });
+                  setState(() {});
                 },
-                onSecondaryTap: () {
-                  setState(() {
-                    widget.setCurrentPage(ThemeChangeWidget(
-                      applyTheme: _document ? (_) {} : null,
-                      readTheme: widget.themes[index],
-                      setCurrentPage: widget.setCurrentPage,
-                    ));
-                  });
-                },
-                onLongPress: () {
-                  setState(() {
-                    widget.setCurrentPage(ThemeChangeWidget(
-                      applyTheme: _document ? (_) {} : null,
-                      readTheme: widget.themes[index],
-                      setCurrentPage: widget.setCurrentPage,
-                    ));
-                  });
-                },
+                onSecondaryTap: () => editTheme(themes[index]),
+                onLongPress: () => editTheme(themes[index]),
                 child: Center(
                   child: Text(
                     "A",
                     style: TextStyle(
-                      color: Color(
-                          int.parse('0x${widget.themes[index].textColor}')),
+                      color: Color(int.parse('0x${themes[index].textColor}')),
                       fontSize: size / 3,
                       fontWeight: FontWeight.bold,
                     ),
@@ -832,11 +895,13 @@ class ThemeChangeWidget extends StatefulWidget {
     super.key,
     required this.readTheme,
     required this.setCurrentPage,
+    this.bookKey,
     this.saveTheme,
     this.applyTheme,
     this.allowDelete = true,
   });
 
+  final String? bookKey;
   final ReadTheme readTheme;
   final Function setCurrentPage;
   final Future<void> Function(ReadTheme)? saveTheme;
@@ -872,7 +937,8 @@ class _ThemeChangeWidgetState extends State<ThemeChangeWidget> {
         readTheme.textColor = updated.textColor;
       });
       selectReadingColorTheme(updated,
-          prefs: Prefs(), clearBackgroundImage: background, apply: (theme) {
+          prefs: Prefs.forReading(widget.bookKey),
+          clearBackgroundImage: background, apply: (theme) {
         if (widget.applyTheme != null) {
           widget.applyTheme!(theme);
         } else {

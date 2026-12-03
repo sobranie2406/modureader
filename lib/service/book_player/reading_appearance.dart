@@ -39,7 +39,7 @@ void selectReadingColorTheme(
   required void Function(ReadTheme) apply,
   bool clearBackgroundImage = true,
 }) {
-  prefs.readingNightMode = false;
+  if (!prefs.usesBookReadingStyle) prefs.readingNightMode = false;
   prefs.autoAdjustReadingTheme = false;
   if (clearBackgroundImage) {
     prefs.bgimg = prefs.bgimg
@@ -54,7 +54,7 @@ void selectReadingBackground(
   required Prefs prefs,
   required void Function() apply,
 }) {
-  prefs.readingNightMode = false;
+  if (!prefs.usesBookReadingStyle) prefs.readingNightMode = false;
   prefs.autoAdjustReadingTheme = false;
   prefs.bgimg = image;
   apply();

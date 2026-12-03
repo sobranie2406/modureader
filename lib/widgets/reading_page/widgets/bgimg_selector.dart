@@ -19,14 +19,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 class BgimgSelector extends ConsumerStatefulWidget {
-  const BgimgSelector({super.key, this.onChanged});
+  const BgimgSelector({super.key, this.bookKey, this.onChanged});
   final VoidCallback? onChanged;
+
+  final String? bookKey;
 
   @override
   ConsumerState<ConsumerStatefulWidget> createState() => _BgimgSelectorState();
 }
 
 class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
+  Prefs get _stylePrefs => Prefs.forReading(widget.bookKey);
   void _apply() {
     if (widget.onChanged != null) {
       widget.onChanged!();
@@ -57,7 +60,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
 
   void applyBgimg(BgimgModel bgimgModel, {bool useNight = false}) {
     // Save user's selected mode, preserve existing blur and opacity
-    final current = Prefs().bgimg;
+    final current = _stylePrefs.bgimg;
     final updatedBgimg = bgimgModel.copyWith(
       selectedMode: useNight ? BgimgThemeMode.night : BgimgThemeMode.day,
       blur: (current.path == bgimgModel.path) ? current.blur : bgimgModel.blur,
@@ -69,7 +72,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
   }
 
   void _selectBackground(BgimgModel image) {
-    selectReadingBackground(image, prefs: Prefs(), apply: () {
+    selectReadingBackground(image, prefs: _stylePrefs, apply: () {
       _apply();
     });
   }
@@ -301,7 +304,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
                         await FileImage(File(nightPath)).evict();
 
                         // If this background is currently in use, re-apply to refresh display
-                        if (Prefs().bgimg.path == bgimgModel.path) {
+                        if (_stylePrefs.bgimg.path == bgimgModel.path) {
                           epubPlayerKey.currentState?.changeStyle(null);
                         }
                       },
@@ -453,7 +456,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
   @override
   Widget build(BuildContext context) {
     final bgimgList = ref.watch(bgimgProvider);
-    final currentBgimg = Prefs().bgimg;
+    final currentBgimg = _stylePrefs.bgimg;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10.0),
       child: Column(
@@ -461,7 +464,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
           ReaderMenuGroup(
               margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: _buildBgimgFitSelector(context)),
-          if (Prefs().autoAdjustReadingTheme)
+          if (_stylePrefs.autoAdjustReadingTheme)
             Padding(
               padding: const EdgeInsets.all(8),
               child: SettingHelp(
@@ -537,11 +540,11 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
           Expanded(
             child: AnxSegmentedButton<BgimgFitEnum>(
               segments: items,
-              selected: {Prefs().bgimgFit},
+              selected: {_stylePrefs.bgimgFit},
               showSelectedIcon: false,
               onSelectionChanged: (value) {
                 final fit = value.first;
-                Prefs().bgimgFit = fit;
+                _stylePrefs.bgimgFit = fit;
                 _apply();
               },
             ),
@@ -552,7 +555,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
   }
 
   Widget _buildBlurOpacityControls(BuildContext context) {
-    final bgimg = Prefs().bgimg;
+    final bgimg = _stylePrefs.bgimg;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 8.0),
       child: Column(
@@ -574,7 +577,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
                   divisions: 40,
                   label: bgimg.blur.toStringAsFixed(1),
                   onChanged: (value) {
-                    Prefs().bgimg = Prefs().bgimg.copyWith(blur: value);
+                    _stylePrefs.bgimg = _stylePrefs.bgimg.copyWith(blur: value);
                     _apply();
                   },
                 ),
@@ -606,7 +609,8 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
                   divisions: 18,
                   label: '${(bgimg.opacity * 100).round()}%',
                   onChanged: (value) {
-                    Prefs().bgimg = Prefs().bgimg.copyWith(opacity: value);
+                    _stylePrefs.bgimg =
+                        _stylePrefs.bgimg.copyWith(opacity: value);
                     _apply();
                   },
                 ),

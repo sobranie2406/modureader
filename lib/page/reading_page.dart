@@ -146,7 +146,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       Prefs().autoScrollEnabled &&
       !_quickMarkActive &&
       (isReflowActive ||
-          (Prefs().pageTurnStyle == PageTurn.scroll &&
+          (epubPlayerKey.currentState?.stylePrefs.pageTurnStyle ==
+                  PageTurn.scroll &&
               !isReflowReading &&
               epubPlayerKey.currentState?.supportsDocumentImages == false));
 
@@ -1397,6 +1398,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     if (!mounted || bottomBarOffstage) return;
     setState(() {
       _currentPage = StyleWidget(
+        bookKey: epubPlayerKey.currentState?.cssBookKey,
         themes: themes,
         epubPlayerKey: epubPlayerKey,
         setCurrentPage: (Widget page) {

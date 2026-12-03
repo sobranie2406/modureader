@@ -4,16 +4,19 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:flutter/material.dart';
 
 class ScrollPagePercentTile extends StatefulWidget {
-  const ScrollPagePercentTile({super.key, required this.onChanged});
+  const ScrollPagePercentTile(
+      {super.key, this.bookKey, required this.onChanged});
 
   final ValueChanged<int> onChanged;
+
+  final String? bookKey;
 
   @override
   State<ScrollPagePercentTile> createState() => _ScrollPagePercentTileState();
 }
 
 class _ScrollPagePercentTileState extends State<ScrollPagePercentTile> {
-  late int _percent = Prefs().scrollPagePercent;
+  late int _percent = Prefs.forReading(widget.bookKey).scrollPagePercent;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +45,7 @@ class _ScrollPagePercentTileState extends State<ScrollPagePercentTile> {
           onChanged: (value) => setState(() => _percent = value.round()),
           onChangeEnd: (value) {
             final percent = value.round();
-            Prefs().scrollPagePercent = percent;
+            Prefs.forReading(widget.bookKey).scrollPagePercent = percent;
             widget.onChanged(percent);
           },
         ),

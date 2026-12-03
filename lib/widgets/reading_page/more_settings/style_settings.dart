@@ -69,9 +69,11 @@ class StyleSettings extends StatefulWidget {
       {super.key,
       this.documentStyle,
       this.saveDocumentStyle,
+      this.bookKey,
       this.readerMenu = false});
   final DocumentTextStyle? documentStyle;
   final Future<void> Function(DocumentTextStyle)? saveDocumentStyle;
+  final String? bookKey;
   final bool readerMenu;
 
   @override
@@ -79,6 +81,7 @@ class StyleSettings extends StatefulWidget {
 }
 
 class _StyleSettingsState extends State<StyleSettings> {
+  Prefs get _stylePrefs => Prefs.forReading(widget.bookKey);
   bool get _document => widget.documentStyle != null;
   double get _readerWidth => MediaQuery.sizeOf(context).width;
   int _alignmentRevision = 0;
@@ -86,7 +89,7 @@ class _StyleSettingsState extends State<StyleSettings> {
   Future<void> _saveBookStyle(BookStyle value, {String? field}) async {
     if (!_document) {
       epubPlayerKey.currentState?.changeStyle(value);
-      Prefs().saveBookStyleToPrefs(value);
+      _stylePrefs.saveBookStyleToPrefs(value);
       return;
     }
     try {
@@ -114,18 +117,18 @@ class _StyleSettingsState extends State<StyleSettings> {
         title: SettingHelpTitle(
             title: L10n.of(context).useBookStyles,
             description: L10n.of(context).useBookStylesDescription),
-        value: Prefs().useBookStyles,
+        value: _stylePrefs.useBookStyles,
         onChanged: (bool value) {
           setState(() {
-            Prefs().useBookStyles = value;
-            epubPlayerKey.currentState?.changeStyle(Prefs().bookStyle);
+            _stylePrefs.useBookStyles = value;
+            epubPlayerKey.currentState?.changeStyle(_stylePrefs.bookStyle);
           });
         },
       );
     }
 
     Widget textIndent(BookStyle bookStyle, StateSetter setState) {
-      bool enabled = !_document && !Prefs().useBookStyles;
+      bool enabled = !_document && !_stylePrefs.useBookStyles;
       return StyleSlider(
         icon: Icons.format_indent_increase,
         label: L10n.of(context).readingPageIndent,
@@ -148,12 +151,14 @@ class _StyleSettingsState extends State<StyleSettings> {
 
     Widget sideMarginSlider(BookStyle bookStyle, StateSetter setState) {
       return StyleSlider(
-        icon: !_document && Prefs().writingMode == WritingModeEnum.verticalRl
-            ? Bootstrap.arrows_vertical
-            : Bootstrap.arrows,
-        label: !_document && Prefs().writingMode == WritingModeEnum.verticalRl
-            ? L10n.of(context).readingPageVerticleMargin
-            : L10n.of(context).readingPageSideMargin,
+        icon:
+            !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
+                ? Bootstrap.arrows_vertical
+                : Bootstrap.arrows,
+        label:
+            !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
+                ? L10n.of(context).readingPageVerticleMargin
+                : L10n.of(context).readingPageSideMargin,
         value: bookStyle.sideMargin,
         onChanged: (double value) {
           setState(() {
@@ -173,7 +178,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     }
 
     Widget letterSpacingSlider(BookStyle bookStyle, StateSetter setState) {
-      bool enabled = _document || !Prefs().useBookStyles;
+      bool enabled = _document || !_stylePrefs.useBookStyles;
       return StyleSlider(
         icon: Icons.compare_arrows,
         label: L10n.of(context).readingPageLetterSpacing,
@@ -197,7 +202,7 @@ class _StyleSettingsState extends State<StyleSettings> {
 
     Row topBottomMarginSlider(BookStyle bookStyle, StateSetter setState) {
       return Row(children: [
-        !_document && Prefs().writingMode == WritingModeEnum.verticalRl
+        !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
             ? IconAndText(
                 icon: const Icon(Bootstrap.chevron_bar_right),
                 text: L10n.of(context).readingPageRightMargin,
@@ -225,7 +230,7 @@ class _StyleSettingsState extends State<StyleSettings> {
             label: (bookStyle.topMargin / 20).toStringAsFixed(0),
           ),
         ),
-        !_document && Prefs().writingMode == WritingModeEnum.verticalRl
+        !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
             ? IconAndText(
                 icon: const Icon(Bootstrap.chevron_bar_left),
                 text: L10n.of(context).readingPageLeftMargin,
@@ -257,7 +262,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     }
 
     Widget headingFontSizeSlider(BookStyle bookStyle, StateSetter setState) {
-      bool enabled = !_document && !Prefs().useBookStyles;
+      bool enabled = !_document && !_stylePrefs.useBookStyles;
       return StyleSlider(
         icon: Icons.title,
         label: L10n.of(context).headingFontSize,
@@ -321,12 +326,12 @@ class _StyleSettingsState extends State<StyleSettings> {
                       widget.documentStyle!.justify,
                       _alignmentRevision
                     )
-                  : Prefs().textAlignment),
+                  : _stylePrefs.textAlignment),
               initialSelection: _document
                   ? TextAlignmentEnum.fromCode(
                       widget.documentStyle!.textAlignment ??
                           (widget.documentStyle!.justify ? 'justify' : 'left'))
-                  : Prefs().textAlignment,
+                  : _stylePrefs.textAlignment,
               inputDecorationTheme: InputDecorationTheme(
                 isDense: false,
                 border: InputBorder.none,
@@ -355,8 +360,9 @@ class _StyleSettingsState extends State<StyleSettings> {
                     return;
                   }
                   setState(() {
-                    Prefs().textAlignment = value;
-                    epubPlayerKey.currentState?.changeStyle(Prefs().bookStyle);
+                    _stylePrefs.textAlignment = value;
+                    epubPlayerKey.currentState
+                        ?.changeStyle(_stylePrefs.bookStyle);
                   });
                 }
               },
@@ -369,7 +375,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     Widget sliders() {
       final document = widget.documentStyle;
       BookStyle bookStyle = document == null
-          ? Prefs().bookStyle
+          ? _stylePrefs.bookStyle
           : BookStyle(
               sideMargin: (document.margin / _readerWidth * 100).clamp(0, 20),
               topMargin: document.padding.top,

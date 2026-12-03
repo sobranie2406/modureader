@@ -24,8 +24,12 @@ import 'reader_setting_availability.dart';
 
 class ReadingMoreSettings extends StatefulWidget {
   const ReadingMoreSettings(
-      {super.key, this.documentMode = false, this.readerMenu = false});
+      {super.key,
+      this.documentMode = false,
+      this.bookKey,
+      this.readerMenu = false});
   final bool documentMode;
+  final String? bookKey;
   final bool readerMenu;
 
   @override
@@ -33,6 +37,7 @@ class ReadingMoreSettings extends StatefulWidget {
 }
 
 class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
+  Prefs get _stylePrefs => Prefs.forReading(widget.bookKey);
   final isReading =
       epubPlayerKey.currentState != null && epubPlayerKey.currentState!.mounted;
 
@@ -164,13 +169,12 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                         icon: const Icon(EvaIcons.book_open),
                       ),
                     ],
-                    selected: {Prefs().bookStyle.maxColumnCount},
+                    selected: {_stylePrefs.bookStyle.maxColumnCount},
                     onSelectionChanged: (value) {
                       setState(() {
-                        final newBookStyle = Prefs()
-                            .bookStyle
+                        final newBookStyle = _stylePrefs.bookStyle
                             .copyWith(maxColumnCount: value.first);
-                        Prefs().saveBookStyleToPrefs(newBookStyle);
+                        _stylePrefs.saveBookStyleToPrefs(newBookStyle);
                         epubPlayerKey.currentState?.changeStyle(newBookStyle);
                       });
                     },
@@ -195,12 +199,12 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(width: 8),
                 Text(
-                  '${Prefs().bookStyle.columnThreshold.toInt()}px',
+                  '${_stylePrefs.bookStyle.columnThreshold.toInt()}px',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
-            if (Prefs().bookStyle.maxColumnCount == 0)
+            if (_stylePrefs.bookStyle.maxColumnCount == 0)
               Text(
                 L10n.of(context).readingPageColumnThresholdTip,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -208,17 +212,17 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     ),
               ),
             Slider(
-              value: Prefs().bookStyle.columnThreshold,
+              value: _stylePrefs.bookStyle.columnThreshold,
               min: 400,
               max: 1200,
               divisions: 40,
-              label: '${Prefs().bookStyle.columnThreshold.toInt()}px',
-              onChanged: Prefs().bookStyle.maxColumnCount == 0
+              label: '${_stylePrefs.bookStyle.columnThreshold.toInt()}px',
+              onChanged: _stylePrefs.bookStyle.maxColumnCount == 0
                   ? (value) {
                       setState(() {
-                        final newBookStyle =
-                            Prefs().bookStyle.copyWith(columnThreshold: value);
-                        Prefs().saveBookStyleToPrefs(newBookStyle);
+                        final newBookStyle = _stylePrefs.bookStyle
+                            .copyWith(columnThreshold: value);
+                        _stylePrefs.saveBookStyleToPrefs(newBookStyle);
                         epubPlayerKey.currentState?.changeStyle(newBookStyle);
                       });
                     }
@@ -260,13 +264,13 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                         icon: const Icon(Bootstrap.arrows),
                       ),
                     ],
-                    selected: {Prefs().writingMode},
+                    selected: {_stylePrefs.writingMode},
                     onSelectionChanged: (value) {
                       setState(() {
                         final newBookStyle =
-                            Prefs().bookStyle.copyWith(maxColumnCount: 1);
-                        Prefs().saveBookStyleToPrefs(newBookStyle);
-                        Prefs().writingMode = value.first;
+                            _stylePrefs.bookStyle.copyWith(maxColumnCount: 1);
+                        _stylePrefs.saveBookStyleToPrefs(newBookStyle);
+                        _stylePrefs.writingMode = value.first;
                         epubPlayerKey.currentState?.changeStyle(newBookStyle);
                       });
                     },
@@ -282,9 +286,9 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                   context,
                   '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
                   'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
-              value: Prefs().verticalRedFrame,
+              value: _stylePrefs.verticalRedFrame,
               onChanged: (value) {
-                setState(() => Prefs().verticalRedFrame = value);
+                setState(() => _stylePrefs.verticalRedFrame = value);
                 epubPlayerKey.currentState?.changeReadingInfo();
               },
             ),
@@ -777,22 +781,23 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                         ),
                       ],
                       selected: {
-                        Prefs().codeHighlightTheme == CodeHighlightThemeEnum.off
+                        _stylePrefs.codeHighlightTheme ==
+                                CodeHighlightThemeEnum.off
                             ? 'off'
-                            : Prefs().codeHighlightTheme.isLight
+                            : _stylePrefs.codeHighlightTheme.isLight
                                 ? 'light'
                                 : 'dark'
                       },
                       onSelectionChanged: (value) {
                         setState(() {
                           if (value.first == 'off') {
-                            Prefs().codeHighlightTheme =
+                            _stylePrefs.codeHighlightTheme =
                                 CodeHighlightThemeEnum.off;
                           } else if (value.first == 'light') {
-                            Prefs().codeHighlightTheme =
+                            _stylePrefs.codeHighlightTheme =
                                 CodeHighlightThemeEnum.defaultTheme;
                           } else {
-                            Prefs().codeHighlightTheme =
+                            _stylePrefs.codeHighlightTheme =
                                 CodeHighlightThemeEnum.vsDark;
                           }
                           epubPlayerKey.currentState?.changeStyle(null);
@@ -803,10 +808,11 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                 ],
               ),
               // Detailed theme selection (only show if not off)
-              if (Prefs().codeHighlightTheme != CodeHighlightThemeEnum.off) ...[
+              if (_stylePrefs.codeHighlightTheme !=
+                  CodeHighlightThemeEnum.off) ...[
                 const SizedBox(height: 16),
                 // Light themes section
-                if (Prefs().codeHighlightTheme.isLight) ...[
+                if (_stylePrefs.codeHighlightTheme.isLight) ...[
                   Text(L10n.of(context).codeHighlightLightThemes,
                       style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 8),
@@ -814,14 +820,15 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     spacing: 8,
                     runSpacing: 8,
                     children: lightThemes.map((theme) {
-                      final isSelected = Prefs().codeHighlightTheme == theme;
+                      final isSelected =
+                          _stylePrefs.codeHighlightTheme == theme;
                       return ChoiceChip(
                         label: Text(theme.displayName),
                         selected: isSelected,
                         onSelected: (selected) {
                           if (selected) {
                             setState(() {
-                              Prefs().codeHighlightTheme = theme;
+                              _stylePrefs.codeHighlightTheme = theme;
                               epubPlayerKey.currentState?.changeStyle(null);
                             });
                           }
@@ -831,7 +838,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                   ),
                 ],
                 // Dark themes section
-                if (Prefs().codeHighlightTheme.isDark) ...[
+                if (_stylePrefs.codeHighlightTheme.isDark) ...[
                   Text(L10n.of(context).codeHighlightDarkThemes,
                       style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 8),
@@ -839,14 +846,15 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     spacing: 8,
                     runSpacing: 8,
                     children: darkThemes.map((theme) {
-                      final isSelected = Prefs().codeHighlightTheme == theme;
+                      final isSelected =
+                          _stylePrefs.codeHighlightTheme == theme;
                       return ChoiceChip(
                         label: Text(theme.displayName),
                         selected: isSelected,
                         onSelected: (selected) {
                           if (selected) {
                             setState(() {
-                              Prefs().codeHighlightTheme = theme;
+                              _stylePrefs.codeHighlightTheme = theme;
                               epubPlayerKey.currentState?.changeStyle(null);
                             });
                           }

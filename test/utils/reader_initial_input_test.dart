@@ -19,6 +19,44 @@ void main() {
   });
   tearDown(() => Server().stop());
 
+  test(
+      'initial render loads the book style snapshot and preserves global settings',
+      () async {
+    final shared = Prefs();
+    shared.font = FontModel.device('Shared');
+    final a = Prefs.forReading('A');
+    final b = Prefs.forReading('B');
+    await a.setUseBookReadingStyle(true);
+    a.font = FontModel.device('First book');
+    a.verticalRedFrame = true;
+    a.scrollPagePercent = 95;
+    final titleSize = shared.bookStyle.fontSize + 0.3;
+    await a.saveBookStyleToPrefs(a.bookStyle.copyWith(fontSize: titleSize));
+    shared.englishFont = FontModel.device('Latin');
+    shared.pageCurl = true;
+    Map<String, dynamic> initial(String book) => jsonDecode(Uri.parse(
+            generateUrl('https://example.test/book.epub', '', cssBookKey: book))
+        .queryParameters['style']!);
+    expect(initial('A'), containsPair('fontPath', 'device:First book'));
+    expect(initial('A'), containsPair('fontSize', titleSize));
+    expect(initial('A')['scrollPagePercent'], 95);
+    expect(initial('A')['verticalRedFrame'], isTrue);
+    expect(initial('A')['englishFontPath'], isNull);
+    expect(initial('A')['pageCurl'], isFalse);
+    expect(initial('B')['englishFontPath'], 'device:Latin');
+    expect(initial('B')['pageCurl'], isTrue);
+    expect(b.font.path, 'device:Shared');
+    final backup = await shared.buildPrefsBackupMap();
+    expect(
+        backup.keys.any((key) => key.startsWith(Prefs.bookReadingStylePrefix)),
+        isFalse);
+    await a.setUseBookReadingStyle(false);
+    expect(initial('A'), initial('B'));
+    await a.setUseBookReadingStyle(true);
+    await shared.prefs.reload();
+    expect(initial('A')['fontPath'], 'device:First book');
+  });
+
   test('body classification is only requested by explicit import metadata work',
       () {
     Map<String, String> params(

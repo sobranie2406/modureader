@@ -35,6 +35,7 @@ Future<List<PlatformFile>> discoverFontFiles(Directory directory) async {
 Future<void> importFont({
   void Function(FontModel)? onApplied,
   FontTarget target = FontTarget.body,
+  Prefs? stylePrefs,
   bool folder = false,
 }) async {
   final mobileFolder = folder && (Platform.isAndroid || Platform.isIOS);
@@ -80,6 +81,7 @@ Future<void> importFont({
         serverPort: Server().port,
         onApplied: onApplied,
         target: target,
+        stylePrefs: stylePrefs,
         applySingle: !folder);
     final context = navigatorKey.currentContext;
     if (context != null && context.mounted) {
@@ -119,6 +121,7 @@ Future<FontImportResult> importFontFiles(
   required int serverPort,
   void Function(FontModel)? onApplied,
   FontTarget target = FontTarget.body,
+  Prefs? stylePrefs,
   bool applySingle = true,
 }) async {
   files = files.toList();
@@ -165,10 +168,8 @@ Future<FontImportResult> importFontFiles(
     }
   }
   if (selected != null && applySingle && files.length == 1) {
-    final prefs = Prefs();
-    final key = target == FontTarget.english ? 'englishFont' : 'font';
-    if (await prefs.prefs.setString(key, selected.toJson())) {
-      prefs.notifyExternalChange();
+    if (await (stylePrefs ?? Prefs()).saveImportedReaderFont(selected,
+        english: target == FontTarget.english)) {
       applied = true;
       onApplied?.call(selected);
     } else {

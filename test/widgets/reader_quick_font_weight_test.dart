@@ -45,6 +45,7 @@ void main() {
 
   Future<void> show(WidgetTester tester,
       {Locale locale = const Locale('en'),
+      String? bookKey,
       double scale = 1,
       Brightness brightness = Brightness.light}) async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -62,6 +63,7 @@ void main() {
         body: SizedBox(
           height: 420,
           child: StyleWidget(
+            bookKey: bookKey,
             themes: const [],
             epubPlayerKey: GlobalKey<EpubPlayerState>(),
             setCurrentPage: (_) {},
@@ -80,6 +82,37 @@ void main() {
   Finder weight() => find.byKey(const ValueKey('reading-font-weight-slider'));
   Finder simulated() =>
       find.byKey(const ValueKey('reading-simulated-bold-toggle'));
+
+  testWidgets(
+      'book style switch isolates changes and restores the saved choice',
+      (tester) async {
+    final scope = find.byKey(const ValueKey('reader-style-only-this-book'));
+    Future<void> toggle() async {
+      await tester.tap(scope);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> setWeight(double value) async {
+      tester.widget<Slider>(weight()).onChanged!(value);
+      await tester.pumpAndSettle();
+    }
+
+    double current() => tester.widget<Slider>(weight()).value;
+
+    await show(tester, bookKey: 'first');
+    expect(tester.widget<SwitchListTile>(scope).value, isFalse);
+    await toggle();
+    await setWeight(1.5);
+    await show(tester, bookKey: 'second');
+    expect(current(), 1);
+    await setWeight(1.2);
+    await show(tester, bookKey: 'first');
+    expect(current(), 1.5);
+    await toggle();
+    expect(current(), 1.2);
+    await toggle();
+    expect(current(), 1.5);
+  });
 
   testWidgets('boldness slider is between font size and line spacing',
       (tester) async {

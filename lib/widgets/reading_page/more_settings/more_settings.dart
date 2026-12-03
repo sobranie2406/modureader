@@ -76,9 +76,12 @@ class _ReaderMoreSettingsState extends State<ReaderMoreSettings> {
                 child: TabBarView(children: [
                   ReaderSettingsScrollView(
                       child: ReadingMoreSettings(
-                          readerMenu: true, documentMode: _document)),
+                          bookKey: _document ? null : bookKey,
+                          readerMenu: true,
+                          documentMode: _document)),
                   ReaderSettingsScrollView(
                       child: StyleSettings(
+                          bookKey: _document ? null : bookKey,
                           readerMenu: true,
                           documentStyle: _documentStyle,
                           saveDocumentStyle: _save)),
@@ -91,7 +94,9 @@ class _ReaderMoreSettingsState extends State<ReaderMoreSettings> {
                   )),
                   ReaderSettingsScrollView(
                       child: OtherSettings(
-                          readerMenu: true, documentMode: _document)),
+                          bookKey: _document ? null : bookKey,
+                          readerMenu: true,
+                          documentMode: _document)),
                 ]))),
       ]),
     );

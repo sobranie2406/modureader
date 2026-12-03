@@ -53,9 +53,14 @@ class _InstalledFontsPageState extends ConsumerState<InstalledFontsPage> {
       ref.invalidate(fontPreviewProvider);
       final reader = epubPlayerKey.currentState;
       if (reader != null && reader.mounted) {
-        if (changed.contains('font')) reader.changeFont(Prefs().font);
-        if (changed.contains('englishFont')) {
-          reader.changeEnglishFont(Prefs().englishFont);
+        final prefs = reader.stylePrefs;
+        final localChanged = prefs.usesBookReadingStyle &&
+            changed.contains(Prefs.bookReadingStylePrefix + reader.cssBookKey);
+        if (changed.contains('font') || localChanged) {
+          reader.changeFont(prefs.font);
+        }
+        if (changed.contains('englishFont') || localChanged) {
+          reader.changeEnglishFont(prefs.englishFont);
         }
       }
     } catch (_) {

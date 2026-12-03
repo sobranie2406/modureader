@@ -28,8 +28,10 @@ class OtherSettings extends StatefulWidget {
       {super.key,
       this.showKeyboardShortcuts = false,
       this.documentMode = false,
+      this.bookKey,
       this.readerMenu = false});
   final bool documentMode;
+  final String? bookKey;
   final bool readerMenu;
 
   final bool showKeyboardShortcuts;
@@ -39,6 +41,7 @@ class OtherSettings extends StatefulWidget {
 }
 
 class _OtherSettingsState extends State<OtherSettings> {
+  Prefs get _stylePrefs => Prefs.forReading(widget.bookKey);
   @override
   Widget build(BuildContext context) {
     Widget ebookOnly(Widget child) =>
@@ -271,10 +274,12 @@ class _OtherSettingsState extends State<OtherSettings> {
             description:
                 L10n.of(context).readingPageAutoAdjustReadingThemeTips),
         trailing: Switch(
-          value: Prefs().autoAdjustReadingTheme,
+          value: _stylePrefs.autoAdjustReadingTheme,
           onChanged: (bool value) => setState(() {
-            Prefs().readingNightMode = false;
-            Prefs().autoAdjustReadingTheme = value;
+            if (!_stylePrefs.usesBookReadingStyle) {
+              Prefs().readingNightMode = false;
+            }
+            _stylePrefs.autoAdjustReadingTheme = value;
             epubPlayerKey.currentState?.refreshReadingTheme();
           }),
         ),
@@ -379,16 +384,22 @@ class _OtherSettingsState extends State<OtherSettings> {
               ),
           ]),
           group([
-            if (!widget.documentMode) const AutoScrollTile(),
-            ebookOnly(ContinuousScrollTile(onChanged: (value) {
-              epubPlayerKey.currentState?.changeContinuousScroll(value);
-            })),
-            ebookOnly(ScrollPagePercentTile(onChanged: (value) {
-              epubPlayerKey.currentState?.changeScrollPagePercent(value);
-            })),
-            ebookOnly(ScrollAutoAlignTile(onChanged: (value) {
-              epubPlayerKey.currentState?.changeScrollAutoAlign(value);
-            })),
+            if (!widget.documentMode) AutoScrollTile(bookKey: widget.bookKey),
+            ebookOnly(ContinuousScrollTile(
+                bookKey: widget.bookKey,
+                onChanged: (value) {
+                  epubPlayerKey.currentState?.changeContinuousScroll(value);
+                })),
+            ebookOnly(ScrollPagePercentTile(
+                bookKey: widget.bookKey,
+                onChanged: (value) {
+                  epubPlayerKey.currentState?.changeScrollPagePercent(value);
+                })),
+            ebookOnly(ScrollAutoAlignTile(
+                bookKey: widget.bookKey,
+                onChanged: (value) {
+                  epubPlayerKey.currentState?.changeScrollAutoAlign(value);
+                })),
             ebookOnly(TapOnlyPageTurnTile(
               value: Prefs().tapOnlyPageTurn,
               onChanged: (value) {

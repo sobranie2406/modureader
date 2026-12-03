@@ -38,6 +38,14 @@ Future<Set<String>> removeInstalledFont(String filename,
   final prefs = Prefs().prefs;
   final previous = <String, String>{};
   final updates = <String, String?>{};
+  bool usesFile(Map font) {
+    final path = font['path'];
+    final leaf = path is String && path.startsWith(RegExp(r'https?://'))
+        ? Uri.tryParse(path)?.pathSegments.lastOrNull
+        : path;
+    return leaf == filename;
+  }
+
   for (final key in [
     'font',
     'englishFont',
@@ -46,12 +54,27 @@ Future<Set<String>> removeInstalledFont(String filename,
     'classicalTranslationTextStyle',
     'documentTextStyles',
     'readingInfo',
+    ...prefs
+        .getKeys()
+        .where((key) => key.startsWith(Prefs.bookReadingStylePrefix)),
   ]) {
     final raw = prefs.getString(key);
     if (raw == null) continue;
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) continue;
-    if (key == 'documentTextStyles' || key == 'readingInfo') {
+    if (key.startsWith(Prefs.bookReadingStylePrefix)) {
+      var changed = false;
+      for (final field in ['font', 'englishFont']) {
+        final font = decoded[field];
+        if (font is! String) continue;
+        final value = jsonDecode(font);
+        if (value is Map && usesFile(value)) {
+          decoded.remove(field);
+          changed = true;
+        }
+      }
+      if (changed) updates[key] = jsonEncode(decoded);
+    } else if (key == 'documentTextStyles' || key == 'readingInfo') {
       var changed = false;
       for (final style in decoded.values.whereType<Map>()) {
         if (style['font'] == filename) {
@@ -64,12 +87,8 @@ Future<Set<String>> removeInstalledFont(String filename,
       if (decoded['font'] == filename) {
         updates[key] = jsonEncode({...decoded, 'font': ''});
       }
-    } else {
-      final path = decoded['path'];
-      final leaf = path is String && path.startsWith(RegExp(r'https?://'))
-          ? Uri.parse(path).pathSegments.lastOrNull
-          : path;
-      if (leaf == filename) updates[key] = null;
+    } else if (usesFile(decoded)) {
+      updates[key] = null;
     }
     if (updates.containsKey(key)) previous[key] = raw;
   }
