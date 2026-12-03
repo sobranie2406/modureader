@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/plugins/plugin_ui_driver.dart';
 import 'package:modu_reader/service/sync/app_lifecycle_sync.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/utils/toast/common.dart';
@@ -514,39 +515,45 @@ class _MyAppState extends ConsumerState<MyApp>
               FlutterSmartDialog.observer,
               heroineController
             ],
-            builder: (context, child) => AppRouteSurface(
-                child: EinkMotionScope(
-              enabled: prefsNotifier.eInkMotionDisabled,
-              child: FlutterSmartDialog.init(
-                toastBuilder: (message) => Builder(
-                    builder: (context) => AnxToast.content(context, message)),
-                loadingBuilder: prefsNotifier.eInkMotionDisabled
-                    ? (message) => Material(
-                          color: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            side: const BorderSide(color: Colors.black),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.hourglass_empty,
-                                    color: Colors.black),
-                                if (message.isNotEmpty) ...[
-                                  const SizedBox(height: 12),
-                                  Text(message,
-                                      style:
-                                          const TextStyle(color: Colors.black)),
-                                ],
-                              ],
-                            ),
-                          ),
-                        )
-                    : null,
-              )(context, child),
-            )),
+            // Wrapped so plugin UI capture has one boundary that contains the
+            // whole surface — including dialogs, which are painted into the
+            // same tree after this point.
+            builder: (context, child) => RepaintBoundary(
+                key: PluginUiCapture.boundaryKey,
+                child: AppRouteSurface(
+                    child: EinkMotionScope(
+                  enabled: prefsNotifier.eInkMotionDisabled,
+                  child: FlutterSmartDialog.init(
+                    toastBuilder: (message) => Builder(
+                        builder: (context) =>
+                            AnxToast.content(context, message)),
+                    loadingBuilder: prefsNotifier.eInkMotionDisabled
+                        ? (message) => Material(
+                              color: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                side: const BorderSide(color: Colors.black),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.hourglass_empty,
+                                        color: Colors.black),
+                                    if (message.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      Text(message,
+                                          style: const TextStyle(
+                                              color: Colors.black)),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            )
+                        : null,
+                  )(context, child),
+                ))),
             navigatorKey: navigatorKey,
             locale: prefsNotifier.locale,
             localeListResolutionCallback: _resolveLocale,

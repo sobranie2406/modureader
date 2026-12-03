@@ -96,7 +96,8 @@ class _Runtime extends PluginScriptRuntime {
       PluginHostCall? hostCall,
       PluginHostApi? hostApi,
       bool Function()? isContextValid,
-      PluginCancelToken? cancel}) {
+      PluginCancelToken? cancel,
+      void Function(List<(String, String)> lines)? onConsole}) {
     calls++;
     token = cancel;
     this.input = input;

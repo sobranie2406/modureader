@@ -297,8 +297,12 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
                       style: Theme.of(context).textTheme.titleSmall)),
             ]),
             const SizedBox(height: 8),
-            Text(t('把下面两项填进 AI 编程助手的 MCP 客户端，它就能直接打包、安装并运行本机插件。',
-                'Add these two values to an MCP client in your coding agent so it can pack, install and run local plugins directly.')),
+            Text(t(
+                '把下面两项填进 AI 编程助手的 MCP 客户端，它就能直接打包、安装并运行本机插件，'
+                '也能读取当前界面并点击其中的控件，替你把真实界面走一遍。',
+                'Add these two values to an MCP client in your coding agent so it '
+                'can pack, install and run local plugins directly — and read the '
+                'current screen and press its controls to walk the real UI for you.')),
             const SizedBox(height: 12),
             _agentValue(
                 label: t('地址', 'Address'),

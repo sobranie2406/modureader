@@ -47,6 +47,21 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
   String _diagnosticStage = 'idle';
   String get diagnosticStage => _diagnosticStage;
 
+  /// Package console output, oldest first. Developer diagnostics only.
+  final _console = <(String, String)>[];
+  int _consoleLines = 0;
+  static const int maxConsoleLines = 100;
+  static const Set<String> _consoleLevels = {
+    'log',
+    'info',
+    'warn',
+    'error',
+    'debug'
+  };
+
+  /// Console lines the package wrote, for the developer page and the agent.
+  List<(String, String)> get consoleLines => List.unmodifiable(_console);
+
   /// Codes a worker may report back. Anything else becomes 'execution', so a
   /// compromised or buggy script cannot invent a failure the UI would trust.
   static const Set<String> _workerCodes = {
@@ -213,16 +228,39 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
                     }
                   }
                 }
+                if (message['kind'] == 'log') {
+                  // Console output is developer diagnostics only. It never
+                  // reaches the result, the user UI or the log list, and it is
+                  // capped so a looping script cannot flood the bridge.
+                  final level = message['level'], line = message['text'];
+                  if (++_consoleLines <= maxConsoleLines &&
+                      level is String &&
+                      _consoleLevels.contains(level) &&
+                      line is String) {
+                    _console.add((
+                      level,
+                      line.length > 2000 ? line.substring(0, 2000) : line
+                    ));
+                  }
+                  return null;
+                }
                 if (message['kind'] == 'error') {
                   // The worker names the code it was given; anything else is a
                   // script bug. Typed here so the runtime can log and report the
-                  // real cause instead of a blanket 'execution'.
-                  final code = message['code'];
+                  // real cause instead of a blanket 'execution'. The optional
+                  // detail is what makes a failure actionable for its author.
+                  final code = message['code'], detail = message['detail'];
+                  _diagnosticStage = 'worker_error';
                   _result.completeError(PluginScriptFailure(
                       code is String && _workerCodes.contains(code)
                           ? code
-                          : 'execution'));
-                  _diagnosticStage = 'worker_error';
+                          : 'execution',
+                      detail: detail is String && detail.trim().isNotEmpty
+                          ? (detail.length > 400
+                              ? detail.substring(0, 400)
+                              : detail)
+                          : null,
+                      stage: 'worker'));
                   return null;
                 }
                 _fail('invalid_message');

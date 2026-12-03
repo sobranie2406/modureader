@@ -70,6 +70,9 @@ function fixture({workerAvailable = true, bridgeReady = true, onCall = async () 
         const value = JSON.parse(text);
         messages.push(value);
         if (value.kind === 'call') return onCall(value);
+        // Console lines are diagnostics that arrive before the outcome; they
+        // must not be mistaken for the result the test is waiting on.
+        if (value.kind === 'log') return null;
         complete(value);
         return null;
       },
@@ -346,4 +349,44 @@ test('stopping cancels bridge polling even when late injection has no ready even
   assert.equal(f.workers.length, 0);
   assert.equal(f.readyListeners, 0);
   assert.deepEqual(f.messages, []);
+});
+
+test('console output is forwarded as diagnostics, not protocol traffic', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  f.start('console.log("hello", {a:1}); console.error("bad"); return {text:"ok"};');
+  const result = await within(f.result);
+  assert.equal(result.kind, 'result');
+  const logs = f.messages.filter(message => message.kind === 'log');
+  assert.deepEqual(logs.map(message => message.level), ['log', 'error']);
+  assert.match(logs[0].text, /hello \{"a":1\}/);
+  assert.equal(logs[1].text, 'bad');
+});
+
+test('console cannot be used to escape the message budget or flood the bridge', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  f.start('for (let i = 0; i < 500; i++) console.log("x" + i); return {text:"ok"};');
+  const result = await within(f.result);
+  assert.equal(result.kind, 'result');
+  const logs = f.messages.filter(message => message.kind === 'log');
+  // The worker caps itself at 100 lines and the host keeps its own cap, so a
+  // loop cannot turn into unbounded native traffic.
+  assert.ok(logs.length <= 100, 'expected at most 100 forwarded lines');
+});
+
+test('a thrown error reports its name and message alongside the code', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  f.start('throw new TypeError("bad input");');
+  const message = await within(f.result);
+  assert.equal(message.kind, 'error');
+  assert.equal(message.code, 'execution');
+  assert.match(message.detail, /TypeError: bad input/);
+});
+
+test('a host failure keeps its code and does not become a script error', async t => {
+  const f = fixture({onCall: async () => ({error: 'nope', code: 'denied'})});
+  t.after(() => f.dispose());
+  f.start('await modu.clipboard.write({text:"x"}); return {};');
+  const message = await within(f.result);
+  assert.equal(message.code, 'denied');
+  assert.match(message.detail, /Plugin request failed/);
 });

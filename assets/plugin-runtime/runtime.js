@@ -53,6 +53,26 @@
       for (const key of ['fetch','XMLHttpRequest','WebSocket','EventSource','importScripts','Worker','SharedWorker','indexedDB','caches']) {
         Object.defineProperty(self,key,{value:deny,writable:false,configurable:false});
       }
+      // console is the only debugging channel a plugin author has, and a
+      // coding agent cannot read a native console. Lines travel as ordinary
+      // worker messages, capped here so a looping script cannot flood the
+      // native bridge; the host keeps its own cap as well.
+      const logLine = 2000, logCap = 100; let logCount = 0;
+      const text = value => {
+        try {
+          const rendered = typeof value === 'string' ? value
+            : (() => { try { return JSON.stringify(value); } catch (_) { return String(value); } })();
+          return typeof rendered === 'string' ? rendered.slice(0, logLine) : String(rendered).slice(0, logLine);
+        } catch (_) { return '[unreadable]'; }
+      };
+      const log = level => (...values) => {
+        if (logCount >= logCap) return;
+        logCount++;
+        post({kind:'log',level,text:values.map(text).join(' ')});
+      };
+      Object.defineProperty(self,'console',{value:Object.freeze({
+        log:log('log'),info:log('info'),warn:log('warn'),error:log('error'),debug:log('debug')
+      }),writable:false,configurable:false});
       const request = (method,argumentsValue={}) => new Promise((resolve,reject) => {
         if (pending.size || ++next > 16) { reject(new Error('Plugin request limit')); return; }
         pending.set(next,{resolve,reject}); post({kind:'call',id:next,method,arguments:argumentsValue});
@@ -141,11 +161,20 @@
           post({kind:'result',value:result});
         } catch (error) {
           // Report the code the host gave us, or 'execution' for a script bug,
-          // so the diagnostics panel names the real cause.
-          post({kind:'error',code:(error&&typeof error.moduCode==='string')?error.moduCode:'execution'});
+          // so the diagnostics panel names the real cause. The name and message
+          // travel too: without them a failing plugin action is an unreadable
+          // 'execution' and its author has to guess.
+          post({kind:'error',
+            code:(error&&typeof error.moduCode==='string')?error.moduCode:'execution',
+            detail:text((error&&error.name)||'Error')+': '+text((error&&error.message)||'')});
         }
       };
     `;
+    // Forwarded console lines are capped separately from protocol messages, and
+    // with its own counter: `logCount` belongs to the worker scope and is not
+    // visible here.
+    const logForwardCap = 100;
+    let forwardedLogs = 0;
     const url = URL.createObjectURL(new Blob([prelude, source, suffix],{type:'application/javascript'}));
     workerUrl = url;
     try { worker = new Worker(url); } catch (_) { void send({kind:'error'}); return 'worker_error'; }
@@ -155,10 +184,18 @@
       if (worker !== current) return;
       let json;
       try { json = JSON.stringify(event.data); } catch (_) { stop();void send({kind:'error'});return; }
+      const message = event.data;
+      // Console lines are diagnostics, not protocol traffic: they must not
+      // consume the 40-message budget a real call sequence needs, and they are
+      // dropped (not fatal) once their own cap is reached.
+      if (message.kind === 'log') {
+        if (++forwardedLogs > logForwardCap || !fitsMessage(json)) return;
+        void bridge.callHandler(handler, json);
+        return;
+      }
       if (++count > 40 || !fitsMessage(json)) {
         stop();void send({kind:'error'});return;
       }
-      const message = event.data;
       if (message.kind === 'call') {
         try {
           const response = await bridge.callHandler(handler,json);

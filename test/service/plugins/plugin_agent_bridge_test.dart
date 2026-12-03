@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
+import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 
 class _Host implements PluginAgentHost {
   bool available = true;
@@ -70,6 +71,8 @@ class _Host implements PluginAgentHost {
 }
 
 void main() {
+  uiTests();
+
   // No widget binding here on purpose: it replaces HttpClient with a stub, and
   // this suite is about the real loopback server.
   late _Host host;
@@ -246,5 +249,168 @@ void main() {
                 token: 'test-token-value', method: 'GET'))
             .statusCode,
         HttpStatus.methodNotAllowed);
+  });
+}
+
+class _UiHost extends _Host implements PluginAgentUiHost {
+  int acts = 0;
+
+  @override
+  Future<Map<String, Object?>> agentUi({int depth = 6}) async => {
+        'nodes': 1,
+        'tree': [
+          {
+            'id': 7,
+            'label': '插件',
+            'actions': ['tap']
+          }
+        ],
+      };
+
+  @override
+  Future<Map<String, Object?>> agentUiAct(int nodeId, String action,
+      {String? text}) async {
+    acts++;
+    return {'ok': true, 'node': nodeId, 'action': action};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentUiSettle() async =>
+      {'ok': true, 'nodes': 1};
+
+  @override
+  Future<Map<String, Object?>> agentScreenshot({double pixelRatio = 1}) async =>
+      {'mimeType': 'image/png', 'bytes': 3, 'base64': 'AAA='};
+}
+
+void uiTests() {
+  late _UiHost host;
+  late PluginAgentBridge bridge;
+
+  setUp(() async {
+    host = _UiHost();
+    bridge = PluginAgentBridge(host: host, token: 'test-token-value');
+    await bridge.start();
+  });
+  tearDown(() => bridge.stop());
+
+  Future<Map<String, dynamic>> call(String name,
+      [Map<String, Object?> arguments = const {}]) async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(bridge.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {'name': name, 'arguments': arguments},
+      }));
+      request.headers.contentType = ContentType.json;
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
+      return jsonDecode(body) as Map<String, dynamic>;
+    } finally {
+      client.close();
+    }
+  }
+
+  test('lists the UI tools alongside the packaging ones', () async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(bridge.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(
+          jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}));
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      final body = jsonDecode(await response.transform(utf8.decoder).join())
+          as Map<String, dynamic>;
+      final names = [
+        for (final tool in (body['result'] as Map)['tools'] as List)
+          (tool as Map)['name']
+      ];
+      expect(
+          names,
+          containsAll([
+            'modu_ui_snapshot',
+            'modu_ui_act',
+            'modu_ui_settle',
+            'modu_ui_screenshot'
+          ]));
+    } finally {
+      client.close();
+    }
+  });
+
+  test('a UI snapshot and an action reach the host', () async {
+    final snapshot = await call('modu_ui_snapshot');
+    expect((snapshot['result'] as Map)['isError'], isFalse);
+    expect((snapshot['result'] as Map)['content'], isNotEmpty);
+
+    final acted = await call('modu_ui_act', {'node': 7, 'action': 'tap'});
+    expect((acted['result'] as Map)['isError'], isFalse);
+    expect(host.acts, 1);
+  });
+
+  test('a screenshot comes back as base64 PNG', () async {
+    final shot = await call('modu_ui_screenshot');
+    final text = ((shot['result'] as Map)['content'] as List).first as Map;
+    expect(text['text'], contains('AAA='));
+  });
+
+  test('a script failure reports its code, detail and console to the author',
+      () async {
+    host.failure = const PluginScriptFailure('execution',
+        detail: 'TypeError: bad input',
+        console: [('log', 'loading'), ('error', 'boom')]);
+    final failed = await call('modu_plugin_run', {'id': 'x', 'action': 'y'});
+    final content = ((failed['result'] as Map)['content'] as List).first as Map;
+    final text = content['text'] as String;
+    expect(text, contains('execution'));
+    expect(text, contains('TypeError: bad input'));
+    expect(text, contains('[log] loading'));
+    expect(text, contains('[error] boom'));
+    expect((failed['result'] as Map)['isError'], isTrue);
+  });
+
+  test('the packaging tools keep working when the host cannot see a UI',
+      () async {
+    // A host that is not a PluginAgentUiHost must still answer the packaging
+    // tools, and refuse a UI tool with a clear message rather than crashing.
+    final packagingOnly =
+        PluginAgentBridge(host: _Host(), token: 'test-token-value');
+    await packagingOnly.start();
+    addTearDown(packagingOnly.stop);
+    final client = HttpClient();
+    try {
+      final request =
+          await client.postUrl(Uri.parse(packagingOnly.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {
+          'name': 'modu_ui_snapshot',
+          'arguments': <String, Object?>{}
+        },
+      }));
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      final body = jsonDecode(await response.transform(utf8.decoder).join())
+          as Map<String, dynamic>;
+      expect((body['result'] as Map)['isError'], isTrue);
+      expect(jsonEncode(body), contains('cannot see the running UI'));
+    } finally {
+      client.close();
+    }
   });
 }

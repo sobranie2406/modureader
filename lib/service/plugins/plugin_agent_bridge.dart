@@ -8,6 +8,7 @@ import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
 import 'package:modu_reader/service/plugins/plugin_packer.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
+import 'package:modu_reader/service/plugins/plugin_ui_driver.dart';
 
 /// Everything the agent bridge needs from the running application.
 ///
@@ -40,6 +41,30 @@ abstract class PluginAgentHost {
   });
 
   List<Map<String, Object?>> agentLogs();
+}
+
+/// The optional half of the host that can see and drive the running UI.
+///
+/// Kept separate from [PluginAgentHost] because `implements` inherits no
+/// default bodies: a packaging-only host — a test stub, or a build with no
+/// widget tree — would otherwise have to stub four UI methods it can never
+/// honour. The bridge asks for this interface with `is`.
+abstract class PluginAgentUiHost {
+  /// The live screen as a semantics tree an agent can read and act on.
+  ///
+  /// No depth argument: the tree bounds itself (6 levels, 400 nodes) so every
+  /// caller gets a payload a model can actually read.
+  Future<Map<String, Object?>> agentUi();
+
+  /// Drives one semantic action on an on-screen node.
+  Future<Map<String, Object?>> agentUiAct(int nodeId, String action,
+      {String? text});
+
+  /// Waits for the UI to settle, then reports how much is on screen.
+  Future<Map<String, Object?>> agentUiSettle();
+
+  /// A PNG screenshot of the app surface, base64 encoded.
+  Future<Map<String, Object?>> agentScreenshot({double pixelRatio = 1});
 }
 
 /// A loopback-only Model Context Protocol endpoint for plugin development.
@@ -294,13 +319,40 @@ class PluginAgentBridge {
           ));
         case 'modu_plugin_logs':
           return _Outcome.fine(host.agentLogs());
+        case 'modu_ui_snapshot':
+          return _Outcome.fine(await _uiHost().agentUi());
+        case 'modu_ui_act':
+          return _Outcome.fine(await _uiHost().agentUiAct(
+            _requiredInt(arguments, 'node'),
+            _required(arguments, 'action'),
+            text: arguments['text'] is String
+                ? arguments['text'] as String
+                : null,
+          ));
+        case 'modu_ui_settle':
+          return _Outcome.fine(await _uiHost().agentUiSettle());
+        case 'modu_ui_screenshot':
+          final ratio = arguments['pixelRatio'];
+          return _Outcome.fine(await _uiHost().agentScreenshot(
+              pixelRatio: ratio is num ? ratio.toDouble() : 1.0));
         default:
           return const _Outcome.failed(-32602, 'Unknown tool');
       }
     } on PluginPackError catch (error) {
       return _Outcome.problem(error.message);
     } on PluginScriptFailure catch (error) {
-      return _Outcome.problem(error.code);
+      // The code is what the UI shows; detail and console are what the author
+      // needs. Without them a failing action is an unactionable 'execution'.
+      final detail = error.detail;
+      final lines = error.console;
+      return _Outcome.problem([
+        error.code,
+        if (detail != null && detail.trim().isNotEmpty) detail,
+        if (lines.isNotEmpty) ...[
+          'console:',
+          for (final line in lines) '  [${line.$1}] ${line.$2}',
+        ],
+      ].join('\n'));
     } on PluginInstallError catch (error) {
       return _Outcome.problem('${error.code.name}: ${error.message}');
     } catch (error) {
@@ -312,6 +364,24 @@ class PluginAgentBridge {
     final value = arguments[key];
     if (value is! String || value.isEmpty || value.length > 4096) {
       throw PluginPackError('Argument "$key" must be a non-empty path or ID.');
+    }
+    return value;
+  }
+
+  /// The UI half of the host, or a clear refusal when this build has none.
+  PluginAgentUiHost _uiHost() {
+    // The two interfaces are unrelated, so no promotion is implied; the cast
+    // is what states the runtime check above.
+    final host = this.host;
+    return host is PluginAgentUiHost
+        ? host as PluginAgentUiHost
+        : throw UnsupportedError('This host cannot see the running UI.');
+  }
+
+  static int _requiredInt(Map<String, Object?> arguments, String key) {
+    final value = arguments[key];
+    if (value is! int) {
+      throw PluginPackError('Argument "$key" must be an integer.');
     }
     return value;
   }
@@ -388,6 +458,54 @@ class PluginAgentBridge {
           'code and elapsed milliseconds.',
       const {},
     ),
+    _tool(
+      'modu_ui_snapshot',
+      'Read the live screen as a semantics tree: every node that has text or '
+          'accepts an action, with a stable id, its screen rectangle, its label '
+          'and the actions it takes. Use this instead of guessing coordinates; '
+          'node ids stay valid until the next rebuild.',
+      const {},
+    ),
+    _tool(
+      'modu_ui_act',
+      'Perform an action on an on-screen node from modu_ui_snapshot. Only the '
+          'actions the node advertised are accepted, so an unsupported gesture '
+          'fails instead of silently doing nothing. setText requires text.',
+      const {
+        'node': {
+          'type': 'integer',
+          'description': 'Node id from the snapshot.'
+        },
+        'action': {
+          'type': 'string',
+          'description': 'tap, longPress, scrollUp, scrollDown, scrollLeft, '
+              'scrollRight, increase, decrease or setText.'
+        },
+        'text': {
+          'type': 'string',
+          'description': 'Text to enter when action is setText.'
+        },
+      },
+      required: const ['node', 'action'],
+    ),
+    _tool(
+      'modu_ui_settle',
+      'Wait for pending frames and animations, then report how many nodes are '
+          'on screen. Call after an action that starts navigation or a load.',
+      const {},
+    ),
+    _tool(
+      'modu_ui_screenshot',
+      'Capture the whole app surface as base64 PNG. Confirmation only: prefer '
+          'modu_ui_snapshot for driving, because pixel positions drift with DPI '
+          'and scroll offset while node ids do not.',
+      const {
+        'pixelRatio': {
+          'type': 'number',
+          'description': 'Density, 0.5 to 3. Defaults to 1.'
+        }
+      },
+    ),
   ];
 
   static Map<String, Object?> _tool(
@@ -443,10 +561,46 @@ class _Outcome {
 }
 
 /// Adapts [PluginDeveloperSession] to the narrow surface the bridge needs.
-class DeveloperSessionAgentHost implements PluginAgentHost {
+class DeveloperSessionAgentHost implements PluginAgentHost, PluginAgentUiHost {
   DeveloperSessionAgentHost(this.session);
 
   final PluginDeveloperSession session;
+
+  @override
+  Future<Map<String, Object?>> agentUi() async {
+    final nodes = await PluginUiDriver(awaitFrames: true).read();
+    return {
+      'nodes': nodes.length,
+      'capturedAt': DateTime.now().toUtc().toIso8601String(),
+      'tree': [for (final node in nodes) node.toJson()],
+    };
+  }
+
+  @override
+  Future<Map<String, Object?>> agentUiAct(int nodeId, String action,
+      {String? text}) async {
+    await PluginUiDriver(awaitFrames: true).perform(nodeId, action, text: text);
+    return {'ok': true, 'node': nodeId, 'action': action};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentUiSettle() async {
+    // Reading the tree already waits for the frames a change scheduled, so a
+    // settle is a read whose result the caller discards.
+    final nodes = await PluginUiDriver(awaitFrames: true).read();
+    return {'ok': true, 'nodes': nodes.length};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentScreenshot({double pixelRatio = 1}) async {
+    final bytes = await PluginUiCapture()
+        .png(pixelRatio: pixelRatio.clamp(0.5, 3.0), awaitFrames: true);
+    return {
+      'mimeType': 'image/png',
+      'bytes': bytes.length,
+      'base64': base64Encode(bytes),
+    };
+  }
 
   @override
   bool get agentAvailable => session.enabled && session.host != null;
@@ -550,6 +704,7 @@ class DeveloperSessionAgentHost implements PluginAgentHost {
     // work; anything that needs a live reader or a sheet — chapter text, the
     // private-library picker, dialogs, clipboard and sharing — still fails as
     // `permission`, exactly as an ungranted capability would.
+    final console = <(String, String)>[];
     final result = await _runtime().run(
       pluginId: id,
       action: action,
@@ -559,8 +714,19 @@ class DeveloperSessionAgentHost implements PluginAgentHost {
         services: const PluginHostServices(),
         storageRoot: session.host?.paths.dataDir(id),
       ),
+      onConsole: console.addAll,
     );
-    return {'ok': true, 'title': result['title'], 'text': result['text']};
+    return {
+      'ok': true,
+      'title': result['title'],
+      'text': result['text'],
+      // A successful run still reports what the script logged: that output is
+      // how an author checks a value without forcing a failure first.
+      if (console.isNotEmpty)
+        'console': [
+          for (final line in console) {'level': line.$1, 'text': line.$2}
+        ],
+    };
   }
 
   @override
