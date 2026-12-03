@@ -89,21 +89,43 @@ class ProjectIdentityTest(unittest.TestCase):
         self.assertIn("## " + version, text)
         self.assertNotIn("## 1.15.0", text)
         self.assertNotIn("Anx-Reader has changed", text)
-        # The reader extracts one version before splitting its English/Chinese
-        # bullets into halves. Keep validating every retained version separately.
+        # Preserve the published order for older releases.
         sections = re.split(r"^## ", text, flags=re.MULTILINE)[1:]
         self.assertGreater(len(sections), 0)
         for section in sections:
-            with self.subTest(version=section.splitlines()[0]):
+            heading = section.splitlines()[0]
+            version_match = re.match(r"^(\d+)\.(\d+)\.(\d+)", heading)
+            chinese_first = heading == "Unreleased" or (
+                version_match is not None
+                and tuple(map(int, version_match.groups())) >= (1, 3, 14)
+            )
+            with self.subTest(version=heading):
                 bullets = [line for line in section.splitlines() if line.startswith("- ")]
                 self.assertGreater(len(bullets), 0)
                 self.assertEqual(len(bullets) % 2, 0)
                 half = len(bullets) // 2
-                self.assertTrue(all(not re.search(r"[\u4e00-\u9fff]", b) for b in bullets[:half]))
-                self.assertTrue(all(re.search(r"[\u4e00-\u9fff]", b) for b in bullets[half:]))
+                english, chinese = bullets[:half], bullets[half:]
+                if chinese_first:
+                    chinese, english = english, chinese
+                    self.assertEqual(
+                        re.findall(r"^### (简体中文|English)$", section, re.MULTILINE),
+                        ["简体中文", "English"],
+                    )
+                self.assertTrue(all(not re.search(r"[\u4e00-\u9fff]", b) for b in english))
+                self.assertTrue(all(re.search(r"[\u4e00-\u9fff]", b) for b in chinese))
         archive = (ROOT / "docs/upstream/anx-reader-changelog.md").read_text()
         self.assertIn("not Modu version history", archive)
         self.assertIn("## 1.15.0", archive)
+
+    def test_new_release_notes_put_chinese_first(self):
+        notes = (ROOT / "docs/RELEASE_NOTES.md").read_text()
+        version = re.search(r"^# Modu (\d+)\.(\d+)\.(\d+)", notes, re.MULTILINE)
+        self.assertIsNotNone(version)
+        if tuple(map(int, version.groups())) >= (1, 3, 14):
+            self.assertEqual(
+                re.findall(r"^#{2,3} (简体中文|English)$", notes, re.MULTILINE),
+                ["简体中文", "English"],
+            )
 
     def test_unused_purchase_path_and_plugins_are_removed(self):
         for name in ("lib/page/iap_page.dart", "lib/providers/iap.dart",

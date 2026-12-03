@@ -163,22 +163,22 @@ Linux builds use ONNX Runtime 1.22.0 from Microsoft's official NuGet package, wi
 - Update both homepages and paired user documents when functionality changes. User guide screenshots show actual layout; pair phone settings with Mac results and separate English/Chinese content.
 - docs/RELEASE_NOTES.md prepares the current release description. Published changes must also update the corresponding release, not overwrite an older release with a new version's text.
 - Public release notes do not list pending physical-device validation. Keep detailed test coverage in dated testing reports, and retain known compatibility limits and installation requirements without claiming unverified fixes.
-- Starting with **1.2.0**, stable and preview notes use **English first, 简体中文 second**, in separate sections on both GitHub and Gitee. Do not reorder older versions or remove installation warnings, checksums or source links.
+- Starting with **1.3.14**, put **Simplified Chinese first and English second** in separate sections for stable and preview releases on GitHub and Gitee and in the bundled changelog. Preserve the original order for published versions, along with installation warnings, checksums and source links.
 - For newly written release notes and changelog entries, use one concise change per Markdown bullet in the form `- Type(scope): Description`, following the supplied ANX-style example. Use `Feat` for features, `Fix` for fixes, `Perf` for performance, `Ci` for build/release automation, `Docs` for documentation and `Chore` for maintenance. Omit `(scope)` only for genuinely project-wide changes. Use stable module names such as `reader`, `tts`, `sync`, `bookshelf`, `ai`, `appearance`, `android` and `l10n`.
 - Keep the same item order, type and scope in the English and Chinese sections. Describe actual Modu changes in the release's source range; do not copy another project's feature claims, issue numbers or credits. Add linked Issue/PR references and contributor thanks only when verified and relevant. Keep limitations and validation status accurate; installation/signing requirements and source links remain separate from the change bullets. Do not rewrite published historical releases merely to apply this style.
 
 Example of the change-list format (not a published release):
 
 ```markdown
-## English
-
-- Feat(tts): Add configurable online speech lookahead, synthesis size and concurrency, paragraph pauses, cache retention and cache clearing; keep system TTS unchanged.
-- Fix(tts): Allow a fresh synthesis request after a shared cached request times out.
-
 ## 简体中文
 
 - Feat(tts): 新增在线朗读缓冲量、合成字数、并发数、段落停顿、缓存保留及清理设置，系统 TTS 保持原逻辑。
 - Fix(tts): 修复共享缓存请求超时后无法重新发起语音合成的问题。
+
+## English
+
+- Feat(tts): Add configurable online speech lookahead, synthesis size and concurrency, paragraph pauses, cache retention and cache clearing; keep system TTS unchanged.
+- Fix(tts): Allow a fresh synthesis request after a shared cached request times out.
 ```
 
 ## Development branches
@@ -200,7 +200,7 @@ A stable-release request includes **GitHub and Gitee publication by default**. G
 
 ### Completion checklist
 
-- [ ] GitHub has the exact source tag, bilingual notes, and all ten verified installers.
+- [ ] GitHub has the exact source tag, bilingual notes with Simplified Chinese first, and all ten verified installers.
 - [ ] Gitee has the same version, notes and byte-identical installers. Verify public downloads, sizes and hashes following [UPDATE_MIRROR.md](UPDATE_MIRROR.md).
 - [ ] After asset verification, the Gitee `master` branch's `updates/latest.json` lists the new version and nine in-app update packages. HarmonyOS remains a manual download.
 - [ ] Telegram and QQ jobs are checked separately. Failed or uncertain sends are investigated before retrying; build success is not delivery confirmation. See [QQ release announcements](../scripts/community/README.md).
@@ -210,7 +210,7 @@ A stable-release request includes **GitHub and Gitee publication by default**. G
 
 The dedicated ModuReader bot posts to channel `-1004343451406`. Give it only the channel permission to post messages, and store its BotFather token as the repository Actions secret `TELEGRAM_BOT_TOKEN`. Never commit the token or put it in release notes.
 
-`.github/workflows/telegram-release.yml` announces published stable and prerelease versions. It preserves the complete bilingual release body in its published order (English first, 简体中文 second), and includes the exact Release/download link. Long notes are split into numbered messages without dropping content. Drafts are rejected. The workflow has read-only repository permissions and uses only Python's standard library plus the official Telegram Bot API.
+`.github/workflows/telegram-release.yml` announces published stable and prerelease versions. It preserves the complete bilingual release body in its published order and includes the exact Release/download link. Long notes are split into numbered messages without dropping content. Drafts are rejected. The workflow has read-only repository permissions and uses only Python's standard library plus the official Telegram Bot API.
 
 `Modu Packages` calls this reusable workflow after the release job succeeds: releases created by `GITHUB_TOKEN` do not trigger another `release` workflow. Releases published manually trigger it through `release: published`. Failed builds, ordinary commits and unpublished drafts send nothing. The notification is a separate job; it cannot prevent an already published release from existing.
 

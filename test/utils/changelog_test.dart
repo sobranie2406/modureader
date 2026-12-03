@@ -19,15 +19,15 @@ void main() {
   test('language blocks with unequal lengths keep paragraphs and every bullet',
       () {
     const fixture =
-        '## 1.3.5\n### English\nIntro\n- A\n- B\n### 简体中文\n说明\n- 甲\n';
+        '## 1.3.14\n### 简体中文\n说明\n- 甲\n### English\nIntro\n- A\n- B\n';
     expect(
         changelogSince(fixture,
-            previous: '1.3.4', current: '1.3.5', chinese: false),
-        '## 1.3.5\n\nIntro\n- A\n- B');
+            previous: '1.3.13', current: '1.3.14', chinese: false),
+        '## 1.3.14\n\nIntro\n- A\n- B');
     expect(
         changelogSince(fixture,
-            previous: '1.3.4', current: '1.3.5', chinese: true),
-        '## 1.3.5\n\n说明\n- 甲');
+            previous: '1.3.13', current: '1.3.14', chinese: true),
+        '## 1.3.14\n\n说明\n- 甲');
   });
   test(
       'same version, build-only update and downgrade show current release only',

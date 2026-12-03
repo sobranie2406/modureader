@@ -16,7 +16,7 @@ English is the default. These core documents have separate Chinese editions:
 | Security reporting | [Security](../SECURITY.md) | [安全报告](../SECURITY_zh.md) |
 | Contributing | [Contributing](../CONTRIBUTING.md) | [参与贡献](../CONTRIBUTING_zh.md) |
 
-Other guides are maintained as a single English edition. Release notes from 1.2.0 onward put English before Chinese.
+Other guides are maintained as a single English edition. Starting with 1.3.14, release notes put Simplified Chinese before English.
 
 ## Features and migration
 

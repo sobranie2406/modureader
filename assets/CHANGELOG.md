@@ -8,13 +8,13 @@ Older sections retain their original version scope; they are not current accepta
 
 ## Unreleased
 
-### English
-
-- Feat(statistics): Add a switch to show the latest reading time for each day in book details. It is on by default. Turning it off shows only the daily reading duration. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh) for [PR #105](https://github.com/sobranie2406/modureader/pull/105).
-
 ### 简体中文
 
 - Feat(statistics): 新增「显示最后阅读时间」开关，默认开启，在书籍数据详情页显示每天最后一次阅读的结束时间。关闭后只显示当天的阅读总时长。感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh) 的 [PR #105](https://github.com/sobranie2406/modureader/pull/105)。
+
+### English
+
+- Feat(statistics): Add a switch to show the latest reading time for each day in book details. It is on by default. Turning it off shows only the daily reading duration. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh) for [PR #105](https://github.com/sobranie2406/modureader/pull/105).
 
 ## 1.3.13
 
