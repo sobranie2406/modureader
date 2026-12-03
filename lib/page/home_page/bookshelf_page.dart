@@ -592,14 +592,15 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
             ]
           : [
               if (visibleBooks.isNotEmpty)
-                TextButton(
+                IconButton(
+                  tooltip: ModuStrings.text(context, '选择', 'Select'),
+                  icon: const Icon(Icons.checklist),
                   onPressed: () {
                     setState(() {
                       _selectionMode = true;
                       _selectedBookIds.clear();
                     });
                   },
-                  child: Text(ModuStrings.text(context, '选择', 'Select')),
                 ),
               const SyncButton(),
               IconButton(

@@ -414,7 +414,8 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(360, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await mount(tester, shelf: true);
-      await tester.tap(find.text('选择'));
+      expect(find.widgetWithIcon(IconButton, Icons.checklist), findsOneWidget);
+      await tester.tap(find.byTooltip('选择'));
       await tester.pumpAndSettle();
       expect(
           tester
@@ -440,7 +441,7 @@ void main() {
       expect(books.moved, [789, 790]);
       expect(createNew ? books.createdName : books.destination,
           createNew ? '批量新建' : 42);
-      expect(find.text('选择'), findsOneWidget);
+      expect(find.byTooltip('选择'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -467,7 +468,7 @@ void main() {
     final context = tester.element(find.byType(BookshelfPage));
     await Navigator.of(context).maybePop();
     await tester.pumpAndSettle();
-    expect(find.text('选择'), findsOneWidget);
+    expect(find.byTooltip('选择'), findsOneWidget);
     expect(find.byTooltip('书籍操作'), findsNothing);
     await openBookMenu(tester);
     expect(actions(tester), BookAction.values.where((action) => ![BookAction.relink, BookAction.copyInternal, BookAction.removeDevice, BookAction.downloadInternal].contains(action)).toList());
