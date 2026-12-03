@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:modu_reader/utils/theme_schedule.dart';
 import 'dart:convert';
 import 'package:modu_reader/service/translate/classical_translation.dart';
@@ -73,6 +74,7 @@ const Set<String> _prefsImportSkipKeys = {
   ...retiredEmbeddingPreferenceKeys,
   FtpConnectionStore.key,
   'privateLibrary_v1',
+  'iCloudReadingSync',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -119,6 +121,7 @@ const Set<String> _prefsExportSkipKeys = {
   ...retiredEmbeddingPreferenceKeys,
   FtpConnectionStore.key,
   'privateLibrary_v1',
+  'iCloudReadingSync',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -842,6 +845,19 @@ class Prefs extends ChangeNotifier {
   // }
 
   // Sync protocol selection
+  static bool get supportsICloudReading =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  bool get iCloudReadingSync =>
+      supportsICloudReading &&
+      (syncProtocol ?? 'webdav') == 'webdav' &&
+      (prefs.getBool('iCloudReadingSync') ?? false);
+  set iCloudReadingSync(bool value) =>
+      prefs.setBool('iCloudReadingSync', value);
+  bool get syncsBookFiles => webdavStatus && !iCloudReadingSync;
+
   String? get syncProtocol {
     return prefs.getString('syncProtocol');
   }

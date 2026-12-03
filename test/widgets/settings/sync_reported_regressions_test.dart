@@ -61,9 +61,11 @@ void main() {
       (tester) async {
     final syncBefore = Prefs().getSyncInfo(SyncProtocol.webdav);
     await open(tester);
-    await tester.tap(find.descendant(
-        of: find.byKey(const ValueKey('global-settings-backup')),
-        matching: find.byType(Text)).first);
+    await tester.tap(find
+        .descendant(
+            of: find.byKey(const ValueKey('global-settings-backup')),
+            matching: find.byType(Text))
+        .first);
     await tester.pumpAndSettle();
     expect(find.byType(GlobalSettingsPage), findsOneWidget);
     expect(Prefs().webdavStatus, isFalse);
@@ -145,6 +147,31 @@ void main() {
     expect(Prefs().webdavStatus, true);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Apple history source switches without changing the WebDAV connections',
+      (tester) async {
+    final prefs = Prefs();
+    final dav = prefs.getSyncInfo(SyncProtocol.webdav);
+    await prefs.prefs
+        .setString('remoteLibraryConnection', 'independent-library');
+    await open(tester);
+    final sources = find.byKey(const ValueKey('apple-reading-sync-source'));
+    await tester
+        .tap(find.descendant(of: sources, matching: find.text('iCloud')));
+    await tester.pumpAndSettle();
+    expect(prefs.iCloudReadingSync, isTrue);
+    expect(find.text('https://old.example.test/dav'), findsNothing);
+    await tester
+        .tap(find.descendant(of: sources, matching: find.text('WebDAV')));
+    await tester.pumpAndSettle();
+    expect(prefs.iCloudReadingSync, isFalse);
+    expect(find.text('https://old.example.test/dav'), findsOneWidget);
+    expect(prefs.getSyncInfo(SyncProtocol.webdav), dav);
+    expect(prefs.prefs.getString('remoteLibraryConnection'),
+        'independent-library');
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets(
       'backend tabs restore independent connection settings without enabling sync',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,8 @@ typedef SyncDelay = Future<void> Function(Duration);
 class SyncNetworkUnavailable implements Exception {}
 
 bool isTemporarySyncError(Object error) {
+  if (error is PlatformException && error.code == 'icloud_temporary')
+    return true;
   if (error is SyncNetworkUnavailable ||
       error is SocketException ||
       error is TimeoutException) {

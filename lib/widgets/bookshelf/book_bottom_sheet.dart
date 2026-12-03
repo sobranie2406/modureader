@@ -314,7 +314,7 @@ class BookBottomSheet extends ConsumerWidget {
         ref.read(bookListProvider.notifier).refresh();
         if (!menuOnly && context.mounted) Navigator.pop(context);
 
-        if (Prefs().webdavStatus) {
+        if (Prefs().syncsBookFiles) {
           ref.read(syncProvider.notifier).syncData(SyncDirection.upload, ref);
         }
       } catch (e) {
@@ -542,7 +542,7 @@ class BookBottomSheet extends ConsumerWidget {
               entry(BookAction.release, EvaIcons.cloud_upload,
                   L10n.of(context).bookSyncStatusReleaseSpace,
                   enabled: local &&
-                      Prefs().webdavStatus &&
+                      Prefs().syncsBookFiles &&
                       PrivateLibrary.instance.canSyncBook(book) &&
                       !active &&
                       !book.isLinked),
@@ -563,7 +563,7 @@ class BookBottomSheet extends ConsumerWidget {
                       ModuStrings.text(context, '复制到默读', 'Copy into Modu'),
                       enabled: !active),
                 if (!local &&
-                    Prefs().webdavStatus &&
+                    Prefs().syncsBookFiles &&
                     PrivateLibrary.instance.canSyncBook(book))
                   entry(
                       BookAction.downloadInternal,

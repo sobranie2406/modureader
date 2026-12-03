@@ -18,6 +18,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    ICloudReading.register(flutterViewController.engine.binaryMessenger)
     ExternalBookFiles.shared.register(flutterViewController.engine.binaryMessenger)
     LinkedBookFiles.shared.register(flutterViewController.engine.binaryMessenger)
     registerConfigTransferChannel(flutterViewController)

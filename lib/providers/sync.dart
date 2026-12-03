@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/sync/icloud_reading_sync.dart';
 import 'package:modu_reader/service/sync/book_cloud_deletions.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/sync/private_book_sync_client.dart';
@@ -208,7 +209,7 @@ class Sync extends _$Sync {
   void _retryPendingSyncLater() {
     if (!_pendingSync.pending ||
         !_autoSyncAllowed ||
-        _syncClient?.isConfigured != true ||
+        (!Prefs().iCloudReadingSync && _syncClient?.isConfigured != true) ||
         _retryAutomatic != null) {
       return;
     }
@@ -249,6 +250,7 @@ class Sync extends _$Sync {
   }
 
   SyncClientBase? get _syncClient {
+    if (Prefs().iCloudReadingSync) return null;
     if (SyncClientFactory.currentClient == null) {
       SyncClientFactory.initializeCurrentClient();
     }
@@ -256,6 +258,7 @@ class Sync extends _$Sync {
   }
 
   Future<void> init() async {
+    if (Prefs().iCloudReadingSync) return;
     final client = _syncClient;
     if (client == null) {
       AnxLog.severe('No sync client configured');
@@ -369,6 +372,7 @@ class Sync extends _$Sync {
     }
     bool automaticAllowed() => _automaticSyncAllowed(background: background);
     Future<bool> networkReady() => _networkReady(silent: lifecycleRequest);
+    final iCloud = Prefs().iCloudReadingSync;
     final scheduledClient = _syncClient;
     final policy =
         scheduledClient is WebdavClient ? scheduledClient.requestPolicy : null;
@@ -419,6 +423,7 @@ class Sync extends _$Sync {
       if (!await _autoStart.wait(
           () =>
               automaticAllowed() &&
+              iCloud == Prefs().iCloudReadingSync &&
               identical(scheduledClient, _syncClient) &&
               (scheduledClient is! WebdavClient ||
                   identical(policy, scheduledClient.requestPolicy)) &&
@@ -461,6 +466,7 @@ class Sync extends _$Sync {
       final identity = List<Object?>.of(scheduledClient?.syncIdentity ?? []);
       bool stillAllowed() =>
           (shouldStart?.call() ?? true) &&
+          iCloud == Prefs().iCloudReadingSync &&
           identical(scheduledClient, _syncClient) &&
           listEquals(identity, scheduledClient?.syncIdentity ?? []) &&
           (!automatic ||
@@ -553,6 +559,31 @@ class Sync extends _$Sync {
       return false;
     }
 
+    if (Prefs().iCloudReadingSync) {
+      if (state.isSyncing) return false;
+      changeState(state.copyWith(isSyncing: true));
+      final database = await DBHelper().database;
+      final completed =
+          await ICloudReadingSync(RowSyncStore(database)).synchronize(
+        enabled: () =>
+            Prefs().webdavStatus &&
+            Prefs().iCloudReadingSync &&
+            (shouldStart?.call() ?? true),
+        preview: trigger == SyncTrigger.manual && Prefs().syncPreviewBeforeSync
+            ? _confirmPreview
+            : null,
+      );
+      if (completed) {
+        this.ref.read(syncDatabaseRevisionProvider.notifier).state++;
+        this.ref.invalidate(bookListProvider);
+        if (_readingFeedback.success(
+            reading: _isReading,
+            enabled: Prefs().syncCompletedToast && !background)) {
+          AnxToast.show(syncSuccessMessage(chinese: _chineseFeedback));
+        }
+      }
+      return completed;
+    }
     final client = _syncClient;
     if (client == null) {
       throw const SyncFeedbackFailure(SyncFailureCode.notConfigured);

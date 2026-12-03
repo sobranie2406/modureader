@@ -145,7 +145,7 @@ Future<bool> confirmAndDeleteBooksFromBookshelf(
                           'Delete the {count} selected books? Their files and local vector indexes will also be deleted.',
                           values: {'count': list.length})),
             ),
-            if (Prefs().webdavStatus)
+            if (Prefs().syncsBookFiles)
               StatefulBuilder(
                   builder: (context, setState) => CheckboxListTile(
                         value: deleteCloud,

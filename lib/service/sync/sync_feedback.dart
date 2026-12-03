@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:io';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 
@@ -35,6 +36,9 @@ String syncSuccessMessage({required bool chinese}) =>
 
 /// Classify failures without logging SQL arguments, paths or server responses.
 String syncFailureDiagnostic(Object error) {
+  if (error is PlatformException && error.code.startsWith('icloud_')) {
+    return error.code;
+  }
   if (error is! DatabaseException) {
     final status = error is DioException ? error.response?.statusCode : null;
     return '${error.runtimeType}, HTTP $status';
@@ -91,7 +95,19 @@ String syncFailureMessage(Object error, {required bool chinese}) {
     return text('同步已暂缓：服务器限流或暂时不可用，请约 $minutes 分钟后再试。本机改动已保留。',
         'Sync deferred: the server is rate-limited or unavailable. Retry in about $minutes minute(s). Local changes are retained.');
   }
-  if (error is DatabaseException) {
+  if (error is PlatformException && error.code.startsWith('icloud_')) {
+    reason = switch (error.code) {
+      'icloud_account' => text('请在系统设置中登录 iCloud，并确认默读可以使用 iCloud。',
+          'Sign in to iCloud in System Settings and allow Modu to use iCloud.'),
+      'icloud_unavailable' => text('此安装版本未启用 iCloud，请使用具备 iCloud 权限的签名版本。',
+          'This build needs to be signed with the iCloud capability.'),
+      'icloud_quota' => text('iCloud 存储空间不足。', 'Your iCloud storage is full.'),
+      'icloud_conflict' => text('其他设备正在更新阅读记录，请稍后重试。',
+          'Another device is updating reading history. Try again shortly.'),
+      _ => text('暂时无法读写 iCloud 阅读记录，请检查网络及 iCloud 服务后重试。',
+          'Could not access iCloud reading history. Check your connection and iCloud service, then retry.'),
+    };
+  } else if (error is DatabaseException) {
     reason = text('同步数据库读写失败，请更新客户端后重试；请勿清除本机书库或删除云端数据。',
         'Sync database access failed. Update the app and retry; do not clear the local library or delete cloud data.');
   } else if (error is SyncFeedbackFailure) {

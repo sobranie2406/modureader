@@ -1,3 +1,6 @@
+import 'package:modu_reader/service/sync/icloud_reading_sync.dart';
+import 'package:modu_reader/service/sync/sync_feedback.dart';
+import 'package:flutter/widgets.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
 import 'package:modu_reader/enums/sync_trigger.dart';
 import 'package:modu_reader/service/sync/sync_client_factory.dart';
@@ -12,6 +15,19 @@ import 'package:modu_reader/utils/toast/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<bool> testEnableWebdav() async {
+  if (Prefs().iCloudReadingSync) {
+    try {
+      await ICloudReadingSync.account();
+      return Prefs().iCloudReadingSync;
+    } catch (error) {
+      final context = navigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        AnxToast.show(syncFailureMessage(error,
+            chinese: Localizations.localeOf(context).languageCode == 'zh'));
+      }
+      return false;
+    }
+  }
   final protocol = SyncClientFactory.getCurrentSyncProtocol();
   final info = Prefs().getSyncInfo(protocol);
   if (info.isNotEmpty) {

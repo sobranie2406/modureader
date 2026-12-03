@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/sync/reading_round_sync.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'dart:convert';
@@ -270,8 +271,15 @@ class RowSyncStore {
         [syncPositionResetPrefix, bookId]);
   }
 
-  static Future<List<RowSyncRecord>> _snapshot(Transaction txn) async {
-    final metadata = await txn.query(syncRecordsTable);
+  Future<List<RowSyncRecord>> readingSnapshot() =>
+      db.transaction((txn) => _snapshot(txn, readingOnly: true));
+
+  static const _readingKinds =
+      "kind IN ('book','life','time','round','position')";
+  static Future<List<RowSyncRecord>> _snapshot(Transaction txn,
+      {bool readingOnly = false}) async {
+    final metadata = await txn.query(syncRecordsTable,
+        where: readingOnly ? "($_readingKinds OR kind='group')" : null);
     final ids = <String, Map<int, String>>{};
     for (final row in metadata) {
       if (row['local_id'] != null) {
@@ -283,6 +291,7 @@ class RowSyncStore {
     for (final meta
         in metadata.where((r) => r['dirty'] == 1 && r['deleted'] == 0)) {
       final kind = meta['kind'] as String;
+      if (readingOnly && kind == 'group') continue;
       final rows = await txn.query(_tables[kind]!,
           where: 'id = ?', whereArgs: [meta['local_id']]);
       if (rows.length != 1) throw StateError('同步记录缺少本地数据');
@@ -311,8 +320,11 @@ class RowSyncStore {
           where: 'kind = ? AND sync_id = ?',
           whereArgs: [kind, meta['sync_id']]);
     }
-    final records =
-        (await txn.query(syncRecordsTable)).map(RowSyncRecord.fromMap).toList();
+    final records = (await txn.query(syncRecordsTable,
+            where: readingOnly ? _readingKinds : null))
+        .map(RowSyncRecord.fromMap)
+        .toList();
+    if (readingOnly) return records;
     // Already encrypted by the opt-in settings service; never export prefs.
     for (final secret in await txn.query('tb_sync_secrets')) {
       records.add(RowSyncRecord(
@@ -494,9 +506,34 @@ class RowSyncStore {
   /// content (see [divergentSyncKeys]); it is chosen in the pre-sync preview.
   /// A forced winner is written to the live row and published like any other
   /// record, so the choice converges instead of being re-asked every sync.
+  /// Restrict a history-only merge to records owned by a live public book on
+  /// this device. Never allocate a book or rebind a local note or asset.
+  static Set<String> readingBookIds(List<RowSyncRecord> snapshot) {
+    final removed = {
+      for (final r in snapshot)
+        if (r.kind == 'life' && (r.deleted || r.data['is_deleted'] == 1)) r.id
+    };
+    final privacy = PrivateBookSyncFilter(snapshot);
+    return {
+      for (final r in snapshot)
+        if (r.kind == 'book' &&
+            !r.deleted &&
+            !removed.contains(r.id) &&
+            privacy.allows(r))
+          r.id
+    };
+  }
+
+  static String? historyOwner(RowSyncRecord r) => switch (r.kind) {
+        'position' => r.id,
+        'time' || 'round' => r.data['book_id'] as String?,
+        _ => null,
+      };
+
   Future<List<RowSyncRecord>> merge(List<RowSyncRecord> remote,
       {bool importOnlyMissingRecords = false,
       bool protectPrivateBooks = false,
+      bool readingOnly = false,
       List<RowSyncRecord> pendingRecords = const [],
       SyncConflictResolution resolution =
           SyncConflictResolution.newest}) async {
@@ -505,28 +542,41 @@ class RowSyncStore {
       validate(record);
     }
     return db.transaction((txn) async {
-      final snapshot = await _snapshot(txn);
+      final snapshot = await _snapshot(txn, readingOnly: readingOnly);
       final privacyToken = PrivateLibrary.instance.syncExclusionToken;
       final privacy =
           PrivateBookSyncFilter([...snapshot, ...remote, ...pendingRecords]);
       final protected = protectPrivateBooks
           ? privacy.protectedRecords(snapshot)
           : <RowSyncRecord>[];
-      final local =
+      var local =
           protectPrivateBooks ? privacy.allowedRecords(snapshot) : snapshot;
       if (protectPrivateBooks) {
         remote = privacy.allowedRecords(remote);
         pendingRecords = privacy.allowedRecords(pendingRecords);
+      }
+      if (readingOnly) {
+        final allowed = readingBookIds(snapshot);
+        final owners = {for (final r in snapshot) r.key: historyOwner(r)};
+        remote = remote
+            .where((r) =>
+                allowed.contains(historyOwner(r)) &&
+                (!owners.containsKey(r.key) ||
+                    owners[r.key] == historyOwner(r)))
+            .toList();
+        local = local.where((r) => allowed.contains(historyOwner(r))).toList();
       }
       // Capture before alias rebinding can retire the row holding our locator.
       final incomingHashes = {
         for (final r in remote.where((r) => r.kind == 'book'))
           (r.data['file_md5'] as String? ?? '').toLowerCase()
       };
-      for (final row in await txn.query('tb_books')) {
-        if (incomingHashes
-            .contains((row['file_md5'] as String? ?? '').toLowerCase())) {
-          await BookSources.retain(row, documentPath);
+      if (incomingHashes.isNotEmpty) {
+        for (final row in await txn.query('tb_books')) {
+          if (incomingHashes
+              .contains((row['file_md5'] as String? ?? '').toLowerCase())) {
+            await BookSources.retain(row, documentPath);
+          }
         }
       }
       var merged = mergeSyncRecords(
@@ -567,9 +617,10 @@ class RowSyncStore {
         throw StateError('私密书籍状态已改变，请重新同步');
       }
       await txn.update(_control, {'applying': 1});
-      if (await _rebindBookAliases(txn, merged)) old.clear();
+      if (!readingOnly && await _rebindBookAliases(txn, merged)) old.clear();
       final ids = <String, Map<String, int>>{};
       final allocated = <String>{};
+      final changedHistoryBooks = <int>{};
       for (final row in await txn.query(syncRecordsTable)) {
         if (row['local_id'] != null) {
           ids.putIfAbsent(
@@ -612,6 +663,10 @@ class RowSyncStore {
             (const ['position', 'life', 'review'].contains(r.kind) &&
                 allocated.contains('book/${r.id}'));
         if (old[r.key] == jsonEncode(r.toMap()) && !rebind) continue;
+        if (readingOnly && (r.kind == 'time' || r.kind == 'round')) {
+          final owner = ids['book']?[historyOwner(r)];
+          if (owner != null) changedHistoryBooks.add(owner);
+        }
         if (r.kind == 'secret') {
           await txn.insert('tb_sync_secrets', {'id': r.id, ...r.data},
               conflictAlgorithm: ConflictAlgorithm.replace);
@@ -687,6 +742,9 @@ class RowSyncStore {
       final maxClock = merged.fold<int>(0, (v, r) => v > r.clock ? v : r.clock);
       await txn.rawUpdate(
           'UPDATE $_control SET applying=0, clock=MAX(clock,?)', [maxClock]);
+      if (changedHistoryBooks.isNotEmpty) {
+        await ReadingRoundSync.reconcileRows(txn, books: changedHistoryBooks);
+      }
       if (protectPrivateBooks &&
           privacyToken != PrivateLibrary.instance.syncExclusionToken) {
         throw StateError('私密书籍状态已改变，请重新同步');

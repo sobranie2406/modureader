@@ -124,7 +124,7 @@ class _BookItemState extends ConsumerState<BookItem> {
                                         .titleMedium),
                               ),
                               if (pinned) const Icon(Icons.push_pin, size: 16),
-                              if (Prefs().webdavStatus &&
+                              if (Prefs().syncsBookFiles &&
                                   PrivateLibrary.instance.canSyncBook(book))
                                 SizedBox(
                                   width: 24,
@@ -311,7 +311,7 @@ class _BookItemState extends ConsumerState<BookItem> {
                                   ),
                                 ),
                               ),
-                              if (Prefs().webdavStatus &&
+                              if (Prefs().syncsBookFiles &&
                                   PrivateLibrary.instance.canSyncBook(book))
                                 SizedBox(
                                   height: 20,

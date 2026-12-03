@@ -60,6 +60,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
   Widget build(BuildContext context) {
     final protocol = SyncClientFactory.getCurrentSyncProtocol();
     final s3 = protocol == SyncProtocol.s3;
+    final iCloud = Prefs().iCloudReadingSync;
     final canConfigure = !Prefs().webdavStatus;
     return settingsSections(
       sections: [
@@ -96,8 +97,12 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   key: const ValueKey('sync-backend-tabs'),
                   showSelectedIcon: false,
                   segments: [
-                    const ButtonSegment(
-                        value: SyncProtocol.webdav, label: Text('WebDAV')),
+                    ButtonSegment(
+                        value: SyncProtocol.webdav,
+                        label: Text(Prefs.supportsICloudReading
+                            ? ModuStrings.text(
+                                context, '阅读记录', 'Reading history')
+                            : 'WebDAV')),
                     ButtonSegment(
                         value: SyncProtocol.s3,
                         label: Text(ModuStrings.text(
@@ -136,48 +141,78 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         SettingsSection(
           title: Text(ModuStrings.text(context, '云端同步', 'Cloud sync')),
           tiles: [
+            if (!s3 && Prefs.supportsICloudReading)
+              SettingsTile(
+                  title: SettingHelp(
+                      title: Text(ModuStrings.text(
+                          context, '阅读记录同步方式', 'Reading history sync')),
+                      description: Text(ModuStrings.text(
+                          context,
+                          'iCloud 在同一 Apple 账户的设备间同步已导入书籍的阅读位置、时长和重读记录。WebDAV 远程书库可独立使用。',
+                          'iCloud syncs positions, reading time and rereads for imported books on devices using the same Apple account. The WebDAV remote library is configured separately.'))),
+                  trailing: SegmentedButton<bool>(
+                    key: const ValueKey('apple-reading-sync-source'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('WebDAV')),
+                      ButtonSegment(value: true, label: Text('iCloud'))
+                    ],
+                    selected: {iCloud},
+                    onSelectionChanged: canConfigure
+                        ? (selected) {
+                            if (Prefs().webdavStatus ||
+                                Sync().hasActiveTransfers) {
+                              return;
+                            }
+                            Sync().pauseAutomaticSync();
+                            setState(() =>
+                                Prefs().iCloudReadingSync = selected.single);
+                          }
+                        : null,
+                  )),
             webdavSwitch(context, setState, ref),
-            SettingsTile.navigation(
-                title: Text(s3
-                    ? ModuStrings.text(context, '对象存储（S3 兼容）',
-                        'Object storage (S3 compatible)')
-                    : L10n.of(context).settingsSyncWebdav),
-                leading: const Icon(Icons.cloud),
-                description: s3
-                    ? Text(ModuStrings.text(context, "各设备填写相同的桶和同步目录。",
-                        "Use the same bucket and sync folder on each device."))
-                    : Text(ModuStrings.text(
-                        context,
-                        "各设备连接同一同步目录，即可同步书籍、笔记和阅读进度。",
-                        "Connect each device to the same folder to sync books, notes and reading progress.")),
-                value: Text(
-                    Prefs().getSyncInfo(protocol)[s3 ? 'bucket' : 'url'] ??
-                        ModuStrings.text(context, '未设置', 'Not configured')),
-                enabled: canConfigure,
-                onPressed: (context) async {
-                  if (Sync().hasActiveTransfers) {
-                    AnxToast.show(ModuStrings.text(context, '请等待传输结束后再修改。',
-                        'Wait for transfers to finish before changing settings.'));
-                    return;
-                  }
-                  if (s3) {
-                    final values = await showDialog<Map<String, dynamic>>(
-                        context: context,
-                        barrierDismissible: false,
-                        animationStyle: AppMotion.style,
-                        builder: (_) => S3SettingsDialog(
-                            initial: Prefs().getSyncInfo(SyncProtocol.s3)));
-                    if (values != null &&
-                        !Sync().hasActiveTransfers &&
-                        !Prefs().webdavStatus) {
-                      Prefs().setSyncInfo(SyncProtocol.s3, values);
-                      SyncClientFactory.initializeCurrentClient();
+            if (!iCloud)
+              SettingsTile.navigation(
+                  title: Text(s3
+                      ? ModuStrings.text(context, '对象存储（S3 兼容）',
+                          'Object storage (S3 compatible)')
+                      : L10n.of(context).settingsSyncWebdav),
+                  leading: const Icon(Icons.cloud),
+                  description: s3
+                      ? Text(ModuStrings.text(context, "各设备填写相同的桶和同步目录。",
+                          "Use the same bucket and sync folder on each device."))
+                      : Text(ModuStrings.text(
+                          context,
+                          "各设备连接同一同步目录，即可同步书籍、笔记和阅读进度。",
+                          "Connect each device to the same folder to sync books, notes and reading progress.")),
+                  value: Text(
+                      Prefs().getSyncInfo(protocol)[s3 ? 'bucket' : 'url'] ??
+                          ModuStrings.text(context, '未设置', 'Not configured')),
+                  enabled: canConfigure,
+                  onPressed: (context) async {
+                    if (Sync().hasActiveTransfers) {
+                      AnxToast.show(ModuStrings.text(context, '请等待传输结束后再修改。',
+                          'Wait for transfers to finish before changing settings.'));
+                      return;
                     }
-                  } else {
-                    await showWebdavDialog(context);
-                  }
-                  if (mounted) setState(() {});
-                }),
+                    if (s3) {
+                      final values = await showDialog<Map<String, dynamic>>(
+                          context: context,
+                          barrierDismissible: false,
+                          animationStyle: AppMotion.style,
+                          builder: (_) => S3SettingsDialog(
+                              initial: Prefs().getSyncInfo(SyncProtocol.s3)));
+                      if (values != null &&
+                          !Sync().hasActiveTransfers &&
+                          !Prefs().webdavStatus) {
+                        Prefs().setSyncInfo(SyncProtocol.s3, values);
+                        SyncClientFactory.initializeCurrentClient();
+                      }
+                    } else {
+                      await showWebdavDialog(context);
+                    }
+                    if (mounted) setState(() {});
+                  }),
             SettingsTile.navigation(
                 title: Text(L10n.of(context).settingsSyncWebdavSyncNow),
                 leading: const Icon(Icons.sync_alt),
@@ -231,6 +266,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
             SettingsTile.switchTile(
                 title: Text(L10n.of(context).settingsSyncAutoSync),
                 description: !s3 &&
+                        !iCloud &&
                         isJianguoyunWebdav(
                             Prefs().getSyncInfo(SyncProtocol.webdav)['url'] ??
                                 '')
@@ -246,47 +282,51 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   });
                 }),
             const ReadingSyncSettings(),
-            SettingsTile.navigation(
-                title: Text(L10n.of(context).restoreBackup),
-                leading: const Icon(Icons.restore),
-                onPressed: (context) {
-                  ref.read(syncProvider.notifier).showBackupManagementDialog();
-                })
-          ],
-        ),
-        SettingsSection(
-          title:
-              Text(ModuStrings.text(context, '敏感数据同步', 'Sensitive data sync')),
-          tiles: [
-            SettingsTile.switchTile(
-              title: Text(ModuStrings.text(context, '同步服务配置、API Key 和密码',
-                  'Sync service settings, API keys and passwords')),
-              descriptionAsHelp: true,
-              description: Text(
-                Prefs().syncAiSettingsToWebdav
-                    ? ModuStrings.text(context, "服务配置和 API Key 已开启加密同步。",
-                        "Service settings and API keys are synced with encryption.")
-                    : ModuStrings.text(context, "设置独立密码后，可加密同步服务配置和 API Key。",
-                        "Set a separate password to sync service settings and API keys with encryption."),
-              ),
-              leading: const Icon(Icons.key_outlined),
-              initialValue: Prefs().syncAiSettingsToWebdav,
-              onToggle: _toggleAiSettingsSync,
-            ),
-            if (Prefs().syncAiSettingsToWebdav)
+            if (!iCloud)
               SettingsTile.navigation(
-                title: Text(ModuStrings.text(
-                    context, '修改同步加密密码', 'Change sync encryption password')),
-                descriptionAsHelp: true,
-                description: Text(ModuStrings.text(
-                    context,
-                    '其他设备必须输入相同密码。密码无法找回。',
-                    'Other devices must use the same password. It cannot be recovered.')),
-                leading: const Icon(Icons.password_outlined),
-                onPressed: (_) => _changeAiSettingsSyncPassword(),
-              ),
+                  title: Text(L10n.of(context).restoreBackup),
+                  leading: const Icon(Icons.restore),
+                  onPressed: (context) {
+                    ref
+                        .read(syncProvider.notifier)
+                        .showBackupManagementDialog();
+                  })
           ],
         ),
+        if (!iCloud)
+          SettingsSection(
+            title: Text(
+                ModuStrings.text(context, '敏感数据同步', 'Sensitive data sync')),
+            tiles: [
+              SettingsTile.switchTile(
+                title: Text(ModuStrings.text(context, '同步服务配置、API Key 和密码',
+                    'Sync service settings, API keys and passwords')),
+                descriptionAsHelp: true,
+                description: Text(
+                  Prefs().syncAiSettingsToWebdav
+                      ? ModuStrings.text(context, "服务配置和 API Key 已开启加密同步。",
+                          "Service settings and API keys are synced with encryption.")
+                      : ModuStrings.text(context, "设置独立密码后，可加密同步服务配置和 API Key。",
+                          "Set a separate password to sync service settings and API keys with encryption."),
+                ),
+                leading: const Icon(Icons.key_outlined),
+                initialValue: Prefs().syncAiSettingsToWebdav,
+                onToggle: _toggleAiSettingsSync,
+              ),
+              if (Prefs().syncAiSettingsToWebdav)
+                SettingsTile.navigation(
+                  title: Text(ModuStrings.text(
+                      context, '修改同步加密密码', 'Change sync encryption password')),
+                  descriptionAsHelp: true,
+                  description: Text(ModuStrings.text(
+                      context,
+                      '其他设备必须输入相同密码。密码无法找回。',
+                      'Other devices must use the same password. It cannot be recovered.')),
+                  leading: const Icon(Icons.password_outlined),
+                  onPressed: (_) => _changeAiSettingsSyncPassword(),
+                ),
+            ],
+          ),
         DatabaseBackupSection(
           busy: _backupBusy,
           onExport: () => exportData(context),

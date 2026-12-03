@@ -42,6 +42,12 @@ Embedding and OCR weights are **not bundled**. Packages contain pinned metadata 
 
 Linux DEB packages target Debian 13 (trixie). The x64 AppImage is built on Ubuntu 24.04 with a bundled WPE WebKit runtime and uses the system GTK3 and graphics drivers. Windows needs Microsoft Edge WebView2 Runtime.
 
+### Apple reading history in iCloud
+
+For App Store or TestFlight builds, select the same Apple Developer team for the iOS and macOS Runner targets. In Certificates, Identifiers & Profiles, associate both app identifiers with the CloudKit container `iCloud.com.modu.reader` and regenerate their provisioning profiles. Xcode selects the CloudKit entitlements when a development team is set. Builds without a team keep their existing signing entitlements. Set `MODU_ICLOUD=NO` to explicitly build without CloudKit.
+
+The private database uses the record type `ModuReadingHistory` with one Asset field named `history`. Sync a test book in the development environment, then deploy the schema to Production in CloudKit Console before testing with TestFlight. On two devices signed into the same iCloud account, import the same book, sync a reading session, and verify its position and duration on the other device. [Apple CloudKit setup](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app)
+
 ## Installation
 
 | Platform | Installation and requirements |
