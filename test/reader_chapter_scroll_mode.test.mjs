@@ -8,7 +8,7 @@ const setStyle = book.slice(book.indexOf('const setStyle ='), book.indexOf('cons
 test('reader commits geometry as one batch when the paginator supports it', () => {
   const batches = [], individual = [];
   runInNewContext(`${setStyle};setStyle()`, {
-    style:{pageTurnStyle:'noAnimation', eInkMode:true, sideMargin:5},
+    style:{pageTurnStyle:'noAnimation', eInkMode:true, sideMargin:5, readerPlatform:'linux'},
     reader:{view:{renderer:{
       setLayoutAttributes: attrs => batches.push(attrs),
       setAttribute: name => individual.push(name), setStyles(){},
@@ -18,6 +18,7 @@ test('reader commits geometry as one batch when the paginator supports it', () =
   });
   assert.equal(batches.length, 1);
   assert.equal(batches[0].flow, 'paginated');
+  assert.equal(batches[0]['reader-platform'], 'linux');
   assert.equal(batches[0].animated, null);
   assert.equal(batches[0].gap, '5%');
   assert.ok(!individual.includes('flow') && !individual.includes('gap'));

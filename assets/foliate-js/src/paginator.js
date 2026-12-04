@@ -1647,13 +1647,14 @@ export class Paginator extends HTMLElement {
         ({ left: pxSize - right, right: pxSize - left })
       : f => f
   }
-  async #scrollToRect(rect, reason) {
+  async #scrollToRect(rect, reason, options) {
     if (this.scrolled) {
       const offset = this.#getRectMapper()(rect).left - this.#margin
-      return this.#scrollTo(offset, reason)
+      return this.#scrollTo(offset, reason, options)
     }
     const vertical = this.#view?.verticalPages
-    if (vertical) return this.#scrollToPage(vertical.pageAt(vertical.rectMapper()(rect).left), reason)
+    if (vertical) return this.#scrollToPage(
+      vertical.pageAt(vertical.rectMapper()(rect).left), reason, options)
     const mappedRect = this.#getRectMapper()(rect)
     const left = mappedRect.left
     const pageIndex = Math.floor(left / this.size)
@@ -1661,7 +1662,8 @@ export class Paginator extends HTMLElement {
     const pageEnd = pageStart + this.size
     const nudgedLeft = Math.min(left + this.#margin / 2, pageEnd - 1)
     const normalizedLeft = Math.max(pageStart, nudgedLeft)
-    return this.#scrollToPage(Math.floor(normalizedLeft / this.size) + (this.#rtl ? -1 : 1), reason)
+    return this.#scrollToPage(
+      Math.floor(normalizedLeft / this.size) + (this.#rtl ? -1 : 1), reason, options)
   }
   #canPageCurl() {
     return this.hasAttribute('page-curl') && this.hasAttribute('animated') &&
@@ -1864,7 +1866,17 @@ export class Paginator extends HTMLElement {
     if (this.scrolled && this.#vertical) offset = -offset
 
     // If already at target position
-    if (Math.abs(element[scrollProp] - offset) < 1) {
+    const currentOffset = element[scrollProp]
+    if (Math.abs(currentOffset - offset) < 1) {
+      if (opts.chapterChanged && !this.scrolled && this.getAttribute('reader-platform') === 'linux') {
+        // WPE WebKit can leave a newly committed iframe unpainted when its scroll offset is unchanged.
+        element[scrollProp] = currentOffset !== 0
+          ? currentOffset - Math.sign(currentOffset) * Math.min(1, Math.abs(currentOffset))
+          : this.#rtl ? -1 : 1
+        void element.offsetHeight
+        element[scrollProp] = currentOffset
+        void element.offsetHeight
+      }
       finish()
       return
     }
@@ -1961,7 +1973,7 @@ export class Paginator extends HTMLElement {
     const offset = this.#rtl ? -distance : distance
     return this.#scrollTo(offset, reason, smooth)
   }
-  async scrollToAnchor(anchor, select, reason = 'anchor') {
+  async scrollToAnchor(anchor, select, reason = 'anchor', options) {
     if (this.#continuous) {
       const doc = anchor?.startContainer?.ownerDocument ?? anchor?.ownerDocument
       const entry = doc ? [...this.#continuous.entries.values()].find(e => e.view.document === doc)
@@ -1989,20 +2001,20 @@ export class Paginator extends HTMLElement {
       const rect = Array.from(rects)
         .find(r => r.width > 0 && r.height > 0) || rects[0]
       if (!rect) return
-      await this.#scrollToRect(rect, reason)
+      await this.#scrollToRect(rect, reason, options)
       if (select) this.#selectAnchor()
       return
     }
     // if anchor is a fraction
     if (this.scrolled) {
-      await this.#scrollTo(anchor * this.viewSize, reason)
+      await this.#scrollTo(anchor * this.viewSize, reason, options)
       return
     }
     const { pages } = this
     if (!pages) return
     const textPages = pages - 2
     const newPage = Math.round(anchor * (textPages - 1))
-    await this.#scrollToPage(newPage + 1, reason)
+    await this.#scrollToPage(newPage + 1, reason, options)
   }
   #selectAnchor() {
     const { defaultView } = this.#view.document
@@ -2285,12 +2297,12 @@ export class Paginator extends HTMLElement {
     if (this.#destroyed) return
     this.#clearPageCurl()
     const oldIndex = this.#index
+    const oldView = this.#view
     const oldDirection = { vertical: this.#vertical, rtl: this.#rtl }
     this.#index = index
     if (src) {
       this.#preparingView = true
       this.#pendingRelocate = null
-      const oldView = this.#view
       this.#retiringView = oldView
       if (oldView) oldView.element.inert = true
       const view = this.#createView()
@@ -2347,8 +2359,8 @@ export class Paginator extends HTMLElement {
       }))
       this.#view = view
     }
-    await this.scrollToAnchor((typeof anchor === 'function'
-      ? anchor(this.#view.document) : anchor) ?? 0, select, 'navigation')
+    const target = (typeof anchor === 'function' ? anchor(this.#view.document) : anchor) ?? 0
+    await this.scrollToAnchor(target, select, 'navigation', { chapterChanged: !!src && !!oldView })
   }
   #canGoToIndex(index) {
     return Number.isInteger(index) && index >= 0 && index < this.sections.length

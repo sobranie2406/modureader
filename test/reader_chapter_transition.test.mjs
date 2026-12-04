@@ -34,7 +34,7 @@ function fixture(cache) {
     #index = 0; #anchor = .8; #styleMap = new WeakMap(); #pendingRelocate;
     #container = {append(){}};
     #sectionCache = cache;
-    anchors = []; events = []; loads = [];
+    anchors = []; events = []; loads = []; chapterChanges = [];
     constructor() {this.#view = new View({onExpand(){}});}
     get view() {return this.#view} get index() {return this.#index}
     get preparing() {return this.#preparingView}
@@ -42,13 +42,17 @@ function fixture(cache) {
     #beforeRender() {return {}}
     #restoreExpandedAnchor() {this.scrollToAnchor(this.#anchor)}
     render() {this.anchors.push('restore')}
-    scrollToAnchor(anchor) {this.#anchor = anchor; this.anchors.push(anchor)}
+    scrollToAnchor(anchor, select, reason, options) {
+      this.#anchor = anchor; this.anchors.push(anchor);
+      if (reason === 'navigation') this.chapterChanges.push(options?.chapterChanged);
+    }
     dispatchEvent(e) {this.events.push(e.type)}
     async display() {
       await this.#display({index: 1, src: cache ? await cache.load(1) : 'blob:next', anchor: () => 0,
         onLoad: ({index}) => this.loads.push(index)});
       cache?.setCurrent(1);
     }
+    navigateWithinChapter() {return this.#display({index: this.#index, anchor: 0})}
     close() {
       this.#destroyed = true; this.#view?.destroy(); this.#retiringView?.destroy();
       this.#view = null; this.#retiringView = null;
@@ -74,6 +78,9 @@ test('outgoing iframe remains attached until incoming fonts/layout are ready', a
   assert.equal(renderer.view.element.style.visibility, '');
   assert.deepEqual(Array.from(renderer.anchors), [0], 'no fallback/old-anchor relocations');
   assert.deepEqual(Array.from(renderer.events), ['create-overlayer']);
+  assert.deepEqual(Array.from(renderer.chapterChanges), [true]);
+  await renderer.navigateWithinChapter();
+  assert.deepEqual(Array.from(renderer.chapterChanges), [true, false]);
 });
 
 test('failed incoming chapter restores old document/index and leaves it interactive', async () => {

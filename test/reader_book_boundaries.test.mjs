@@ -47,6 +47,16 @@ const Renderer = runInNewContext(`class Renderer {
   get page() {return Math.floor((this.start + this.end) / 2 / this.size)}
   get locked() {return this.#locked}
   get signedOffset() {return this.#container[this.scrollProp]}
+  watchScrollWrites() {
+    const prop = this.scrollProp;
+    let value = this.#container[prop];
+    const writes = [];
+    Object.defineProperty(this.#container, prop, {
+      get: () => value,
+      set: offset => {writes.push(offset); value = offset;},
+    });
+    return writes;
+  }
   animated = false;
   pageCurl = false;
   get capturePageCurl() {return getCapture()}
@@ -76,7 +86,7 @@ const Renderer = runInNewContext(`class Renderer {
   }
   destroy() {this.#destroyed = true}
   percent = null;
-  getAttribute() {return this.percent}
+  getAttribute(name) {return name === 'reader-platform' ? this.platform : this.percent}
   scrollPageTarget(target) {return target}
   #afterScroll() {this.relocations++}
   setStyles() {} dispatchEvent() {}
@@ -86,6 +96,7 @@ const Renderer = runInNewContext(`class Renderer {
       : (anchor?.() ? this.pages - 2 : 1) * this.size;
   }
   offset(n) {return this.#scrollTo(n, 'anchor')}
+  navigateToOffset(n, chapterChanged) {return this.#scrollTo(n, 'navigation', {chapterChanged})}
   pageTo(n) {return this.#scrollToPage(n, 'page')}
   drag(state, dx) {this.#updatePageCurlDrag(state, dx)}
   endDrag(state, direction) {this.#endPageCurlDrag(state, direction)}
@@ -122,6 +133,42 @@ const Renderer = runInNewContext(`class Renderer {
   },
   cancelAnimationFrame: id => frames.delete(id),
   console, Promise, Math, Number, setTimeout, clearTimeout, lineAlignedOffset});
+
+test('an unchanged Linux chapter offset is invalidated once and restored in either direction', async () => {
+  for (const rtl of [false, true]) {
+    const reader = new Renderer();
+    reader.platform = 'linux';
+    reader.rtl = rtl;
+    reader.start = 600;
+    const offset = reader.signedOffset;
+    const writes = reader.watchScrollWrites();
+    await reader.navigateToOffset(offset, true);
+    assert.deepEqual(Array.from(writes), [offset - Math.sign(offset), offset]);
+    assert.equal(reader.signedOffset, offset);
+    assert.equal(reader.relocations, 1);
+  }
+});
+
+test('other platforms, same-chapter jumps and scroll mode skip the Linux chapter repaint', async () => {
+  for (const [platform, chapterChanged, scrolled] of [
+    ['macos', true, false], ['linux', false, false], ['linux', true, true],
+  ]) {
+    const reader = new Renderer();
+    reader.platform = platform;
+    reader.scrolled = scrolled;
+    reader.start = 600;
+    const writes = reader.watchScrollWrites();
+    await reader.navigateToOffset(600, chapterChanged);
+    assert.deepEqual(Array.from(writes), []);
+    assert.equal(reader.relocations, 1);
+  }
+  const reader = new Renderer();
+  reader.platform = 'linux';
+  const writes = reader.watchScrollWrites();
+  await reader.navigateToOffset(1200, true);
+  assert.deepEqual(Array.from(writes), [1200]);
+  assert.equal(reader.relocations, 1);
+});
 
 test('single-section books stop on the last real page, including repeated clicks/keys', async () => {
   for (const rtl of [false, true]) {

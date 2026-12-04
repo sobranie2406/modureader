@@ -1738,6 +1738,7 @@ const setStyle = (oldStyle) => {
 
   if (!paintOnly) {
     const attributes = {
+      'reader-platform': style.readerPlatform ?? '',
       'mobile-image-fit': String(style.mobileImageFit === true),
       'mobile-touch-paging': String(style.mobileTouchPaging === true),
       'desktop-page-input': String(style.desktopPageInput === true),
