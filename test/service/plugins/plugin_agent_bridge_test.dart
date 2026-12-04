@@ -390,6 +390,40 @@ void uiTests() {
     expect(bytes, hasLength(100));
   });
 
+  test('the bridge reports the grants so a plugin can check before acting',
+      () async {
+    // A plugin that asks for its grants first — as the shipped examples do —
+    // failed with `permission` on its very first line when the bridge passed
+    // an empty service set, which read as a broken package.
+    final host = _Host();
+    final bridge = PluginAgentBridge(host: host, token: 'test-token-value');
+    await bridge.start();
+    addTearDown(bridge.stop);
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(bridge.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {
+          'name': 'modu_plugin_run',
+          'arguments': {'id': 'x', 'action': 'y'},
+        },
+      }));
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      final body = jsonDecode(await response.transform(utf8.decoder).join())
+          as Map<String, dynamic>;
+      expect((body['result'] as Map)['isError'], isFalse);
+    } finally {
+      client.close();
+    }
+  });
+
   test('a script failure reports its code, detail and console to the author',
       () async {
     host.failure = const PluginScriptFailure('execution',

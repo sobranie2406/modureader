@@ -733,7 +733,14 @@ class DeveloperSessionAgentHost implements PluginAgentHost, PluginAgentUiHost {
       input: {'selection': selection, 'context': context},
       hostApi: PluginHostApi(
         pluginId: id,
-        services: const PluginHostServices(),
+        services: PluginHostServices(
+          // Reading the grants needs no widget tree, and without it a plugin
+          // that checks before acting — as the shipped examples do — fails on
+          // its first line with `permission`, which reads as a broken package
+          // rather than a missing service.
+          grantedPermissions: (pluginId) async =>
+              session.host?.grantedPermissions(pluginId) ?? const <String>{},
+        ),
         storageRoot: session.host?.paths.dataDir(id),
       ),
       onConsole: console.addAll,
