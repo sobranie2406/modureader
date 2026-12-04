@@ -1054,16 +1054,25 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     bool force = false,
     bool classical = false,
   }) async {
+    var keepSession = false;
     if (mode != TranslationModeEnum.off) {
       final translator = classical ? ClassicalTranslation.current() : null;
       final identity = fullTextTranslationIdentity(classical: translator);
       force = force || identity != _translationIdentity;
+      final previous =
+          classical ? classicalTranslationMode.value : translationMode.value;
+      keepSession = !force &&
+          _translationSession.enabled &&
+          previous != TranslationModeEnum.off &&
+          previous != mode;
       _classicalTranslator = translator;
       _translationIdentity = identity;
     }
-    final generation = mode == TranslationModeEnum.off
-        ? (_translationSession..stop()).generation
-        : _translationSession.start();
+    final generation = keepSession
+        ? _translationSession.generation
+        : mode == TranslationModeEnum.off
+            ? (_translationSession..stop()).generation
+            : _translationSession.start();
     _translationModes.update(mode, isClassical: classical);
     // A persisted display preference is not permission to resume API requests.
     Prefs().setBookTranslationMode(widget.book.id, TranslationModeEnum.off);
@@ -1078,7 +1087,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             !reader.view.setTranslationMode) {
           return false;
         }
-        await reader.view.setTranslationMode('off');
+        if (!$keepSession) await reader.view.setTranslationMode('off');
         reader.view.setTranslationTextStyle?.(${jsonEncode(TranslationTextStyle.decode(style).webStyle(Server().port))});
         if (${force ? 'true' : 'false'}) {
           if (reader.view.clearTranslations) {

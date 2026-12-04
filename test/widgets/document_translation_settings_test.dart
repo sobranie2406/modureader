@@ -16,6 +16,43 @@ void main() {
     await Prefs().initPrefs();
   });
 
+  for (final classical in [false, true]) {
+    testWidgets('side-by-side is selectable for classical=$classical',
+        (tester) async {
+      final mode = ValueNotifier(TranslationModeEnum.off);
+      addTearDown(mode.dispose);
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(
+              width: 320,
+              child: TranslationWidget(
+                bookId: 1,
+                classical: classical,
+                supportsParallel: true,
+                epubPlayerKey: GlobalKey<EpubPlayerState>(),
+                pageTranslationMode: mode,
+                onTranslatePage: (display, _) async => mode.value = display,
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Side by side'));
+      await tester.tap(find.text('Side by side'));
+      await tester.pumpAndSettle();
+      final apply = find.text('Translate visible content');
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(mode.value, TranslationModeEnum.parallel);
+    });
+  }
+
   for (final reflow in [false, true]) {
     testWidgets(
         'language appearance shortcut preserves running translation (reflow=$reflow)',

@@ -187,14 +187,19 @@ export const compare = (a, b) => {
 
 const isTextNode = ({ nodeType }) => nodeType === 3 || nodeType === 4
 const isElementNode = ({ nodeType }) => nodeType === 1
+const isTransparent = node => node.__moduPageRun === true ||
+    node.__moduTextFilter === true || node.__moduTranslationSource === true
+const isParallelOutput = node => node?.__moduTranslationOutput === true &&
+    node.parentNode?.firstChild?.__moduTranslationSource === true
 
 const getChildNodes = (node, filter) => {
     const nodes = Array.from(node.childNodes)
         // "content other than element and character data is ignored"
         .filter(node => isTextNode(node) || isElementNode(node))
     return nodes.map(node => {
-        // Reader-owned inline layout runs are not part of the publication CFI.
-        if ((node.__moduPageRun === true || node.__moduTextFilter === true)) return getChildNodes(node, filter)
+        // Reader-owned layout nodes and generated translation are outside the publication CFI.
+        if (isTransparent(node)) return getChildNodes(node, filter)
+        if (isParallelOutput(node)) return null
         if (!filter) return node
         const accept = filter(node)
         if (accept === NodeFilter.FILTER_REJECT) return null
@@ -261,13 +266,18 @@ const partsToNode = (node, parts, filter) => {
 }
 
 const nodeToParts = (node, offset, filter) => {
+    const output = isElementNode(node) ? node : node.parentElement
+    if (node.__moduTranslationSource === true || isParallelOutput(output)) {
+        node = output.parentNode
+        offset = null
+    }
     if ((node.__moduPageRun === true || node.__moduTextFilter === true)) {
         offset = offset ? node.textContent.length : 0
         node = node.firstChild
     }
     const { id } = node
     let { parentNode } = node
-    while ((parentNode.__moduPageRun === true || parentNode.__moduTextFilter === true)) parentNode = parentNode.parentNode
+    while (isTransparent(parentNode)) parentNode = parentNode.parentNode
     const indexed = indexChildNodes(parentNode, filter)
     const index = indexed.findIndex(x =>
         Array.isArray(x) ? x.some(x => x === node) : x === node)

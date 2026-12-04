@@ -29,10 +29,12 @@ class TranslationWidget extends StatefulWidget {
     this.onTranslatePage,
     this.onStopPageTranslation,
     this.classical = false,
+    this.supportsParallel = false,
   });
 
   final int bookId;
   final bool classical;
+  final bool supportsParallel;
   final GlobalKey<EpubPlayerState> epubPlayerKey;
   final ValueNotifier<TranslationModeEnum>? pageTranslationMode;
   final Future<void> Function(TranslationModeEnum mode, bool force)?
@@ -68,11 +70,15 @@ class _TranslationWidgetState extends State<TranslationWidget> {
             ? widget.epubPlayerKey.currentState?.classicalTranslationMode
             : widget.epubPlayerKey.currentState?.translationMode);
     _activeMode = _mode?.value ?? TranslationModeEnum.off;
-    _displayMode =
-        (_activeMode != TranslationModeEnum.off ? _activeMode : savedMode) ==
-                TranslationModeEnum.translationOnly
-            ? TranslationModeEnum.translationOnly
-            : TranslationModeEnum.bilingual;
+    final mode =
+        _activeMode != TranslationModeEnum.off ? _activeMode : savedMode;
+    _displayMode = switch (mode) {
+      TranslationModeEnum.translationOnly =>
+        TranslationModeEnum.translationOnly,
+      TranslationModeEnum.parallel when widget.supportsParallel =>
+        TranslationModeEnum.parallel,
+      _ => TranslationModeEnum.bilingual,
+    };
     _activeService = Prefs().fullTextTranslateService;
     _activeClassicalIdentity =
         widget.classical ? ClassicalTranslation.current().identity : null;
@@ -455,10 +461,21 @@ class _TranslationWidgetState extends State<TranslationWidget> {
                       ),
                       SegmentButtonItem(
                         label: ModuStrings.text(
-                            context, '原文 + 译文', 'Original + translation'),
+                            context,
+                            widget.supportsParallel ? '上下对照' : '原文 + 译文',
+                            widget.supportsParallel
+                                ? 'Stacked'
+                                : 'Original + translation'),
                         value: TranslationModeEnum.bilingual,
                         icon: const Icon(Icons.compare_outlined),
                       ),
+                      if (widget.supportsParallel)
+                        SegmentButtonItem(
+                          label:
+                              ModuStrings.text(context, '左右对照', 'Side by side'),
+                          value: TranslationModeEnum.parallel,
+                          icon: const Icon(Icons.view_column_outlined),
+                        ),
                     ],
                     selected: {_displayMode},
                     onSelectionChanged: (value) {
@@ -517,8 +534,14 @@ class _TranslationWidgetState extends State<TranslationWidget> {
           SettingHelp(
               title: Text(ModuStrings.text(context, "翻译方法", "Translation")),
               description: Text(
-                ModuStrings.text(context, "翻译可见段落，滚动时继续翻译。",
-                    "Translate visible paragraphs and continue as you scroll."),
+                ModuStrings.text(
+                    context,
+                    widget.supportsParallel
+                        ? '翻译可见段落，滚动时继续翻译。左右对照在宽屏显示，窄屏自动切换为上下对照。'
+                        : '翻译可见段落，滚动时继续翻译。',
+                    widget.supportsParallel
+                        ? 'Translate visible paragraphs as you read. Side by side uses a stacked layout on narrow screens.'
+                        : 'Translate visible paragraphs and continue as you scroll.'),
                 style: theme.textTheme.bodySmall,
               )),
         ],

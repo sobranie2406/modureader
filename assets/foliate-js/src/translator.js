@@ -3,7 +3,8 @@ export const TranslationMode = {
   OFF: 'off',
   TRANSLATION_ONLY: 'translation-only', 
   ORIGINAL_ONLY: 'original-only',
-  BILINGUAL: 'bilingual'
+  BILINGUAL: 'bilingual',
+  PARALLEL: 'parallel'
 }
 
 // Make TranslationMode globally available for debugging
@@ -102,7 +103,7 @@ export class Translator {
     )
   }
 
-  async setTranslationMode(mode, sessionId, targetLanguage) {
+  setTranslationMode(mode, sessionId, targetLanguage, refreshLayout = true) {
     if (this.#destroyed) return
     this.#pruneDocuments()
     if (!Object.values(TranslationMode).includes(mode)) {
@@ -126,14 +127,14 @@ export class Translator {
       
       if (mode === TranslationMode.OFF) {
         // Turn off translation
-        this.#updateTranslationDisplay()
+        this.#updateTranslationDisplay(refreshLayout)
       } else if (oldMode === TranslationMode.OFF) {
         // Turn on translation - force translate visible elements and wait for completion
-        this.#updateTranslationDisplay()
+        this.#updateTranslationDisplay(refreshLayout)
         this.#forceTranslateVisibleElements()
       } else {
         // Just update display mode
-        this.#updateTranslationDisplay()
+        this.#updateTranslationDisplay(refreshLayout)
         // Shorter translations can reveal paragraphs without a new observer entry.
         this.#forceTranslateVisibleElements()
       }
@@ -206,6 +207,7 @@ export class Translator {
     
     textElements.forEach(element => {
       if (!this.observedElements.has(element)) {
+        if (this.#translationMode === TranslationMode.PARALLEL) this.#wrapParallelSource(element)
         this.#observer.observe(element)
         this.observedElements.add(element)
         // console.log('Added element to observer:', element.tagName, element.textContent?.substring(0, 50))
@@ -269,6 +271,7 @@ export class Translator {
         }
         
         const hasDirectText = Array.from(child.childNodes).some(node => {
+          if (node.__moduTranslationSource === true) return true
           if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
             return true
           }
@@ -420,8 +423,9 @@ export class Translator {
     }
     
     // Create translation wrapper
-    const wrapper = element.ownerDocument.createElement('span')
+    const wrapper = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span')
     wrapper.className = 'translated-text'
+    wrapper.__moduTranslationOutput = true
     if (this.#targetLanguage && this.#targetLanguage !== 'auto') wrapper.lang = this.#targetLanguage
     wrapper.setAttribute('data-translation-mark', '1')
     wrapper.style.display = 'block'
@@ -464,6 +468,7 @@ export class Translator {
         break
         
       case TranslationMode.BILINGUAL:
+      case TranslationMode.PARALLEL:
         this.#restoreOriginalText(element)
         translationWrapper.style.display = 'block'
         break
@@ -540,18 +545,37 @@ export class Translator {
     this.observedElements.forEach(element => this.#enqueue(element))
   }
 
-  #updateTranslationDisplay() {
-    // console.log('Updating translation display for mode:', this.#translationMode, 'Elements:', this.observedElements.size)
+  #wrapParallelSource(element) {
+    if (element.hasAttribute('data-modu-translation-pair') ||
+        !element.matches('p, div, blockquote, dt, dd, h1, h2, h3, h4, h5, h6') ||
+        element.closest('table, figure, svg, math') ||
+        element.querySelector('img, svg, video, audio, iframe, ruby, math')) return
+    const source = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'modu-translation-source')
+    source.__moduTranslationSource = true
+    source.setAttribute('dir', 'auto')
+    for (const node of Array.from(element.childNodes)) {
+      if (node.__moduTranslationOutput !== true) source.appendChild(node)
+    }
+    element.insertBefore(source, element.firstChild)
+    element.setAttribute('data-modu-translation-pair', '')
+  }
+
+  #unwrapParallelSource(element) {
+    const source = element.firstChild
+    if (source?.__moduTranslationSource !== true) return
+    while (source.firstChild) element.insertBefore(source.firstChild, source)
+    source.remove()
+    element.removeAttribute('data-modu-translation-pair')
+  }
+
+  #updateTranslationDisplay(refreshLayout) {
     this.observedElements.forEach(element => {
       const translationWrapper = element.querySelector('.translated-text')
-      if (translationWrapper) {
-        // console.log('Updating display for element with translation:', element)
-        this.#updateElementDisplay(element, translationWrapper)
-      } else {
-        // console.log('No translation wrapper found for element:', element)
-      }
+      if (this.#translationMode !== TranslationMode.PARALLEL) this.#unwrapParallelSource(element)
+      if (translationWrapper) this.#updateElementDisplay(element, translationWrapper)
+      if (this.#translationMode === TranslationMode.PARALLEL) this.#wrapParallelSource(element)
     })
-    this.#refreshLayout(this.observedElements)
+    if (refreshLayout) this.#refreshLayout(this.observedElements)
   }
 
   destroy() {
@@ -559,6 +583,7 @@ export class Translator {
     if (this.#destroyed) return
     this.#destroyed = true
     this.#translationMode = TranslationMode.OFF
+    for (const element of this.observedElements) this.#unwrapParallelSource(element)
     this.clearTranslations()
     this.#observer = null
   }

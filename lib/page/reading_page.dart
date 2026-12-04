@@ -1514,6 +1514,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         classical: classical,
         bookId: _book.id,
         epubPlayerKey: epubPlayerKey,
+        supportsParallel: reflow == null &&
+            const {'.epub', '.txt'}
+                .contains(p.extension(_book.filePath).toLowerCase()),
         pageTranslationMode: classical
             ? reflow?.classicalTranslationMode
             : reflow?.translationMode,

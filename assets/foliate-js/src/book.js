@@ -463,6 +463,23 @@ const getCSS = ({ fontSize,
     ${fontFaces}
 
     ${readerSelectionCSS({ pdf: isPdf })}
+    html[data-modu-parallel-translation] [data-modu-translation-pair] {
+        display: grid !important;
+        direction: ltr !important;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 1.4em;
+        align-items: start;
+        overflow-wrap: break-word;
+    }
+    html[data-modu-parallel-translation] [data-modu-translation-pair] > .translated-text {
+        grid-column: 2;
+        grid-row: 1;
+        margin-top: 0 !important;
+    }
+    html[data-modu-parallel-translation] [data-modu-translation-pair] > modu-translation-source {
+        grid-column: 1;
+        grid-row: 1;
+    }
     ${ruled ? `
     html[data-modu-vertical-text] { --modu-ruled-margin: 0em; --modu-ruled-align: start; }
     html[data-modu-vertical-text] [data-modu-ruled-prose] {

@@ -67,7 +67,7 @@ test('layout phase diagnostics preserve one synchronous render and are optional 
   const methods = source.slice(source.indexOf('  render(layout, timing) {'),
     source.indexOf('\n  setImageSize() {')).replaceAll('this.#', 'this.');
   const Harness = runInNewContext(`class Harness {
-    element = {}; document = {documentElement: {}, body: {}};
+    element = {}; document = {documentElement: {toggleAttribute() {}}, body: {}};
     vertical = false; rtl = false;
     setImageSize() {calls.push('images')}
     expand() {calls.push('expand')}

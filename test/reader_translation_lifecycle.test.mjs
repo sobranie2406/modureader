@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 const {JSDOM}=createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
 const source=await readFile(new URL('../assets/foliate-js/src/translator.js',import.meta.url),'utf8');
+const cfiSource=await readFile(new URL('../assets/foliate-js/src/epubcfi.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function setup() {
   const dom=new JSDOM('<body><p>first</p><p>second</p><p>far away</p></body>',{pretendToBeVisual:true});
@@ -110,6 +111,43 @@ test('explicit start translates visible paragraphs serially and deduplicates obs
   assert.equal(s.window.document.querySelectorAll('.translated-text').length,2);
   assert.equal(s.observers[0].options.rootMargin,'0px');
   s.translator.destroy();s.dom.window.close();
+});
+
+test('side-by-side keeps source CFIs and translations when the display changes', async()=>{
+  const s=setup();
+  const {document,NodeFilter}=s.window;
+  const cfi=runInNewContext(cfiSource.replace(/export /g,'')+'\n({fromRange, toRange, parse})',{NodeFilter});
+  const paragraph=s.elements[0];
+  const original=paragraph.firstChild;
+  const range=document.createRange();
+  range.setStart(original,1);
+  range.setEnd(original,4);
+  const bookmark=cfi.fromRange(range);
+  await s.translator.setTranslationMode('parallel',1,'zh-CN');
+  assert.equal(paragraph.firstElementChild.localName,'modu-translation-source');
+  assert.equal(cfi.toRange(document,cfi.parse(bookmark)).toString(),'irs');
+  await s.calls[0].resolve('第一段');
+  await tick();
+  await s.calls[1].resolve('第二段');
+  await tick();
+  const translation=paragraph.querySelector('.translated-text');
+  assert.equal(translation.textContent,'第一段');
+  assert.equal(cfi.toRange(document,cfi.parse(bookmark)).toString(),'irs');
+  const sourceRange=document.createRange();
+  sourceRange.selectNodeContents(original);
+  assert.equal(cfi.toRange(document,cfi.parse(cfi.fromRange(sourceRange))).toString(),'first');
+
+  await s.translator.setTranslationMode('bilingual',1,'zh-CN');
+  assert.equal(paragraph.firstChild,original);
+  assert.equal(paragraph.querySelector('.translated-text'),translation);
+  assert.equal(s.calls.length,2);
+  await s.translator.setTranslationMode('parallel',1,'zh-CN');
+  await s.translator.setTranslationMode('off');
+  assert.equal(paragraph.hasAttribute('data-modu-translation-pair'),false);
+  assert.equal(paragraph.firstChild,original);
+  assert.equal(translation.style.display,'none');
+  s.translator.destroy();
+  s.dom.window.close();
 });
 
 test('stop discards queued and late results; restart has a fresh generation',async()=>{
