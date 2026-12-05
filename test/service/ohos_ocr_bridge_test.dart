@@ -23,7 +23,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  final png = img.encodePng(img.Image(width: 32, height: 32));
+  // Keep the inference fixture distinct from a blank page that skips OCR.
+  final page = img.Image(width: 32, height: 32)..setPixelRgb(8, 8, 255, 255, 255);
+  final png = img.encodePng(page);
   late Directory directory;
   late _FixtureStore store;
 

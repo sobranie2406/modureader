@@ -46,6 +46,7 @@ class _CssProfileApplicationState extends State<CssProfileApplication> {
         final profiles = prefs.customCssProfiles;
         final bookKey = prefs.customCssScope(widget.bookKey);
         final selection = prefs.customCssSelection(bookKey);
+        final independent = Prefs.forReading(bookKey).usesBookReadingStyle;
         Future<void> change(bool enabled, List<int> indices, int index) =>
             save(() => prefs.saveCustomCssSelection(
                 CustomCssSelection(
@@ -99,11 +100,16 @@ class _CssProfileApplicationState extends State<CssProfileApplication> {
             TextButton(
                 onPressed: _busy
                     ? null
-                    : () => save(() =>
-                        prefs.saveCustomCssSelection(prefs.customCssSelection(),
-                            bookKey: bookKey)),
+                    : () => save(() => independent
+                        ? prefs.saveCustomCssSelection(prefs.customCssSelection(),
+                            bookKey: bookKey)
+                        : prefs.clearBookCustomCssSelection(bookKey)),
                 child: Text(ModuStrings.text(
-                    context, '恢复为默认模板', 'Use default templates for this book'))),
+                    context,
+                    independent ? '恢复为默认模板' : '跟随默认模板',
+                    independent
+                        ? 'Use default templates for this book'
+                        : 'Follow default templates'))),
           if (_error != null)
             Text(_error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
