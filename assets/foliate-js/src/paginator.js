@@ -582,7 +582,32 @@ class View {
     const rootRect = this.document.documentElement.getBoundingClientRect()
     // WebKit can insert a leading column break in horizontal writing.
     const contentStart = this.#rtl ? rootRect.right - contentRect.right : contentRect.left - rootRect.left
-    return contentStart + contentRect.width
+    const extent = contentStart + contentRect.width
+    if (!this.#layout.parallelTranslation || extent <= this.#size) return extent
+
+    // A fragmented grid can extend past both its source and its translation.
+    // Count the last occupied column, including image-only chapter endings.
+    const last = Math.ceil(extent / this.#size)
+    const pageOf = rect => rect.width && rect.height ? Math.ceil(
+      (this.#rtl ? rootRect.right - rect.left : rect.right - rootRect.left) / this.#size) : 0
+    const range = this.document.createRange()
+    let occupied = 1
+    const visit = parent => {
+      for (let node = parent.lastChild; node && occupied < last; node = node.previousSibling) {
+        if (node.nodeType === 1) {
+          if (node.matches('script, style, template')) continue
+          const page = pageOf(node.getBoundingClientRect())
+          if (node.matches('img, svg, math, hr, video, audio, canvas, iframe, object, table')) {
+            occupied = Math.max(occupied, page)
+          } else if (!page || page > occupied) visit(node)
+        } else if ((node.nodeType === 3 || node.nodeType === 4) && node.data.trim()) {
+          range.selectNodeContents(node)
+          occupied = Math.max(occupied, pageOf(range.getBoundingClientRect()))
+        }
+      }
+    }
+    visit(this.document.body)
+    return Math.min(last, occupied) * this.#size
   }
   expand(notify = true, measuredExtent) {
     if (this.#destroyed) return
@@ -2279,7 +2304,17 @@ export class Paginator extends HTMLElement {
       this.#anchor = range
       this.#anchorTop = range?.getBoundingClientRect?.().top ?? null
     }
-    else this.#justAnchored = true
+    else {
+      this.#justAnchored = true
+      // A percentage locates the page once. Late translations can change its
+      // number, so subsequent layouts should follow the text the reader saw.
+      if (typeof this.#anchor === 'number' && !this.scrolled &&
+          this.#view.document.documentElement.hasAttribute('data-modu-parallel-translation') &&
+          range?.startContainer && range.startContainer !== this.#view.document.body) {
+        this.#anchor = range.cloneRange()
+        this.#anchor.collapse(true)
+      }
+    }
 
     const index = this.#index
     const detail = { reason, range, index,

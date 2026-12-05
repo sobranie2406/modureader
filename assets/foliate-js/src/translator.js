@@ -271,7 +271,7 @@ export class Translator {
         }
         
         const hasDirectText = Array.from(child.childNodes).some(node => {
-          if (node.__moduTranslationSource === true) return true
+          if (node.__moduTranslationSource === true || node.__moduPageRun === true) return true
           if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
             return true
           }
@@ -350,25 +350,8 @@ export class Translator {
     if (this.#running) return
     this.#running = true
     try {
-      while ((this.#queue.length || this.#prefetchQueue.length) && !this.#destroyed) {
+      while (this.#queue.length && !this.#destroyed) {
         const job = this.#queue.shift()
-        if (!job) {
-          const ahead = this.#prefetchQueue.shift()
-          if (ahead.generation !== this.#generation || ahead.sessionId !== this.#sessionId ||
-              this.#translationMode === TranslationMode.OFF || window.document.hidden ||
-              this.#prefetched.has(ahead.text)) continue
-          this.#prefetchActive = ahead
-          try {
-            const result = await translate(ahead.text, ahead.sessionId, ahead.prefetchPages)
-            if (!this.#destroyed && ahead.generation === this.#generation &&
-                ahead.sessionId === this.#sessionId && this.#translationMode !== TranslationMode.OFF &&
-                !window.document.hidden &&
-                typeof result === 'string' && result.trim()) {
-              this.#cachePrefetched(ahead.text, result)
-            }
-          } finally { this.#prefetchActive = null }
-          continue
-        }
         try {
           if (job.generation === this.#generation && this.#isVisible(job.element)) {
             await this.#translateElement(job.element, job.generation, job.sessionId)
@@ -380,6 +363,28 @@ export class Translator {
         }
       }
     } finally { this.#running = false }
+    void this.#prefetchNext()
+  }
+
+  async #prefetchNext() {
+    if (this.#prefetchActive || this.#running || this.#destroyed) return
+    while (this.#prefetchQueue.length) {
+      const ahead = this.#prefetchQueue.shift()
+      if (ahead.generation !== this.#generation || ahead.sessionId !== this.#sessionId ||
+          this.#translationMode === TranslationMode.OFF || window.document.hidden ||
+          this.#prefetched.has(ahead.text)) continue
+      this.#prefetchActive = ahead
+      try {
+        ahead.result = translate(ahead.text, ahead.sessionId, ahead.prefetchPages)
+        const result = await ahead.result
+        if (!this.#destroyed && ahead.generation === this.#generation &&
+            ahead.sessionId === this.#sessionId && this.#translationMode !== TranslationMode.OFF &&
+            !window.document.hidden && typeof result === 'string' && result.trim()) {
+          this.#cachePrefetched(ahead.text, result)
+        }
+      } finally { this.#prefetchActive = null }
+      if (this.#running || this.#destroyed) return
+    }
   }
 
   #cachePrefetched(text, translated) {
@@ -403,7 +408,15 @@ export class Translator {
     if (!text) return
     
     try {
-      const translatedText = this.#prefetched.get(text) ?? await translate(text, sessionId, 0)
+      let translatedText = this.#prefetched.get(text)
+      const active = this.#prefetchActive
+      if (!translatedText && active?.text === text && active.generation === generation &&
+          active.sessionId === sessionId) translatedText = await active.result
+      if (typeof translatedText !== 'string' || !translatedText.trim()) {
+        if (generation !== this.#generation || this.#destroyed) return
+        this.#prefetchQueue = this.#prefetchQueue.filter(job => job.text !== text)
+        translatedText = await translate(text, sessionId, 0)
+      }
       if (this.#destroyed || generation !== this.#generation ||
           this.#translationMode === TranslationMode.OFF || !element.isConnected ||
           !element.ownerDocument?.defaultView || !this.observedElements.has(element) ||

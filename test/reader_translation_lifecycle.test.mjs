@@ -126,6 +126,21 @@ test('XHTML paragraphs containing only inline markup stay paired with one transl
   s.translator.destroy();s.dom.window.close();
 });
 
+test('page alignment runs and inline links translate as one parallel paragraph', async()=>{
+  const s=setup();
+  const frame=chapter(s,[''],true);
+  const paragraph=frame.elements[0];
+  paragraph.innerHTML='<modu-page-run>Full </modu-page-run><a>paragraph</a>';
+  paragraph.firstChild.__moduPageRun=true;
+  s.translator.observeDocument(frame.doc);
+  await s.translator.setTranslationMode('parallel',1,'zh-CN');
+  for(const call of s.calls) {call.resolve('译');await tick()}
+  assert.equal(s.calls.filter(call=>call.text==='Full paragraph').length,1);
+  assert.equal(paragraph.firstElementChild.localName,'modu-translation-source');
+  assert.equal(paragraph.lastElementChild.className,'translated-text');
+  s.translator.destroy();frame.close();s.dom.window.close();
+});
+
 test('side-by-side keeps source CFIs and translations when the display changes', async()=>{
   const s=setup();
   const {document,NodeFilter}=s.window;
@@ -240,6 +255,23 @@ test('pretranslation waits for visible work, caches only the upcoming range and 
   assert.equal(next.querySelector('.translated-text').textContent,'下一页');
   assert.equal(s.calls.length,2);
   s.translator.destroy();s.dom.window.close();
+});
+
+test('a foreground jump can translate while another chapter is prefetching', async()=>{
+  const s=setup();onlyFirstVisible(s);
+  const ahead=chapter(s,['background']);
+  await s.translator.setTranslationMode('parallel',10);
+  s.translator.addPrefetchRange(ahead.range,5);
+  s.calls[0].resolve('当前页');await tick();
+  const actual=chapter(s,['Fox News'],true);
+  s.translator.observeDocument(actual.doc);
+  s.translator.observeVisibleRange(actual.range);
+  assert.deepEqual(s.calls.map(call=>[call.text,call.prefetch]),
+    [['first',0],['background',5],['Fox News',0]]);
+  s.calls[2].resolve('章末译文');await tick();
+  assert.equal(actual.elements[0].lastElementChild.textContent,'章末译文');
+  s.calls[1].resolve('后续章节');await tick();
+  s.translator.destroy();ahead.close();actual.close();s.dom.window.close();
 });
 
 test('closing the prefetch window drops future jobs', async()=>{

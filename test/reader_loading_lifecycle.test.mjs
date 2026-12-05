@@ -122,7 +122,7 @@ test('expansion reuses only this alignment pass extent; later image/resize updat
     reads++; return {left: 20, right: 2400, width: 2380, height: 1000};
   }};
   const Harness = runInNewContext(`class Harness {
-    destroyed = false; column = true; vertical = false; rtl = false; size = 600;
+    destroyed = false; column = true; vertical = false; rtl = false; size = 600; layout = {};
     iframe = {style: {}}; element = {style: {}}; document = doc; contentRange = range;
     onExpand() {notify()}
     ${methods}
@@ -138,12 +138,24 @@ test('expansion reuses only this alignment pass extent; later image/resize updat
   view.expand(false);
   assert.equal(reads, 2);
   assert.equal(notified, 2);
+  view.layout.parallelTranslation = true;
+  const text = {nodeType: 3, data: 'End of chapter'};
+  doc.body.lastChild = text;
+  doc.createRange = () => ({selectNodeContents() {},
+    getBoundingClientRect: () => ({left: 1220, right: 1570, width: 350, height: 24})});
+  view.expand(false);
+  assert.equal(view.iframe.style.width, '1800px', 'grid continuation without content');
+  doc.body.lastChild = {nodeType: 1, matches: selector => selector.includes('img'),
+    getBoundingClientRect: () => ({left: 1880, right: 2240, width: 360, height: 120}), previousSibling: text};
+  view.expand(false);
+  assert.equal(view.iframe.style.width, '2400px', 'image-only last page');
+  view.layout.parallelTranslation = false;
   view.vertical = true; view.nativeVerticalColumns = true; view.size = 500;
   view.expand();
   assert.equal(view.iframe.style.width, '2500px');
   assert.equal(view.iframe.style.height, '100%');
   view.destroyed = true; view.expand();
-  assert.equal(reads, 3, 'destroyed views never read their native document');
+  assert.equal(reads, 5, 'destroyed views never read their native document');
 });
 
 test('null or body-less iframe documents fail before chapter hooks and layout run', async () => {
