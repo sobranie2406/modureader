@@ -37,7 +37,7 @@ class HidLifecycleTest(unittest.TestCase):
         restore = source.split('void _restoreReaderSystemUi()', 1)[1].split(
             '@override', 1)[0]
         for guard in ('!AnxPlatform.isAndroid', '!mounted', '!_canUsePageKeys',
-                      '!Prefs().hideStatusBar', 'viewInsets.bottom > 0'):
+                      '!_stylePrefs.hideStatusBar', 'viewInsets.bottom > 0'):
             self.assertIn(guard, restore)
         self.assertIn('ensureVisualUpdate()', restore)
         self.assertNotIn('Timer', restore)
