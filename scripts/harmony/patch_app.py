@@ -10,6 +10,9 @@ temporary checkout while retaining the shared cover transition and gestures.
 
 The three Cupertino sheet callbacks do not consume the newer controller;
 adapt them to the older builder API in the OHOS checkout only.
+
+The OHOS WebView lacks the trusted caller metadata for native page-curl
+captures. Its reader already avoids binding that bridge.
 """
 import os
 from pathlib import Path
@@ -55,6 +58,23 @@ PATCHES = {
         '          reverseCurve: Curves.linear,',
         '          tag: tag, // OHOS SDK lacks Hero curve arguments.\n'
         '          transitionOnUserGestures: true,'),
+    'lib/page/book_player/epub_player.dart': (
+        '    if (readerUrl == null) return;\n'
+        '    controller.addJavaScriptHandler(\n'
+        "      handlerName: 'capturePageCurl',\n"
+        '      callback: (JavaScriptHandlerFunctionData caller) async {\n'
+        '        final origin = caller.origin.uriValue;\n'
+        '        if (!caller.isMainFrame ||\n'
+        '            caller.args.isNotEmpty ||\n'
+        '            origin.scheme != readerUrl.scheme ||\n'
+        '            origin.authority != readerUrl.authority ||\n'
+        '            caller.requestUrl.uriValue != readerUrl) {\n'
+        '          return null;\n'
+        '        }\n'
+        '        return _capturePageCurl(controller, navigation);\n'
+        '      },\n'
+        '    );',
+        '    // OHOS cannot authenticate the caller of the capture handler.'),
 }
 
 ANCHOR_COUNTS = {
@@ -94,7 +114,7 @@ def install(root):
         for path, data in originals.items():
             path.write_bytes(data)
         raise
-    print('Adapted reorder, Hero and Cupertino sheet APIs; canonical source unchanged.')
+    print('Adapted Flutter and WebView APIs in the temporary OHOS checkout.')
 
 
 if __name__ == '__main__':

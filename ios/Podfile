@@ -32,6 +32,10 @@ target 'Runner' do
   use_frameworks! :linkage => :static
   use_modular_headers!
 
+  # The upstream 1.23.0 archive host is unavailable. These podspecs pin the
+  # mirrored archives whose installed contents match the official pods.
+  pod 'onnxruntime-c', :podspec => '../third_party/onnxruntime_pods/onnxruntime-c.podspec.json'
+  pod 'onnxruntime-objc', :podspec => '../third_party/onnxruntime_pods/onnxruntime-objc.podspec.json'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do

@@ -167,6 +167,8 @@ DEPENDENCIES:
   - fluttertoast (from `.symlinks/plugins/fluttertoast/ios`)
   - integration_test (from `.symlinks/plugins/integration_test/ios`)
   - modu_native_crash (from `.symlinks/plugins/modu_native_crash/darwin`)
+  - onnxruntime-c (from `../third_party/onnxruntime_pods/onnxruntime-c.podspec.json`)
+  - onnxruntime-objc (from `../third_party/onnxruntime_pods/onnxruntime-objc.podspec.json`)
   - package_info_plus (from `.symlinks/plugins/package_info_plus/ios`)
   - path_provider_foundation (from `.symlinks/plugins/path_provider_foundation/darwin`)
   - permission_handler_apple (from `.symlinks/plugins/permission_handler_apple/ios`)
@@ -186,8 +188,6 @@ SPEC REPOS:
     - DKImagePickerController
     - DKPhotoGallery
     - InternalCollectionsUtilities
-    - onnxruntime-c
-    - onnxruntime-objc
     - SDWebImage
     - sqlite3
     - swift-collections
@@ -228,6 +228,10 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/integration_test/ios"
   modu_native_crash:
     :path: ".symlinks/plugins/modu_native_crash/darwin"
+  onnxruntime-c:
+    :podspec: "../third_party/onnxruntime_pods/onnxruntime-c.podspec.json"
+  onnxruntime-objc:
+    :podspec: "../third_party/onnxruntime_pods/onnxruntime-objc.podspec.json"
   package_info_plus:
     :path: ".symlinks/plugins/package_info_plus/ios"
   path_provider_foundation:
@@ -276,8 +280,8 @@ SPEC CHECKSUMS:
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   InternalCollectionsUtilities: af3f471602c4a67cbcb0bee0a80f6f55a33ae453
   modu_native_crash: bab67ad68d3d306f160ee406825516361d948d87
-  onnxruntime-c: 3174c63a963d9abbc2bf9627e3d622819c0ed5f7
-  onnxruntime-objc: 1254d12f8160e562e7693ff17f5aa3dd17dc409e
+  onnxruntime-c: 1f4d493af0ba5397277abfc83f2996ee68d1d0fd
+  onnxruntime-objc: 6a454c6f30ca6dc72421ec6f3d765edb00865fb9
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
   path_provider_foundation: 080d55be775b7414fd5a5ef3ac137b97b097e564
   permission_handler_apple: 4ed2196e43d0651e8ff7ca3483a069d469701f2d
@@ -296,6 +300,6 @@ SPEC CHECKSUMS:
   url_launcher_ios: 694010445543906933d732453a59da0a173ae33d
   wakelock_plus: 04623e3f525556020ebd4034310f20fe7fda8b49
 
-PODFILE CHECKSUM: feeff4de2d1ddd8d11842bc58ef7a73e18b62897
+PODFILE CHECKSUM: a7ce2bcf5d43204a7a364b763b0b82f8af1601be
 
 COCOAPODS: 1.17.0
