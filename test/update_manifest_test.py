@@ -48,8 +48,8 @@ class UpdateManifestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_manifest(release)
 
-    def test_armv7_required_for_1_3_15_and_verified(self):
-        release = self.fixture("v1.3.15")
+    def test_armv7_required_for_1_3_14_and_verified(self):
+        release = self.fixture("v1.3.14")
         with self.assertRaisesRegex(ValueError, "Missing required"):
             create_manifest(release)
         arm64 = release["assets"][0]

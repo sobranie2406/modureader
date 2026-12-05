@@ -30,6 +30,45 @@ function useGenericFont(doc, elements) {
   return true;
 }
 
+// Scale resolved sizes so dimensions set in px by the publisher also respond.
+const publisherFontSizes = new WeakMap();
+
+export function applyPublisherFontScale(doc, styles) {
+  const previous = publisherFontSizes.get(doc);
+  for (const { el, value, priority, hadStyle } of previous ?? []) {
+    if (value) el.style.setProperty('font-size', value, priority);
+    else el.style.removeProperty('font-size');
+    if (!hadStyle && !el.style.length) el.removeAttribute('style');
+  }
+  publisherFontSizes.delete(doc);
+
+  const match = String(styles).match(/--modu-publisher-font-scale: ([\d.]+);/);
+  const scale = Number(match?.[1]);
+  if (!Number.isFinite(scale) || scale <= 0 || scale === 1 || !doc?.defaultView || !doc.body) return;
+  const elements = new Set();
+  const walker = doc.createTreeWalker(doc.body, 4); // SHOW_TEXT
+  for (let node; (node = walker.nextNode());) {
+    if (!node.textContent.trim() || node.parentElement.closest('script,style,template,svg,math')) continue;
+    for (let el = node.parentElement; el && !elements.has(el); el = el.parentElement)
+      elements.add(el);
+  }
+
+  const sizes = [];
+  // Measure all original sizes before writing, so relative sizes scale once.
+  for (const el of elements) {
+    const size = parseFloat(doc.defaultView.getComputedStyle(el).fontSize);
+    if (!Number.isFinite(size)) continue;
+    sizes.push({
+      el, size, hadStyle: el.hasAttribute('style'),
+      value: el.style.getPropertyValue('font-size'),
+      priority: el.style.getPropertyPriority('font-size'),
+    });
+  }
+  publisherFontSizes.set(doc, sizes);
+  for (const { el, size } of sizes)
+    el.style.setProperty('font-size', `${size * scale}px`, 'important');
+}
+
 export async function waitForReaderFonts(doc, signal) {
   if (signal?.aborted) return false;
   if (!doc.fonts) return true;

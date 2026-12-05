@@ -68,8 +68,7 @@ void main() {
     }
   }
 
-  testWidgets(
-      'vertical-only options follow the direction and keep their values',
+  testWidgets('blank paragraphs can be ignored in every writing direction',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('zh'),
@@ -79,10 +78,11 @@ void main() {
           body: SingleChildScrollView(child: ReadingMoreSettings())),
     ));
     await tester.pumpAndSettle();
-    final switches = ['竖排红色边框', '忽略空白段落'];
-    for (final label in switches) {
-      expect(find.text(label), findsNothing);
-    }
+    final frame = find.widgetWithText(SwitchListTile, '竖排红色边框');
+    final blanks = find.widgetWithText(SwitchListTile, '忽略空白段落');
+    expect(frame, findsNothing);
+    expect(tester.widget<SwitchListTile>(blanks).value, isFalse);
+
     Future<void> select(String direction) async {
       final segment = find.text(direction);
       await tester.ensureVisible(segment);
@@ -90,26 +90,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await select('竖排');
-    for (final label in switches) {
-      final row = find.widgetWithText(SwitchListTile, label);
-      await tester.ensureVisible(row);
-      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
-      await tester.pumpAndSettle();
-    }
     await select('横排');
-    for (final label in switches) {
-      expect(find.text(label), findsNothing);
-    }
+    expect(frame, findsNothing);
+    await tester.ensureVisible(blanks);
+    await tester.tap(find.descendant(of: blanks, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(Prefs().ignoreBlankParagraphs, isTrue);
     await select('竖排');
-    for (final label in switches) {
-      expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, label))
-              .value,
-          isTrue);
-    }
+    expect(frame, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(blanks).value, isTrue);
   });
 
   testWidgets(

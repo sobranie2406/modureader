@@ -50,6 +50,29 @@ test('reader colors reach publisher spans and headings without changing typograp
     .indexOf('/* user override */') > css.indexOf(rule));
 });
 
+test('publisher font size scales original sizes only once and can restore inline CSS', async () => {
+  const font = await readFile(new URL('../assets/foliate-js/src/reader-font-ready.js', import.meta.url), 'utf8');
+  const {applyPublisherFontScale} = await import(`data:text/javascript;base64,${Buffer.from(font).toString('base64')}`);
+  const {createRequire} = await import('node:module');
+  const {JSDOM} = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+  const dom = new JSDOM('<style>html,body{font-size:16px} p{font-size:18px}</style><h1 style="font-size:32px!important">Title</h1><p>Text</p>');
+  try {
+    const doc = dom.window.document;
+    const title = doc.querySelector('h1');
+    const prose = doc.querySelector('p');
+    const sizes = () => [title, prose].map(node => dom.window.getComputedStyle(node).fontSize);
+    assert.deepEqual(sizes(), ['32px', '18px']);
+    applyPublisherFontScale(doc, 'html{--modu-publisher-font-scale: 1.5;}');
+    assert.deepEqual(sizes(), ['48px', '27px']);
+    applyPublisherFontScale(doc, 'html{--modu-publisher-font-scale: 2;}');
+    assert.deepEqual(sizes(), ['64px', '36px']);
+    applyPublisherFontScale(doc, 'html{}');
+    assert.deepEqual(sizes(), ['32px', '18px']);
+    assert.equal(title.style.getPropertyPriority('font-size'), 'important');
+    assert.equal(prose.style.fontSize, '');
+  } finally { dom.window.close(); }
+});
+
 function fixture(continuous) {
   const counts = {cleared:0, captured:0, waited:0, writes:0};
   const pair = ['', ''].map(value=>({get textContent(){return value}, set textContent(next){value=next;counts.writes++}}));
@@ -72,6 +95,7 @@ function fixture(continuous) {
     captureBookFontFamilies:()=>counts.captured++,
     prepareReaderFontWeight:()=>{},
     prepareVerticalRuledProse:()=>{},
+    applyPublisherFontScale:()=>{},
     waitForReaderFonts:async()=>{counts.waited++;return true},
   });
   const colors = new Map();

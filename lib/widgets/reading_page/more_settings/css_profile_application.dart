@@ -44,17 +44,24 @@ class _CssProfileApplicationState extends State<CssProfileApplication> {
       builder: (context, _) {
         final prefs = Prefs();
         final profiles = prefs.customCssProfiles;
-        final selection = prefs.customCssSelection(widget.bookKey);
+        final bookKey = prefs.customCssScope(widget.bookKey);
+        final selection = prefs.customCssSelection(bookKey);
         Future<void> change(bool enabled, List<int> indices, int index) =>
             save(() => prefs.saveCustomCssSelection(
                 CustomCssSelection(
                     index: index, enabled: enabled, indices: indices),
-                bookKey: widget.bookKey));
+                bookKey: bookKey));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
                 child: Text(ModuStrings.text(
-                    context, '应用 CSS 模板', 'Apply CSS templates'))),
+                    context,
+                    bookKey == null && widget.bookKey != null
+                        ? '应用全局 CSS 模板'
+                        : '应用 CSS 模板',
+                    bookKey == null && widget.bookKey != null
+                        ? 'Apply global CSS templates'
+                        : 'Apply CSS templates'))),
             Switch(
                 key: const ValueKey('custom-css-enabled'),
                 value: selection.enabled,
@@ -88,12 +95,12 @@ class _CssProfileApplicationState extends State<CssProfileApplication> {
                                 v ? true : selection.enabled, next.toList(), i);
                           }),
           ]),
-          if (widget.bookKey != null)
+          if (bookKey != null)
             TextButton(
                 onPressed: _busy
                     ? null
                     : () => save(() =>
-                        prefs.clearBookCustomCssSelection(widget.bookKey!)),
+                        prefs.clearBookCustomCssSelection(bookKey)),
                 child: Text(ModuStrings.text(
                     context, '跟随默认模板', 'Follow default templates'))),
           if (_error != null)

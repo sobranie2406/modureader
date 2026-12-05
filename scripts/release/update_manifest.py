@@ -24,7 +24,7 @@ def create_manifest(release):
         if platform != "android" or arch == "arm64"
     } | {f"Modu-{version}-ios-arm64.ipa"}
     appimage = f"Modu-{version}-linux-x64.AppImage"
-    if tuple(map(int, version.split("."))) >= (1, 3, 15):
+    if tuple(map(int, version.split("."))) >= (1, 3, 14):
         names.add(f"Modu-{version}-android-armv7.apk")
     assets = []
     seen = set()

@@ -40,6 +40,7 @@ function fixture(cache) {
     get preparing() {return this.#preparingView}
     #clearPageCurl() {}
     #beforeRender() {return {}}
+    #styleDocument() {}
     #restoreExpandedAnchor() {this.scrollToAnchor(this.#anchor)}
     render() {this.anchors.push('restore')}
     scrollToAnchor(anchor, select, reason, options) {

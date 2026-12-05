@@ -199,6 +199,10 @@ void main() {
     Prefs().useBookStyles = true;
     await show(tester);
     expect(tester.widget<Slider>(weight()).onChanged, isNull);
+    final size = find.byKey(const ValueKey('reading-font-size-slider'));
+    tester.widget<Slider>(size).onChanged!(1.8);
+    await tester.pumpAndSettle();
+    expect(Prefs().bookStyle.fontSize, 1.8);
     expect(tester.widget<Slider>(weight()).value, 1.5);
     Prefs().useBookStyles = false;
     await tester.pumpWidget(const SizedBox.shrink());

@@ -288,18 +288,17 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                     epubPlayerKey.currentState?.changeReadingInfo();
                   },
                 ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(ModuStrings.text(
-                      context, '忽略空白段落', 'Ignore blank paragraphs')),
-                  value: _stylePrefs.ignoreBlankParagraphs,
-                  onChanged: (value) {
-                    setState(() => _stylePrefs.ignoreBlankParagraphs = value);
-                    epubPlayerKey.currentState
-                        ?.changeStyle(_stylePrefs.bookStyle);
-                  },
-                ),
               ],
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(ModuStrings.text(
+                    context, '忽略空白段落', 'Ignore blank paragraphs')),
+                value: _stylePrefs.ignoreBlankParagraphs,
+                onChanged: (value) {
+                  setState(() => _stylePrefs.ignoreBlankParagraphs = value);
+                  epubPlayerKey.currentState?.changeStyle(_stylePrefs.bookStyle);
+                },
+              ),
             ],
           );
       if (player == null) return controls(context, null);

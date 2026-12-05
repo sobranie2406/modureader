@@ -32,7 +32,7 @@ test('ebook night palette bypasses geometry and highlight rescans, but typograph
     const oldStyle={fontSize:20,spacing:1.6,sideMargin:5,pageTurnStyle:'slide',useBookStyles:true};
     const attrs=new Map(), options=[], highlights=[];
     runInNewContext(`${setStyle};setStyle(oldStyle)`, {
-      oldStyle, style:{...oldStyle,...change},
+      oldStyle, style:{...oldStyle,...change}, isPdf:false,
       reader:{view:{renderer:{setAttribute:(k,v)=>attrs.set(k,v),
         setStyles:(_,o)=>options.push(o),getContents:()=>[{doc:{}}]}}},
       document:{documentElement:{style:{}}},applyReaderMotion(){},applyVerticalPageChrome(){},
