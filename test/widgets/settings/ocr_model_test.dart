@@ -126,6 +126,7 @@ void main() {
     final button =
         find.byKey(ValueKey('ocr-import-${OcrModels.defaultModel.id}'));
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -267,11 +268,14 @@ void main() {
     final id = Prefs().ocrModelId, selected = stores[Prefs().ocrModelId]!;
     final button = find.byKey(ValueKey('ocr-delete-$id'));
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消').last);
     await tester.pumpAndSettle();
     expect(selected.deletes, 0);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ocr-delete-confirm')));

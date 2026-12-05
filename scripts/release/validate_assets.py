@@ -17,7 +17,7 @@ def validate(directory, tag, include_harmony=False, targets='all'):
                 continue
             key = 'android' if platform == 'android' else f'{platform}-{arch}'
             packages[key] = {f'Modu-{version}-{platform}-{arch}{extension}'}
-    packages['android'].add(f'Modu-{version}-android-armv7.apk')
+    packages['android'].add(f'Modu-{version}-android-armeabi-v7a.apk')
     packages['ios'] = {f'Modu-{version}-ios-arm64.ipa'}
     if include_harmony:
         packages['harmony'] = {f'Modu-{version}-harmony-arm64.hap'}

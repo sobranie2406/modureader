@@ -36,7 +36,7 @@ class ReleaseReplacementTest(unittest.TestCase):
             (root / 'pubspec.yaml').write_text(f'version: {tag_name[1:]}+1\n')
             (root / 'dist-release').mkdir()
             installer = f'Modu-{tag_name[1:]}-android-arm64.apk'
-            for name in (installer, f'Modu-{tag_name[1:]}-android-armv7.apk'):
+            for name in (installer, f'Modu-{tag_name[1:]}-android-armeabi-v7a.apk'):
                 payload = root / 'dist-release' / name
                 payload.write_bytes(b'fixture')
                 payload.with_suffix('.apk.sha256').write_text(
@@ -82,7 +82,7 @@ gh() {{
         self.assertIn('release edit v1.1.3 --draft\n', calls)
         self.assertNotIn('release create', calls)
         self.assertIn('release upload v1.1.3 dist-release/Modu-1.1.3-android-arm64.apk '
-                      'dist-release/Modu-1.1.3-android-armv7.apk --clobber', calls)
+                      'dist-release/Modu-1.1.3-android-armeabi-v7a.apk --clobber', calls)
         self.assertNotIn('.sha256', calls)
         self.assertEqual([line for line in calls.splitlines() if '--method DELETE' in line],
                          ['api --method DELETE repos/test/repo/releases/assets/31'])
@@ -119,7 +119,7 @@ class ReleaseAssetSetTest(unittest.TestCase):
                                           ('windows', '-setup.exe'), ('macos', '.dmg')]
                  for arch in ('x64', 'arm64')
                  if platform != 'android' or arch == 'arm64']
-        names += ['Modu-1.0.0-android-armv7.apk', 'Modu-1.0.0-ios-arm64.ipa', 'Modu-1.0.0-linux-x64.AppImage']
+        names += ['Modu-1.0.0-android-armeabi-v7a.apk', 'Modu-1.0.0-ios-arm64.ipa', 'Modu-1.0.0-linux-x64.AppImage']
         for name in names:
             data = b'synthetic packaging test'
             (folder / name).write_bytes(data)
@@ -131,7 +131,7 @@ class ReleaseAssetSetTest(unittest.TestCase):
             folder = Path(tmp)
             self.fixture(folder)
             self.assertEqual(validate_release_assets(folder, 'v1.0.0'), 10)
-            (folder / 'Modu-1.0.0-android-armv7.apk').unlink()
+            (folder / 'Modu-1.0.0-android-armeabi-v7a.apk').unlink()
             with self.assertRaisesRegex(ValueError, 'missing='):
                 validate_release_assets(folder, 'v1.0.0')
 

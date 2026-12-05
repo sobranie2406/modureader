@@ -13,7 +13,7 @@ class SubsetReleaseTest(unittest.TestCase):
     def test_exact_subset_and_no_other_platforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            names = ['android-arm64.apk', 'android-armv7.apk', 'macos-arm64.dmg', 'windows-x64-setup.exe']
+            names = ['android-arm64.apk', 'android-armeabi-v7a.apk', 'macos-arm64.dmg', 'windows-x64-setup.exe']
             for suffix in names:
                 path = root / f'Modu-1.2.10-beta.1-{suffix}'
                 path.write_bytes(b'fixture')

@@ -110,13 +110,13 @@ void main() {
         'Modu-1.0.9-ios-arm64.ipa');
     expect(updateAssetName('1.0.9', 'ios', 'ios_x64'), isNull);
     expect(updateAssetName('1.0.9', 'android', 'android_arm'),
-        'Modu-1.0.9-android-armv7.apk');
+        'Modu-1.0.9-android-armeabi-v7a.apk');
     final arm64 = releaseJson()['assets'][0] as Map<String, dynamic>;
     final armv7 = {
       ...arm64,
-      'name': 'Modu-1.0.9-android-armv7.apk',
+      'name': 'Modu-1.0.9-android-armeabi-v7a.apk',
       'browser_download_url': (arm64['browser_download_url'] as String)
-          .replaceFirst('android-arm64', 'android-armv7'),
+          .replaceFirst('android-arm64', 'android-armeabi-v7a'),
     };
     final both = {
       ...releaseJson(),
@@ -133,6 +133,31 @@ void main() {
             ?.name,
         arm64['name']);
     expect(updateAssetName('1.0.9', 'linux', 'linux_riscv64'), isNull);
+  });
+
+  test('Android ARM64 accepts the full ABI filename across update sources', () {
+    final fullAbiName = asset.name.replaceFirst('arm64.apk', 'arm64-v8a.apk');
+    final fullAbi = UpdateAsset(
+      fullAbiName,
+      asset.url.replaceFirst(asset.name, fullAbiName),
+      asset.size,
+      asset.digest,
+    );
+    final onlyFullAbi = releaseJson([fullAbi]);
+    expect(parse(onlyFullAbi).asset?.name, fullAbiName);
+    expect(
+        UpdateRelease.parse(onlyFullAbi,
+                platform: 'android', abi: 'android_arm64', fromMirror: true)
+            .asset
+            ?.mirrorUrl,
+        '$moduMirrorReleasePage/download/v1.0.9/$fullAbiName');
+    expect(parse(releaseJson([asset, fullAbi])).asset?.name, asset.name);
+    expect(parse(releaseJson([fullAbi, fullAbi])).asset, isNull);
+    expect(
+        UpdateRelease.parse(onlyFullAbi,
+                platform: 'android', abi: 'android_arm')
+            .asset,
+        isNull);
   });
 
   test('Linux update matches the running package format and ABI', () {

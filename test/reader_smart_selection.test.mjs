@@ -1388,9 +1388,12 @@ test('reader integration resolves settings live and guards automatic cross-page 
   assert.match(book, /smartSelectionDocuments\.get\(doc\)\?\.nativeLongPress\?\.\(\)/);
   for (const name of ['lib/utils/webView/webview_initial_variable.dart', 'lib/page/book_player/epub_player.dart']) {
     const dart = await readFile(new URL(`../${name}`, import.meta.url), 'utf8');
-    assert.match(dart, /longPressSelectParagraph: \$\{Prefs\(\)\.longPressSelectParagraph\}/);
+    const player = name.endsWith('epub_player.dart');
+    assert.match(dart, player
+      ? /longPressSelectParagraph: \$\{stylePrefs\.longPressSelectParagraph\}/
+      : /longPressSelectParagraph: \$\{Prefs\(\)\.longPressSelectParagraph\}/);
     assert.match(dart, /selectionLocale: \$\{jsonEncode\(Prefs\(\)\.effectiveLocale\.toLanguageTag\(\)\)\}/);
-    if (name.endsWith('epub_player.dart'))
+    if (player)
       assert.match(dart, /onCreateContextMenu:[\s\S]*window\.onNativeReaderLongPress\?\.\(\)/);
   }
 });

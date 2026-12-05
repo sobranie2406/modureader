@@ -15,6 +15,10 @@ on:
         description: 'all or comma-separated targets (linux-x64,linux-arm64,windows-x64,windows-arm64,macos-x64,macos-arm64,android,ios,harmony)'
         default: all
         type: string
+      reuse_run_id:
+        description: 'Reuse Linux, Windows and Android packages from this run for an Apple and Harmony rebuild'
+        default: ''
+        type: string
       release_tag:
         description: 'Optional version tag to publish only after all packages pass (for example v1.0.4)'
         default: ''
@@ -44,6 +48,9 @@ jobs:
   targets:
     if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
       desktop: ${{ steps.matrix.outputs.desktop }}
       has_desktop: ${{ steps.matrix.outputs.has_desktop }}
@@ -56,7 +63,14 @@ jobs:
       - id: matrix
         env:
           MODU_BUILD_TARGETS: ${{ inputs.targets || 'all' }}
-        run: node scripts/release/matrix.mjs
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+        run: |
+          if [[ -n "$REUSE_RUN_ID" ]]; then
+            test "$MODU_BUILD_TARGETS" = 'macos-x64,macos-arm64,ios,harmony'
+            bash scripts/release/reuse_artifacts.sh --verify-source
+          fi
+          node scripts/release/matrix.mjs
 
   quality:
     if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
@@ -311,7 +325,8 @@ jobs:
     if: >-
       always() && !cancelled() &&
       (inputs.appimage_smoke_run_id ||
-        (needs.targets.outputs.linux_appimage == 'true' && needs.desktop.result == 'success'))
+        ((inputs.reuse_run_id || needs.targets.outputs.linux_appimage == 'true') && needs.targets.result == 'success' &&
+          needs.desktop.result == 'success'))
     needs: [targets, desktop]
     strategy:
       fail-fast: false
@@ -327,9 +342,9 @@ jobs:
       actions: read
     steps:
       - name: Validate prior workflow run ID
-        if: inputs.appimage_smoke_run_id
+        if: inputs.appimage_smoke_run_id || inputs.reuse_run_id
         env:
-          APPIMAGE_RUN_ID: ${{ inputs.appimage_smoke_run_id }}
+          APPIMAGE_RUN_ID: ${{ inputs.appimage_smoke_run_id || inputs.reuse_run_id }}
         run: '[[ "$APPIMAGE_RUN_ID" =~ ^[1-9][0-9]*$ ]]'
       - uses: actions/checkout@v4
         with:
@@ -339,8 +354,8 @@ jobs:
           name: modu-linux-x64-appimage
           path: dist-release
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.appimage_smoke_run_id || github.run_id }}
-          github-token: ${{ inputs.appimage_smoke_run_id && github.token || '' }}
+          run-id: ${{ inputs.appimage_smoke_run_id || inputs.reuse_run_id || github.run_id }}
+          github-token: ${{ (inputs.appimage_smoke_run_id || inputs.reuse_run_id) && github.token || '' }}
       - name: Verify the single AppImage artifact
         working-directory: dist-release
         run: |
@@ -576,7 +591,7 @@ jobs:
       (startsWith(github.ref, 'refs/tags/') || inputs.release_tag != '') &&
       needs.quality.result == 'success' && needs.models.result == 'success' && needs.targets.result == 'success' &&
       (needs.targets.outputs.has_desktop != 'true' || needs.desktop.result == 'success') &&
-      (needs.targets.outputs.linux_appimage != 'true' || needs.linux_appimage_smoke.result == 'success') &&
+      ((needs.targets.outputs.linux_appimage != 'true' && !inputs.reuse_run_id) || needs.linux_appimage_smoke.result == 'success') &&
       (needs.targets.outputs.android != 'true' || needs.android.result == 'success') &&
       (needs.targets.outputs.ios != 'true' || needs.ios.result == 'success') &&
       (needs.targets.outputs.harmony != 'true' || needs.harmony.result == 'success')
@@ -584,6 +599,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -591,6 +607,12 @@ jobs:
           pattern: modu-*
           path: dist-release
           merge-multiple: true
+      - name: Recover verified Linux, Windows and Android artifacts
+        if: inputs.reuse_run_id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+        run: bash scripts/release/reuse_artifacts.sh
       - name: Verify complete package set and publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -599,7 +621,7 @@ jobs:
           CREATE_RELEASE_TAG: ${{ !startsWith(github.ref, 'refs/tags/') }}
           REPLACE_RELEASE: ${{ inputs.replace_release || false }}
           EXPECTED_TAG_COMMIT: ${{ inputs.expected_tag_commit }}
-          RELEASE_TARGETS: ${{ inputs.targets || 'all' }}
+          RELEASE_TARGETS: ${{ inputs.reuse_run_id && 'all' || inputs.targets || 'all' }}
         run: |
           expected_tag="v$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)"
           test "$RELEASE_TAG" = "$expected_tag"
