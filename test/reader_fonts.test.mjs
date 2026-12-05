@@ -47,6 +47,33 @@ test('system English has no fake URL; malformed paths cannot inject CSS', () => 
   assert.doesNotMatch(odd.faces, /a"\\\n/);
 });
 
+test('English can use the exact publisher stack while the body override excludes Latin', () => {
+  assert.deepEqual(readerFontCSS({englishFontName:'book',englishFontPath:'book'}),
+    {faces:'',family:''});
+  for (const [fontName, fontPath, source] of [
+    ['customFont', '/body.ttf', 'url("/body.ttf")'],
+    ['deviceFamily', 'device:Songti TC', 'local("Songti TC")'],
+    ['system', 'system', 'local("PingFangSC-Regular")'],
+  ]) {
+    const css = readerFontCSS({fontName, fontPath, englishFontName:'book', englishFontPath:'book'});
+    assert.ok(css.faces.includes(source));
+    assert.doesNotMatch(css.faces, /url\("book"\)/);
+    assert.match(css.family, /font-family: ModuNonEnglish, var\(--modu-book-font-family, serif\)/);
+    const [range] = css.faces.match(/(?<=unicode-range: )[^;]+/);
+    const ranges = list => list.split(',').map(part => {
+      const [start, end = start] = part.trim().slice(2).split('-').map(x => parseInt(x,16));
+      return [start,end];
+    });
+    const all = [...ranges(range), ...ranges(englishUnicodeRange)].sort((a,b) => a[0]-b[0]);
+    let next = 0;
+    for (const [start,end] of all) {
+      assert.equal(start,next);
+      next = end+1;
+    }
+    assert.equal(next,0x110000);
+  }
+});
+
 test('publisher faces survive English-only override without changing text nodes/CFI or author styles', () => {
   const dom = new JSDOM('<html><head><style>p{font-family:PublisherSerif}em{font-family:PublisherItalic}</style></head><body><p>中文 English <em>Italic 英文</em></p></body></html>');
   const doc = dom.window.document;

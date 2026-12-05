@@ -212,6 +212,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('font size stays adjustable with a book-specific publisher style',
+      (tester) async {
+    Prefs().useBookStyles = true;
+    final prefs = Prefs.forReading('publisher');
+    await prefs.setUseBookReadingStyle(true);
+    await show(tester, bookKey: 'publisher');
+
+    final size = find.byKey(const ValueKey('reading-font-size-slider'));
+    await tester.tapAt(tester.getCenter(size) + const Offset(70, 0));
+    await tester.pumpAndSettle();
+    expect(prefs.bookStyle.fontSize, greaterThan(1.4));
+    expect(Prefs().bookStyle.fontSize, 1.4);
+    expect(tester.widget<Slider>(weight()).onChanged, isNull);
+  });
+
   testWidgets('simulated bold toggle sits beside weight and persists',
       (tester) async {
     await show(tester, locale: const Locale('zh', 'CN'));
