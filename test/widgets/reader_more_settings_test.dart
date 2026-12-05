@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:modu_reader/models/reading_info.dart';
+import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/widgets/common/app_scroll_behavior.dart';
@@ -163,13 +164,18 @@ void main() {
     expect(List.generate(9, (i) => readerTapAction(i).index), expected);
   });
 
-  testWidgets('footer can select whole-book page numbers', (tester) async {
+  testWidgets('footer can select whole-book page numbers for a single book',
+      (tester) async {
+    final prefs = Prefs.forReading('independent');
+    await prefs.setUseBookReadingStyle(true);
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('zh'),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: const Scaffold(
-          body: SingleChildScrollView(child: ReadingMoreSettings())),
+          body: SingleChildScrollView(
+              child: ReadingMoreSettings(
+                  bookKey: 'independent', readerMenu: true))),
     ));
     await tester.pumpAndSettle();
 
@@ -180,10 +186,34 @@ void main() {
     await tester.tap(find.text('全书页码').last);
     await tester.pumpAndSettle();
 
-    expect(Prefs().readingInfo.footer.right, ReadingInfoEnum.bookPageProgress);
+    expect(prefs.readingInfo.footer.right, ReadingInfoEnum.bookPageProgress);
+    expect(Prefs().readingInfo.footer.right, ReadingInfoEnum.bookProgress);
     expect(
         tester.widget<DropdownButton<ReadingInfoEnum>>(footerRight).value,
         ReadingInfoEnum.bookPageProgress);
+  });
+
+  testWidgets('resetting a book CSS selection copies the current default',
+      (tester) async {
+    final shared = Prefs();
+    final prefs = Prefs.forReading('independent');
+    await prefs.setUseBookReadingStyle(true);
+    await shared.saveCustomCssSelection(
+        const CustomCssSelection(index: 1, enabled: true));
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: const Scaffold(
+          body: CustomCSSEditor(bookKey: 'independent')),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复为默认模板'));
+    await tester.pumpAndSettle();
+    await shared.saveCustomCssSelection(
+        const CustomCssSelection(index: 2, enabled: false));
+    expect(shared.customCssSelection('independent').index, 1);
+    expect(shared.customCssSelection('independent').enabled, isTrue);
   });
 
   for (final menu in [false, true]) {

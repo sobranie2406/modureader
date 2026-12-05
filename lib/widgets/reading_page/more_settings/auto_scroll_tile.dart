@@ -27,6 +27,6 @@ class AutoScrollTile extends StatelessWidget {
                           '电纸书模式按当前阅读速度间隔滚动，不连续刷屏。',
                           'E-ink mode scrolls in timed steps at the selected reading speed.'))
                   : Text(ModuStrings.text(context, '自动滚动翻页', 'Auto scroll')),
-              value: Prefs().autoScrollEnabled,
-              onChanged: (value) => Prefs().autoScrollEnabled = value));
+              value: Prefs.forReading(bookKey).autoScrollEnabled,
+              onChanged: (value) => Prefs.forReading(bookKey).autoScrollEnabled = value));
 }

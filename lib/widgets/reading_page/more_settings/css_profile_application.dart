@@ -100,9 +100,10 @@ class _CssProfileApplicationState extends State<CssProfileApplication> {
                 onPressed: _busy
                     ? null
                     : () => save(() =>
-                        prefs.clearBookCustomCssSelection(bookKey)),
+                        prefs.saveCustomCssSelection(prefs.customCssSelection(),
+                            bookKey: bookKey)),
                 child: Text(ModuStrings.text(
-                    context, '跟随默认模板', 'Follow default templates'))),
+                    context, '恢复为默认模板', 'Use default templates for this book'))),
           if (_error != null)
             Text(_error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),

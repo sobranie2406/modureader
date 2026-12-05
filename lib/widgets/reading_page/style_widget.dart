@@ -134,6 +134,8 @@ class StyleWidgetState extends State<StyleWidget> {
       player.changeStyle(null);
       player.changeFont(prefs.font);
       player.changeEnglishFont(prefs.englishFont);
+      player.changeReadingRules(prefs.readingRules);
+      readingPageKey.currentState?.applyReadingStyleScope();
       player.refreshReadingTheme();
       if (previousTurn != prefs.pageTurnStyle ||
           previousCurl != prefs.pageCurl) {
@@ -200,8 +202,8 @@ class StyleWidgetState extends State<StyleWidget> {
               title: ModuStrings.text(context, '本书独立样式', 'Book-specific style'),
               description: ModuStrings.text(
                   context,
-                  '在本机单独保存这本书的字体、排版、翻页方式、配色背景和 CSS 模板选择。关闭后跟随全局样式，再次开启可恢复。',
-                  'Save fonts, layout, page turning, colours and CSS template selection for this book on this device. Turn off to use the shared style, or turn on again to restore this one.'),
+                  '在本机单独保存这本书的样式、排版、翻页设置及子菜单中的阅读设置。关闭后跟随全局样式，再次开启可恢复。',
+                  'Save the reading settings in this panel and its submenus for this book on this device. Turn off to use the shared style, or turn on again to restore this one.'),
             ),
             value: _stylePrefs.usesBookReadingStyle,
             onChanged: _switchingStyle ? null : _switchStyleScope,
@@ -465,9 +467,12 @@ class StyleWidgetState extends State<StyleWidget> {
         DesktopFontButton(
             onSelected: !_document || _enabled ? applyBodyFont : null),
       if (!_document)
-        ChineseConversionButton(onChanged: (rules) {
-          widget.epubPlayerKey?.currentState?.changeReadingRules(rules);
-        }),
+        ChineseConversionButton(
+          bookKey: _bookKey,
+          onChanged: (rules) {
+            widget.epubPlayerKey?.currentState?.changeReadingRules(rules);
+          },
+        ),
     ]);
     // Keep the font name usable on phones instead of squeezing three controls
     // into the original two-column row.

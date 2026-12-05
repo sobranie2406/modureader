@@ -74,6 +74,8 @@ void main() {
     });
     expect(local.readerFontJson, isNull);
     expect(local.englishFont, isNull);
+    expect(local.readingInfo.header.font, isEmpty);
+    expect(local.readingInfo.footer.font, 'other.otf');
     expect(local.pageCurl, isTrue);
     expect(events, [filename]);
     await subscription.cancel();

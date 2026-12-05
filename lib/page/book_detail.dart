@@ -1,6 +1,7 @@
 import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/models/custom_css_profile.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -762,7 +763,9 @@ class _BookDetailState extends ConsumerState<BookDetail> {
         return ListenableBuilder(
           listenable: Prefs(),
           builder: (context, _) {
-            final showLastReadingTime = Prefs().showLastReadingTime;
+            final showLastReadingTime =
+                Prefs.forReading(customCssBookKey(widget.book))
+                    .showLastReadingTime;
             return FutureBuilder<List<BookReadingDay>>(
               future: readingDays,
               builder: (BuildContext context,

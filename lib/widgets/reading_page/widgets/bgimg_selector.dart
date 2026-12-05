@@ -145,10 +145,11 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
     bool isAsset = false,
   }) {
     final hasNightImg = bgimgModel.nightPath != null;
+    final canEditLibrary = isLocalFile && !_stylePrefs.usesBookReadingStyle;
     // Built-in assets do not show the swap button
-    final showSwapButton = hasNightImg && isLocalFile;
+    final showSwapButton = hasNightImg && canEditLibrary;
     // Whether to show the import night image button
-    final showImportNightButton = !hasNightImg && isLocalFile;
+    final showImportNightButton = !hasNightImg && canEditLibrary;
 
     Widget itemContent = Padding(
       padding: const EdgeInsets.fromLTRB(8.0, 0.0, 8.0, 8.0),
@@ -341,7 +342,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
     );
 
     // Local files support swipe to delete
-    if (isLocalFile) {
+    if (canEditLibrary) {
       final List<Widget> actions = [
         SlidableAction(
           onPressed: (context) {
