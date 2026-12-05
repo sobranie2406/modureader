@@ -155,6 +155,9 @@ jobs:
           set -euo pipefail
           python3 scripts/harmony/patch_ui.py 2>&1 | tee build/harmony-diagnostics/ui-adapters.log
           python3 scripts/harmony/patch_app.py 2>&1 | tee build/harmony-diagnostics/app-adapters.log
+          # The legacy OHOS WebView cannot authenticate page-curl capture callers.
+          git apply --check scripts/harmony/page_curl_bridge.patch
+          git apply scripts/harmony/page_curl_bridge.patch
       - name: Build unsigned HAP
         if: github.event_name == 'push' || inputs.build_hap
         shell: bash

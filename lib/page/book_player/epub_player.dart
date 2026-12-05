@@ -380,8 +380,17 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       !MediaQuery.disableAnimationsOf(context);
 
   Future<String?> _capturePageCurl(
-      InAppWebViewController controller, int navigation) async {
-    if (identical(_pageCurlCaptureController, controller) ||
+      InAppWebViewController controller,
+      Uri readerUrl,
+      int navigation,
+      JavaScriptHandlerFunctionData caller) async {
+    final origin = caller.origin.uriValue;
+    if (!caller.isMainFrame ||
+        caller.args.isNotEmpty ||
+        origin.scheme != readerUrl.scheme ||
+        origin.authority != readerUrl.authority ||
+        caller.requestUrl.uriValue != readerUrl ||
+        identical(_pageCurlCaptureController, controller) ||
         !_canCapturePageCurl(controller, navigation)) {
       return null;
     }
@@ -3116,28 +3125,14 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     _updateBookBrightness();
     setHandler(controller);
     _registerChapterContentBridge();
-    _registerPageCurlBridge(controller, pageCurlReaderUrl, navigation);
+    if (pageCurlReaderUrl != null) {
+      controller.addJavaScriptHandler(
+          handlerName: 'capturePageCurl',
+          callback: (JavaScriptHandlerFunctionData caller) => _capturePageCurl(
+              controller, pageCurlReaderUrl, navigation, caller));
+    }
 
     // Translation starts only from an explicit action in this reader session.
-  }
-
-  void _registerPageCurlBridge(
-      InAppWebViewController controller, Uri? readerUrl, int navigation) {
-    if (readerUrl == null) return;
-    controller.addJavaScriptHandler(
-      handlerName: 'capturePageCurl',
-      callback: (JavaScriptHandlerFunctionData caller) async {
-        final origin = caller.origin.uriValue;
-        if (!caller.isMainFrame ||
-            caller.args.isNotEmpty ||
-            origin.scheme != readerUrl.scheme ||
-            origin.authority != readerUrl.authority ||
-            caller.requestUrl.uriValue != readerUrl) {
-          return null;
-        }
-        return _capturePageCurl(controller, navigation);
-      },
-    );
   }
 
   void removeOverlay() {
