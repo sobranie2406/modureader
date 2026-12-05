@@ -35,6 +35,7 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
 import 'package:modu_reader/models/ai_quick_prompt_chip.dart';
 import 'package:modu_reader/models/book.dart';
+import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/book_note.dart';
 import 'package:modu_reader/models/unified_query.dart';
@@ -119,17 +120,19 @@ final epubPlayerKey = GlobalKey<EpubPlayerState>();
 
 class ReadingPageState extends ConsumerState<ReadingPage>
     with WidgetsBindingObserver, TickerProviderStateMixin, RouteAware {
+  Prefs get _stylePrefs => Prefs.forReading(customCssBookKey(widget.book));
+
   final _autoScrollVisibility = ReaderToolbarVisibility();
   final _ttsVisibility = ReaderToolbarVisibility();
   final _screenAwake = ReaderAwakeSession();
   void _syncAutoScrollAwake() =>
       _screenAwake.setAutoScrolling(_autoScroll.running);
   late final ReaderAutoScroll _autoScroll = ReaderAutoScroll(
-      speed: Prefs().autoScrollSpeed,
+      speed: _stylePrefs.autoScrollSpeed,
       startReader: _startReaderAutoScroll,
       stopReader: _stopReaderAutoScroll,
       onSpeedChanged: (value) {
-        Prefs().autoScrollSpeed = value;
+        _stylePrefs.autoScrollSpeed = value;
         if (_autoScroll.running) {
           final generation = _autoScroll.generation;
           unawaited(_startReaderAutoScroll(value).then((started) {
@@ -143,7 +146,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       });
 
   bool get _autoScrollEligible =>
-      Prefs().autoScrollEnabled &&
+      _stylePrefs.autoScrollEnabled &&
       !_quickMarkActive &&
       (isReflowActive ||
           (epubPlayerKey.currentState?.stylePrefs.pageTurnStyle ==
@@ -256,7 +259,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       onEditingChanged: _scrollEditingChanged,
       onClose: () {
         stopAutoScroll();
-        Prefs().autoScrollEnabled = false;
+        _stylePrefs.autoScrollEnabled = false;
       });
 
   final _reflowKey = GlobalKey<DocumentReflowReaderState>();
@@ -864,11 +867,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     epubPlayerKey.currentState?.setDocumentReaderActive(_canUsePageKeys);
     _pageKeys.update(
         active: _canUsePageKeys || _canUseNarrationKeys,
-        volume: _canUsePageKeys && Prefs().volumeKeyTurnPage,
+        volume: _canUsePageKeys && _stylePrefs.volumeKeyTurnPage,
         shortcuts: [
-          ...Prefs()
-              .readerShortcuts
-              .nativeBindings(ctrlBrackets: Prefs().keyboardShortcutTurnPage)
+          ..._stylePrefs.readerShortcuts
+              .nativeBindings(ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)
               .where((binding) =>
                   _canUsePageKeys ||
                   const [4, 6, 7].contains(binding['action']))
@@ -902,7 +904,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       // reader panel is open. Do not react to ordinary transient-bar swipes.
       if (!mounted ||
           !_canUsePageKeys ||
-          !Prefs().hideStatusBar ||
+          !_stylePrefs.hideStatusBar ||
           View.of(context).viewInsets.bottom > 0) {
         return;
       }
@@ -951,10 +953,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       AnxToast.show(L10n.of(context).bookDeleted);
       return;
     }
-    if (Prefs().hideStatusBar) {
+    if (_stylePrefs.hideStatusBar) {
       hideStatusBar();
     }
-    if (AnxPlatform.isDesktop && Prefs().readerFullscreen) {
+    if (AnxPlatform.isDesktop && _stylePrefs.readerFullscreen) {
       unawaited(setReaderFullscreen(true));
     }
 
@@ -962,7 +964,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     Prefs().addListener(_updateReadingSync);
     _readTimeWatch.start();
     _sessionStart = DateTime.now();
-    setAwakeTimer(Prefs().awakeTime);
+    setAwakeTimer(_stylePrefs.awakeTime);
 
     _book = widget.book;
     heroTag = widget.heroTag ?? 'preventHeroWhenStart';
@@ -1019,6 +1021,20 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
   final _fullscreen = ReaderFullscreenSession();
   Future<void> setReaderFullscreen(bool value) => _fullscreen.set(value);
+
+  void applyReadingStyleScope() {
+    stopAutoScroll();
+    _autoScroll.setSpeed(_stylePrefs.autoScrollSpeed, persist: false);
+    unawaited(setAwakeTimer(_stylePrefs.awakeTime));
+    if (AnxPlatform.isDesktop) {
+      unawaited(setReaderFullscreen(_stylePrefs.readerFullscreen));
+    } else if (_stylePrefs.hideStatusBar) {
+      hideStatusBar();
+    } else {
+      showStatusBar();
+    }
+    _updatePageKeys(force: true);
+  }
 
   void _requestReaderFocus() {
     // Restore after menu/focus updates on every platform. Focusing the outer
@@ -1094,7 +1110,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       final key = ReaderKey.fromEvent(event);
-      final action = Prefs().readerShortcuts.actions()[key?.id];
+      final action = _stylePrefs.readerShortcuts.actions()[key?.id];
       if (action != null &&
           _isNarrationShortcut(action) &&
           _canUseNarrationKeys) {
@@ -1121,7 +1137,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     final vertical = AnxPlatform.isDesktop &&
         !isReflowActive &&
         epubPlayerKey.currentState?.pagedVerticalText == true;
-    final action = readerPageShortcuts(vertical: vertical)[key?.id];
+    final action =
+        readerPageShortcuts(vertical: vertical, stylePrefs: _stylePrefs)[key?.id];
     if (action != null) {
       if (event is! KeyRepeatEvent ||
           action == 'previous' ||
@@ -1134,7 +1151,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     // Other shortcuts belong to the child WebView/control, not its ancestor.
     if (!_readerFocusNode.hasPrimaryFocus) return KeyEventResult.ignored;
 
-    if (Prefs().volumeKeyTurnPage) {
+    if (_stylePrefs.volumeKeyTurnPage) {
       if (event.physicalKey == PhysicalKeyboardKey.audioVolumeUp) {
         epubPlayerKey.currentState?.prevPage();
         return KeyEventResult.handled;
@@ -1314,7 +1331,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
   void resetAwakeTimer({bool autoScrollStopping = false}) {
     if (_autoScroll.active || autoScrollStopping) return;
-    setAwakeTimer(Prefs().awakeTime);
+    setAwakeTimer(_stylePrefs.awakeTime);
   }
 
   void showBottomBar() {
@@ -2430,7 +2447,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                       Expanded(
                         child: MouseRegion(
                           onHover: (PointerHoverEvent detail) {
-                            if (!Prefs().showMenuOnHover) {
+                            if (!_stylePrefs.showMenuOnHover) {
                               return;
                             }
                             var y = detail.position.dy;

@@ -35,7 +35,7 @@ Future<void> showContextMenu(
   bool isNewNote = false;
 
   if (allowAnnotations &&
-      Prefs().autoMarkSelection &&
+      playerKey.stylePrefs.autoMarkSelection &&
       annoId == null &&
       annotationIds.isEmpty) {
     // Auto-highlight logic
@@ -181,7 +181,7 @@ Future<void> showContextMenu(
           menuConstraints: menuConstraints,
           initialPosition: initialPlacement.offset,
           initialReverse: initialPlacement.shouldReverse,
-          showTranslationDefault: !isNewNote && Prefs().autoTranslateSelection,
+          showTranslationDefault: !isNewNote && playerKey.stylePrefs.autoTranslateSelection,
           horizontalMargin: horizontalMargin,
           verticalMargin: verticalMargin,
           gap: gap,

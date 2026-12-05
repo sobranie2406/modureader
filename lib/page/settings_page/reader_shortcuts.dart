@@ -8,17 +8,20 @@ import 'package:flutter/services.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 
 class ReaderShortcutsSettings extends StatefulWidget {
-  const ReaderShortcutsSettings({super.key});
+  const ReaderShortcutsSettings({super.key, this.bookKey});
+
+  final String? bookKey;
   @override
   State<ReaderShortcutsSettings> createState() =>
       _ReaderShortcutsSettingsState();
 }
 
 class _ReaderShortcutsSettingsState extends State<ReaderShortcutsSettings> {
-  late ReaderShortcuts shortcuts = Prefs().readerShortcuts;
+  Prefs get _stylePrefs => Prefs.forReading(widget.bookKey);
+  late ReaderShortcuts shortcuts = _stylePrefs.readerShortcuts;
   String t(String zh, String en) => ModuStrings.text(context, zh, en);
   void save() {
-    Prefs().readerShortcuts = shortcuts;
+    _stylePrefs.readerShortcuts = shortcuts;
     epubPlayerKey.currentState?.changeStyle(null);
     setState(() {});
   }
@@ -39,7 +42,7 @@ class _ReaderShortcutsSettingsState extends State<ReaderShortcutsSettings> {
                   final key = ReaderKey.fromEvent(event);
                   if (key == null) return KeyEventResult.handled;
                   final conflict = shortcuts.actions(
-                      ctrlBrackets: Prefs().keyboardShortcutTurnPage)[key.id];
+                      ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)[key.id];
                   if (conflict != null) {
                     final owner = ReaderAction.values.byName(conflict);
                     update(() => error =

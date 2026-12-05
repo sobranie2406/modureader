@@ -59,19 +59,19 @@ class _OtherSettingsState extends State<OtherSettings> {
         ),
         subtitle: Row(
           children: [
-            Text(L10n.of(context).commonMinutes(Prefs().awakeTime)),
+            Text(L10n.of(context).commonMinutes(_stylePrefs.awakeTime)),
             Expanded(
               child: Slider(
                   min: 0,
                   max: 60,
-                  label: Prefs().awakeTime.toString(),
-                  value: Prefs().awakeTime.toDouble(),
+                  label: _stylePrefs.awakeTime.toString(),
+                  value: _stylePrefs.awakeTime.toDouble(),
                   onChangeEnd: (value) => setState(() {
                         readingPageKey.currentState
                             ?.setAwakeTimer(value.toInt());
                       }),
                   onChanged: (value) => setState(() {
-                        Prefs().awakeTime = value.toInt();
+                        _stylePrefs.awakeTime = value.toInt();
                       })),
             ),
           ],
@@ -84,15 +84,15 @@ class _OtherSettingsState extends State<OtherSettings> {
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
             value: AnxPlatform.isDesktop
-                ? Prefs().readerFullscreen
-                : Prefs().hideStatusBar,
+                ? _stylePrefs.readerFullscreen
+                : _stylePrefs.hideStatusBar,
             onChanged: (bool? value) => setState(() {
                   if (AnxPlatform.isDesktop) {
-                    Prefs().saveReaderFullscreen(value!);
+                    _stylePrefs.saveReaderFullscreen(value!);
                     readingPageKey.currentState?.setReaderFullscreen(value);
                     return;
                   }
-                  Prefs().saveHideStatusBar(value!);
+                  _stylePrefs.saveHideStatusBar(value!);
                   if (value) {
                     hideStatusBar();
                   } else {
@@ -104,9 +104,9 @@ class _OtherSettingsState extends State<OtherSettings> {
     }
 
     Widget pageTurningControl() {
-      int currentType = Prefs().pageTurningType;
+      int currentType = _stylePrefs.pageTurningType;
       ScrollController scrollController = ScrollController();
-      PageTurnMode currentMode = PageTurnMode.fromCode(Prefs().pageTurnMode);
+      PageTurnMode currentMode = PageTurnMode.fromCode(_stylePrefs.pageTurnMode);
 
       return StatefulBuilder(builder: (
         BuildContext context,
@@ -114,7 +114,7 @@ class _OtherSettingsState extends State<OtherSettings> {
       ) {
         void onTap(int index) {
           setState(() {
-            Prefs().pageTurningType = index;
+            _stylePrefs.pageTurningType = index;
             currentType = index;
           });
         }
@@ -122,15 +122,15 @@ class _OtherSettingsState extends State<OtherSettings> {
         void onModeChanged(Set<PageTurnMode> selected) {
           setState(() {
             currentMode = selected.first;
-            Prefs().pageTurnMode = selected.first.code;
+            _stylePrefs.pageTurnMode = selected.first.code;
           });
         }
 
         void onCustomConfigChanged(int index, PageTurningType type) {
           setState(() {
-            final config = Prefs().customPageTurnConfig;
+            final config = _stylePrefs.customPageTurnConfig;
             config[index] = type.index;
-            Prefs().customPageTurnConfig = config;
+            _stylePrefs.customPageTurnConfig = config;
           });
         }
 
@@ -196,7 +196,7 @@ class _OtherSettingsState extends State<OtherSettings> {
                 const SizedBox(height: 8),
                 CustomPageTurnGrid(
                   actions: [
-                    for (final index in Prefs().customPageTurnConfig)
+                    for (final index in _stylePrefs.customPageTurnConfig)
                       PageTurningType.values[index],
                   ],
                   onChanged: onCustomConfigChanged,
@@ -212,9 +212,9 @@ class _OtherSettingsState extends State<OtherSettings> {
       return ListTile(
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
-          value: Prefs().autoTranslateSelection,
+          value: _stylePrefs.autoTranslateSelection,
           onChanged: (bool value) => setState(() {
-            Prefs().autoTranslateSelection = value;
+            _stylePrefs.autoTranslateSelection = value;
           }),
         ),
         title: Text(L10n.of(context).readingPageAutoTranslateSelection),
@@ -225,9 +225,9 @@ class _OtherSettingsState extends State<OtherSettings> {
       return ListTile(
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
-          value: Prefs().autoMarkSelection,
+          value: _stylePrefs.autoMarkSelection,
           onChanged: (bool value) => setState(() {
-            Prefs().autoMarkSelection = value;
+            _stylePrefs.autoMarkSelection = value;
           }),
         ),
         title: SettingHelpTitle(
@@ -266,9 +266,9 @@ class _OtherSettingsState extends State<OtherSettings> {
                     "Volume up turns back; volume down turns forward."))
             : Text(L10n.of(context).readingPageVolumeKeyTurnPage),
         trailing: Switch(
-          value: Prefs().volumeKeyTurnPage,
+          value: _stylePrefs.volumeKeyTurnPage,
           onChanged: (bool value) => setState(() {
-            Prefs().volumeKeyTurnPage = value;
+            _stylePrefs.volumeKeyTurnPage = value;
           }),
         ),
       );
@@ -281,9 +281,9 @@ class _OtherSettingsState extends State<OtherSettings> {
             title: L10n.of(context).readingPageSwapPageTurnArea,
             description: L10n.of(context).readingPageSwapPageTurnAreaTips),
         trailing: Switch(
-          value: Prefs().swapPageTurnArea,
+          value: _stylePrefs.swapPageTurnArea,
           onChanged: (bool value) => setState(() {
-            Prefs().swapPageTurnArea = value;
+            _stylePrefs.swapPageTurnArea = value;
           }),
         ),
       );
@@ -296,9 +296,9 @@ class _OtherSettingsState extends State<OtherSettings> {
             title: L10n.of(context).readingPageShowMenuOnHover,
             description: L10n.of(context).readingPageShowMenuOnHoverTips),
         trailing: Switch(
-          value: Prefs().showMenuOnHover,
+          value: _stylePrefs.showMenuOnHover,
           onChanged: (bool value) => setState(() {
-            Prefs().showMenuOnHover = value;
+            _stylePrefs.showMenuOnHover = value;
           }),
         ),
       );
@@ -322,8 +322,6 @@ class _OtherSettingsState extends State<OtherSettings> {
           group([
             fullScreen(),
             if (AnxPlatform.isAndroid || AnxPlatform.isIOS) keyboardTurnPage(),
-            // if (PageTurnMode.fromCode(Prefs().pageTurnMode) ==
-            //     PageTurnMode.simple)
             ebookOnly(swapPageTurnArea()),
             ebookOnly(showMenuOnHover()),
             autoAdjustReadingTheme(),
@@ -332,9 +330,9 @@ class _OtherSettingsState extends State<OtherSettings> {
           ]),
           group([
             LongPressSelectionTile(
-              value: Prefs().longPressSelectParagraph,
+              value: _stylePrefs.longPressSelectParagraph,
               onChanged: (value) {
-                setState(() => Prefs().longPressSelectParagraph = value);
+                setState(() => _stylePrefs.longPressSelectParagraph = value);
                 if (!widget.documentMode) {
                   epubPlayerKey.currentState?.changeStyle(null);
                 }
@@ -354,7 +352,8 @@ class _OtherSettingsState extends State<OtherSettings> {
                         'Pages, menu and narration · multiple bindings')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const ReaderShortcutsSettings())),
+                    builder: (_) =>
+                        ReaderShortcutsSettings(bookKey: widget.bookKey))),
               ),
           ]),
           group([
@@ -375,9 +374,9 @@ class _OtherSettingsState extends State<OtherSettings> {
                   epubPlayerKey.currentState?.changeScrollAutoAlign(value);
                 })),
             ebookOnly(TapOnlyPageTurnTile(
-              value: Prefs().tapOnlyPageTurn,
+              value: _stylePrefs.tapOnlyPageTurn,
               onChanged: (value) {
-                setState(() => Prefs().tapOnlyPageTurn = value);
+                setState(() => _stylePrefs.tapOnlyPageTurn = value);
                 epubPlayerKey.currentState?.changeStyle(null);
               },
             )),

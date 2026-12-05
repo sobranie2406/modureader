@@ -69,8 +69,8 @@ String generateUrl(
   // }
 
   // let readingRules = {
-  //   convertChineseMode: '${Prefs().readingRules.convertChineseMode.name}',
-  //   bionicReadingMode: ${Prefs().readingRules.bionicReading},
+  //   convertChineseMode: '${stylePrefs.readingRules.convertChineseMode.name}',
+  //   bionicReadingMode: ${stylePrefs.readingRules.bionicReading},
   // }
 
   Map<String, dynamic> style = {
@@ -78,15 +78,15 @@ String generateUrl(
     // In particular, native WebView focus bypasses Flutter's page shortcuts.
     'desktopPageInput': AnxPlatform.isDesktop,
     'desktopZoomModifier': AnxPlatform.isMacOS ? 'meta' : 'ctrl',
-    'keyboardShortcutTurnPage': Prefs().keyboardShortcutTurnPage,
-    'readerShortcuts': readerPageShortcuts(),
+    'keyboardShortcutTurnPage': stylePrefs.keyboardShortcutTurnPage,
+    'readerShortcuts': readerPageShortcuts(stylePrefs: stylePrefs),
     if (AnxPlatform.isDesktop)
-      'verticalReaderShortcuts': readerPageShortcuts(vertical: true),
+      'verticalReaderShortcuts': readerPageShortcuts(vertical: true, stylePrefs: stylePrefs),
     'mobileTouchPaging': AnxPlatform.isMobile,
     'mobileImageFit': AnxPlatform.isMobile,
     'readerPlatform': AnxPlatform.type.name,
-    'tapOnlyPageTurn': Prefs().tapOnlyPageTurn,
-    'longPressSelectParagraph': Prefs().longPressSelectParagraph,
+    'tapOnlyPageTurn': stylePrefs.tapOnlyPageTurn,
+    'longPressSelectParagraph': stylePrefs.longPressSelectParagraph,
     'selectionLocale': Prefs().effectiveLocale.toLanguageTag(),
     'selectionSafeInsets': selectionSafeInsets,
     'scrollPagePercent': stylePrefs.scrollPagePercent,
@@ -144,8 +144,8 @@ String generateUrl(
   };
 
   Map<String, dynamic> readingRules = {
-    'convertChineseMode': Prefs().readingRules.convertChineseMode.name,
-    'bionicReadingMode': Prefs().readingRules.bionicReading,
+    'convertChineseMode': stylePrefs.readingRules.convertChineseMode.name,
+    'bionicReadingMode': stylePrefs.readingRules.bionicReading,
   };
 
   Map<String, dynamic> params = {

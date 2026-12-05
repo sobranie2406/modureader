@@ -78,25 +78,26 @@ List<List<PageTurningType>> pageTurningTypes = [
 ];
 List<List<int>> pageTurningIcons = [icon1, icon2, icon3, icon4, icon5];
 
-Map<String, String> readerPageShortcuts({bool vertical = false}) {
-  final prefs = Prefs();
+Map<String, String> readerPageShortcuts(
+    {bool vertical = false, Prefs? stylePrefs}) {
+  final prefs = stylePrefs ?? Prefs();
   final keys = prefs.readerShortcuts
       .actions(ctrlBrackets: prefs.keyboardShortcutTurnPage);
   if (vertical &&
       keys['0:arrowleft'] == 'previous' &&
       keys['0:arrowright'] == 'next') {
-    if (readerTapAction(3) == PageTurningType.next) {
+    if (readerTapAction(3, stylePrefs: prefs) == PageTurningType.next) {
       keys['0:arrowleft'] = 'next';
     }
-    if (readerTapAction(5) == PageTurningType.prev) {
+    if (readerTapAction(5, stylePrefs: prefs) == PageTurningType.prev) {
       keys['0:arrowright'] = 'previous';
     }
   }
   return keys;
 }
 
-PageTurningType readerTapAction(int region) {
-  final prefs = Prefs();
+PageTurningType readerTapAction(int region, {Prefs? stylePrefs}) {
+  final prefs = stylePrefs ?? Prefs();
   final mode = PageTurnMode.fromCode(prefs.pageTurnMode);
   final preset = prefs.pageTurningType.clamp(0, pageTurningTypes.length - 1);
   final action = mode == PageTurnMode.custom

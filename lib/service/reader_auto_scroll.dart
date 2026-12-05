@@ -56,10 +56,10 @@ class ReaderAutoScroll extends ChangeNotifier {
     });
   }
 
-  void setSpeed(double value) {
+  void setSpeed(double value, {bool persist = true}) {
     if (_disposed || !value.isFinite) return;
     _speed = (value.clamp(.1, 4) * 10).round() / 10;
-    onSpeedChanged?.call(_speed);
+    if (persist) onSpeedChanged?.call(_speed);
     notifyListeners();
   }
 

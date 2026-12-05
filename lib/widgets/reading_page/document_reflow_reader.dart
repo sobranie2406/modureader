@@ -2058,7 +2058,7 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
     final point = box.globalToLocal(global);
     final part = coordinatesToPart(
         point.dx / box.size.width, point.dy / box.size.height);
-    switch (readerTapAction(part)) {
+    switch (readerTapAction(part, stylePrefs: Prefs.forReading(widget.store.bookKey))) {
       case PageTurningType.prev:
         unawaited(turn(-1));
         break;
@@ -2110,7 +2110,7 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
       final newline = text.indexOf('\n', selection.start);
       final end = newline < 0 ? text.length : newline;
       List<int>? bounds;
-      if (Prefs().longPressSelectParagraph) {
+      if (Prefs.forReading(widget.store.bookKey).longPressSelectParagraph) {
         final paragraph = text.substring(start, end);
         final leading = paragraph.length - paragraph.trimLeft().length;
         bounds = [start + leading, start + paragraph.trimRight().length];

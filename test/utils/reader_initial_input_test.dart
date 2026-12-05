@@ -1,11 +1,13 @@
 import 'dart:convert';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/enums/convert_chinese_mode.dart';
 import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:modu_reader/service/book_player/book_player_server.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:modu_reader/utils/webView/gererate_url.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +32,11 @@ void main() {
     a.font = FontModel.device('First book');
     a.verticalRedFrame = true;
     a.scrollPagePercent = 95;
+    a.readingRules =
+        a.readingRules.copyWith(convertChineseMode: ConvertChineseMode.s2t);
+    a.tapOnlyPageTurn = true;
+    a.longPressSelectParagraph = true;
+    a.swapPageTurnArea = true;
     final titleSize = shared.bookStyle.fontSize + 0.3;
     await a.saveBookStyleToPrefs(a.bookStyle.copyWith(fontSize: titleSize));
     shared.englishFont = FontModel.device('Latin');
@@ -43,6 +50,14 @@ void main() {
     expect(initial('A')['verticalRedFrame'], isTrue);
     expect(initial('A')['englishFontPath'], isNull);
     expect(initial('A')['pageCurl'], isFalse);
+    expect(initial('A')['tapOnlyPageTurn'], isTrue);
+    expect(initial('A')['longPressSelectParagraph'], isTrue);
+    expect(initial('B')['tapOnlyPageTurn'], isFalse);
+    expect(readerTapAction(3, stylePrefs: a), readerTapAction(5));
+    final aUrl = Uri.parse(
+        generateUrl('https://example.test/book.epub', '', cssBookKey: 'A'));
+    expect(jsonDecode(aUrl.queryParameters['readingRules']!),
+        containsPair('convertChineseMode', 's2t'));
     expect(initial('B')['englishFontPath'], 'device:Latin');
     expect(initial('B')['pageCurl'], isTrue);
     expect(b.font.path, 'device:Shared');
@@ -55,6 +70,36 @@ void main() {
     await a.setUseBookReadingStyle(true);
     await shared.prefs.reload();
     expect(initial('A')['fontPath'], 'device:First book');
+  });
+
+  test('existing book styles snapshot newly scoped settings once', () async {
+    final shared = Prefs();
+    final a = Prefs.forReading('legacy');
+    final key = '${Prefs.bookReadingStylePrefix}legacy';
+    await shared.prefs.setString(key, '{"enabled":true,"pageCurl":true}');
+    shared.autoScrollSpeed = 1.4;
+    shared.awakeTime = 12;
+    await shared.saveCustomCssSelection(
+        const CustomCssSelection(index: 2, enabled: true));
+    await shared.initPrefs();
+
+    shared.autoScrollSpeed = 2.4;
+    shared.awakeTime = 22;
+    await shared.saveCustomCssSelection(
+        const CustomCssSelection(index: 4, enabled: false));
+    await shared.initPrefs();
+    expect(a.autoScrollSpeed, 1.4);
+    expect(a.awakeTime, 12);
+    expect(a.pageCurl, isTrue);
+    expect(shared.customCssSelection('legacy').index, 2);
+    expect(shared.customCssSelection('legacy').enabled, isTrue);
+    a.autoScrollSpeed = 1.8;
+    await a.setUseBookReadingStyle(false);
+    expect(a.autoScrollSpeed, 2.4);
+    expect(shared.customCssSelection('legacy').index, 4);
+    await a.setUseBookReadingStyle(true);
+    expect(a.autoScrollSpeed, 1.8);
+    expect(shared.customCssSelection('legacy').index, 2);
   });
 
   test('body classification is only requested by explicit import metadata work',

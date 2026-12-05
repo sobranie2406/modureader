@@ -165,7 +165,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       stylePrefs.pageTurnStyle != PageTurn.scroll;
 
   VerticalPageGeometry get _verticalGeometry {
-    final info = Prefs().readingInfo;
+    final info = stylePrefs.readingInfo;
     final textScaler = MediaQuery.textScalerOf(context);
     return VerticalPageGeometry(
         MediaQuery.viewPaddingOf(context),
@@ -194,13 +194,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             Color(int.parse('0x${textColor ?? stylePrefs.readTheme.textColor}'))
                 .withAlpha(180),
         redFrame: stylePrefs.verticalRedFrame,
-        headerFont: _infoFont(Prefs().readingInfo.header.font),
-        footerFont: _infoFont(Prefs().readingInfo.footer.font),
-        headerColor: Prefs().readingInfo.header.textColor(
+        headerFont: _infoFont(stylePrefs.readingInfo.header.font),
+        footerFont: _infoFont(stylePrefs.readingInfo.footer.font),
+        headerColor: stylePrefs.readingInfo.header.textColor(
             Color(
                 int.parse('0x${textColor ?? stylePrefs.readTheme.textColor}')),
             defaultOpacity: 180 / 255),
-        footerColor: Prefs().readingInfo.footer.textColor(
+        footerColor: stylePrefs.readingInfo.footer.textColor(
             Color(
                 int.parse('0x${textColor ?? stylePrefs.readTheme.textColor}')),
             defaultOpacity: 180 / 255),
@@ -570,7 +570,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     final keyboardActive =
         active && readingPageKey.currentState?.isReflowActive != true;
     if (!_readerReady || !mounted) return;
-    final verticalKeys = AnxPlatform.isDesktop ? readerPageShortcuts(vertical: true) : null;
+    final verticalKeys = AnxPlatform.isDesktop
+        ? readerPageShortcuts(vertical: true, stylePrefs: stylePrefs)
+        : null;
     unawaited(webViewController
         .evaluateJavascript(
             source:
@@ -1213,10 +1215,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         mobileTouchPaging: ${AnxPlatform.isMobile},
         desktopPageInput: ${AnxPlatform.isDesktop},
         desktopZoomModifier: '${AnxPlatform.isMacOS ? 'meta' : 'ctrl'}',
-        keyboardShortcutTurnPage: ${Prefs().keyboardShortcutTurnPage},
-        readerShortcuts: ${jsonEncode(Prefs().readerShortcuts.actions(ctrlBrackets: Prefs().keyboardShortcutTurnPage))},
-        tapOnlyPageTurn: ${Prefs().tapOnlyPageTurn},
-        longPressSelectParagraph: ${Prefs().longPressSelectParagraph},
+        keyboardShortcutTurnPage: ${stylePrefs.keyboardShortcutTurnPage},
+        readerShortcuts: ${jsonEncode(readerPageShortcuts(stylePrefs: stylePrefs))},
+        verticalReaderShortcuts: ${jsonEncode(AnxPlatform.isDesktop ? readerPageShortcuts(vertical: true, stylePrefs: stylePrefs) : null)},
+        tapOnlyPageTurn: ${stylePrefs.tapOnlyPageTurn},
+        longPressSelectParagraph: ${stylePrefs.longPressSelectParagraph},
         selectionLocale: ${jsonEncode(Prefs().effectiveLocale.toLanguageTag())},
         selectionSafeInsets: ${jsonEncode(_selectionSafeInsets)},
         scrollPagePercent: ${stylePrefs.scrollPagePercent},
@@ -2066,7 +2069,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     final y = location['y'];
     final part = coordinatesToPart(x, y);
 
-    switch (readerTapAction(part)) {
+    switch (readerTapAction(part, stylePrefs: stylePrefs)) {
       case PageTurningType.prev:
         prevPage();
         break;
@@ -3159,7 +3162,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       return;
     }
     // Disable scroll wheel page turning when keyboard shortcuts are enabled
-    if (Prefs().keyboardShortcutTurnPage) {
+    if (stylePrefs.keyboardShortcutTurnPage) {
       return;
     }
     _accumulatedScrollDelta += event.scrollDelta.dy;
@@ -3172,7 +3175,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         if (!_readerReady ||
             !_isTopOfNavigationStack ||
             readingPageKey.currentState?.isReflowActive == true ||
-            Prefs().keyboardShortcutTurnPage ||
+            stylePrefs.keyboardShortcutTurnPage ||
             stylePrefs.pageTurnStyle == PageTurn.scroll) {
           return;
         }
@@ -3452,7 +3455,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     if (_verticalPage) {
       return AnxPlatform.isMacOS ? const SizedBox.shrink() : _verticalChrome;
     }
-    final info = Prefs().readingInfo;
+    final info = stylePrefs.readingInfo;
     return fontPreviewBuilder(
         _infoFont(info.header.font),
         (headerFamily) => fontPreviewBuilder(
@@ -3535,7 +3538,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       }
     }
 
-    final readingInfo = Prefs().readingInfo;
+    final readingInfo = stylePrefs.readingInfo;
 
     final headerTextStyle = TextStyle(
       color: readingInfo.header.textColor(bodyColor),

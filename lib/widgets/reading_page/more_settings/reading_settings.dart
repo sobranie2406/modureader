@@ -79,16 +79,13 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                           icon: const Text("繁", style: iconStyle),
                         ),
                       ],
-                      selected: {Prefs().readingRules.convertChineseMode},
+                      selected: {_stylePrefs.readingRules.convertChineseMode},
                       onSelectionChanged: (value) {
                         setState(() {
-                          // Prefs().readingRules.convertChineseMode =
-                          //     ConvertChineseMode.values.byName(value.first);
-                          Prefs().readingRules = Prefs()
-                              .readingRules
+                          _stylePrefs.readingRules = _stylePrefs.readingRules
                               .copyWith(convertChineseMode: value.first);
                           epubPlayerKey.currentState
-                              ?.changeReadingRules(Prefs().readingRules);
+                              ?.changeReadingRules(_stylePrefs.readingRules);
                         });
                       },
                     ),
@@ -413,7 +410,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
       return StatefulBuilder(
         builder: (context, setState) {
           void updateReadingInfo(ReadingInfoModel info) {
-            Prefs().readingInfo = info;
+            _stylePrefs.readingInfo = info;
             epubPlayerKey.currentState?.changeReadingInfo();
           }
 
@@ -648,7 +645,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
             );
           }
 
-          final readingInfo = Prefs().readingInfo;
+          final readingInfo = _stylePrefs.readingInfo;
 
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -752,8 +749,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                   'Show the latest session end time for each day on the book detail page.'),
             ),
             trailing: Switch(
-              value: Prefs().showLastReadingTime,
-              onChanged: (value) => Prefs().showLastReadingTime = value,
+              value: _stylePrefs.showLastReadingTime,
+              onChanged: (value) => _stylePrefs.showLastReadingTime = value,
             ),
           );
         },
@@ -934,8 +931,9 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
         children: [
           ReaderMenuGroup(
               padding: const EdgeInsets.all(12), child: manageFonts()),
-          ReaderMenuGroup(
-              padding: const EdgeInsets.all(12), child: dailyCheckIn()),
+          if (!_stylePrefs.usesBookReadingStyle)
+            ReaderMenuGroup(
+                padding: const EdgeInsets.all(12), child: dailyCheckIn()),
           ReaderMenuGroup(
               padding: const EdgeInsets.all(12), child: showLastReadingTime()),
           ReaderSettingAvailability(

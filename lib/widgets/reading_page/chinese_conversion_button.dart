@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 
 /// Quick access to the same conversion preference used by advanced settings.
 class ChineseConversionButton extends StatelessWidget {
-  const ChineseConversionButton({super.key, required this.onChanged});
+  const ChineseConversionButton(
+      {super.key, this.bookKey, required this.onChanged});
+
+  final String? bookKey;
 
   final ValueChanged<ReadingRules> onChanged;
 
@@ -21,16 +24,17 @@ class ChineseConversionButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: Prefs(),
       builder: (context, _) {
-        final selected = Prefs().readingRules.convertChineseMode;
+        final prefs = Prefs.forReading(bookKey);
+        final selected = prefs.readingRules.convertChineseMode;
         return PopupMenuButton<ConvertChineseMode>(
           clipBehavior: Clip.antiAlias,
           tooltip: l10n.readingPageConvertChinese,
           initialValue: selected,
           onSelected: (mode) {
-            if (mode == Prefs().readingRules.convertChineseMode) return;
+            if (mode == prefs.readingRules.convertChineseMode) return;
             final rules =
-                Prefs().readingRules.copyWith(convertChineseMode: mode);
-            Prefs().readingRules = rules;
+                prefs.readingRules.copyWith(convertChineseMode: mode);
+            prefs.readingRules = rules;
             onChanged(rules);
           },
           itemBuilder: (_) => labels.entries

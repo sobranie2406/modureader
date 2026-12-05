@@ -261,7 +261,30 @@ class Prefs extends ChangeNotifier {
   }
 
   static const bookReadingStylePrefix = 'bookReadingStyle:';
+  static const _readerOptionKeys = {
+    'readingRules',
+    'readingInfo',
+    'autoScrollEnabled',
+    'autoScrollSpeed',
+    'awakeTime',
+    'hideStatusBar',
+    'readerFullscreen',
+    'volumeKeyTurnPage',
+    'pageTurningType',
+    'pageTurnMode',
+    'customPageTurnConfig',
+    'swapPageTurnArea',
+    'keyboardShortcutTurnPage',
+    'readerShortcuts',
+    'showMenuOnHover',
+    'longPressSelectParagraph',
+    'tapOnlyPageTurn',
+    'autoTranslateSelection',
+    'autoMarkSelection',
+    'showReadingIntervals',
+  };
   static const _styleKeys = {
+    ..._readerOptionKeys,
     'readStyle',
     'font',
     'englishFont',
@@ -287,8 +310,7 @@ class Prefs extends ChangeNotifier {
   String? _cachedStyleJson;
   Map<String, dynamic>? _cachedStyle;
 
-  /// Only appearance and layout fields are scoped. Other settings still read
-  /// the common store, including accessibility and scheduled night mode.
+  /// Keeps the reading panel's settings in the book profile when enabled.
   factory Prefs.forReading(String? bookKey) {
     if (bookKey == null || bookKey.isEmpty) return _instance;
     final key = bookReadingStylePrefix + bookKey;
@@ -337,7 +359,8 @@ class Prefs extends ChangeNotifier {
     if (_decodeBookCssSelection(_bookCustomCssSelections[bookKey]) == null) {
       await saveCustomCssSelection(customCssSelection(), bookKey: bookKey);
     }
-    if (!await _saveBookStyleProfile({...profile, 'enabled': value})) {
+    if (!await _saveBookStyleProfile(
+        {...profile, 'enabled': value, 'readerOptionsScoped': true})) {
       throw StateError('Could not save book reading style');
     }
     _instance.notifyListeners();
@@ -377,6 +400,7 @@ class Prefs extends ChangeNotifier {
     if (value == null) return prefs.remove(key);
     if (value is bool) return prefs.setBool(key, value);
     if (value is int) return prefs.setInt(key, value);
+    if (value is double) return prefs.setDouble(key, value);
     return prefs.setString(key, value as String);
   }
 
@@ -408,6 +432,28 @@ class Prefs extends ChangeNotifier {
     prefs = await SharedPreferences.getInstance();
     _readyForReads = true;
     _initialized = true;
+    for (final key
+        in prefs.getKeys().where((key) => key.startsWith(bookReadingStylePrefix))) {
+      final bookKey = key.substring(bookReadingStylePrefix.length);
+      final scoped = Prefs._reading(key, prefs);
+      final profile = scoped._bookStyleProfile;
+      if (profile == null || profile['readerOptionsScoped'] == true) continue;
+      try {
+        if (_decodeBookCssSelection(_bookCustomCssSelections[bookKey]) == null) {
+          await saveCustomCssSelection(customCssSelection(), bookKey: bookKey);
+        }
+        if (!await scoped._saveBookStyleProfile({
+          for (final field in _readerOptionKeys)
+            if (prefs.containsKey(field)) field: prefs.get(field),
+          ...profile,
+          'readerOptionsScoped': true,
+        })) {
+          AnxLog.warning('Could not migrate book reading settings');
+        }
+      } catch (error) {
+        AnxLog.warning('Book reading settings migration: ${error.runtimeType}');
+      }
+    }
     if (supportsICloud &&
         !prefs.containsKey('iCloudLibrarySelected') &&
         prefs.getBool('iCloudReadingSync') == true &&
@@ -993,18 +1039,18 @@ class Prefs extends ChangeNotifier {
   }
 
   void saveHideStatusBar(bool status) {
-    prefs.setBool('hideStatusBar', status);
-    notifyListeners();
+    _writeStyleValue('hideStatusBar', status);
+    _instance.notifyListeners();
   }
 
   bool get hideStatusBar {
-    return prefs.getBool('hideStatusBar') ?? true;
+    return _styleValue<bool>('hideStatusBar') ?? true;
   }
 
-  bool get readerFullscreen => prefs.getBool('readerFullscreen') ?? false;
+  bool get readerFullscreen => _styleValue<bool>('readerFullscreen') ?? false;
   Future<void> saveReaderFullscreen(bool value) async {
-    await prefs.setBool('readerFullscreen', value);
-    notifyListeners();
+    await _writeStyleValue('readerFullscreen', value);
+    _instance.notifyListeners();
   }
 
   AppLayoutMode get appLayoutMode => AppLayoutMode.values.firstWhere(
@@ -1027,12 +1073,12 @@ class Prefs extends ChangeNotifier {
   }
 
   set awakeTime(int minutes) {
-    prefs.setInt('awakeTime', minutes);
-    notifyListeners();
+    _writeStyleValue('awakeTime', minutes);
+    _instance.notifyListeners();
   }
 
   int get awakeTime {
-    return prefs.getInt('awakeTime') ?? 5;
+    return _styleValue<int>('awakeTime') ?? 5;
   }
 
   /// 每日打卡所需阅读时长（分钟）。
@@ -1062,12 +1108,12 @@ class Prefs extends ChangeNotifier {
   }
 
   set pageTurningType(int type) {
-    prefs.setInt('pageTurningType', type);
-    notifyListeners();
+    _writeStyleValue('pageTurningType', type);
+    _instance.notifyListeners();
   }
 
   int get pageTurningType {
-    return prefs.getInt('pageTurningType') ?? 0;
+    return _styleValue<int>('pageTurningType') ?? 0;
   }
 
   set annotationType(String style) {
@@ -1258,26 +1304,26 @@ class Prefs extends ChangeNotifier {
     _instance.notifyListeners();
   }
 
-  bool get autoScrollEnabled => prefs.getBool('autoScrollEnabled') ?? false;
+  bool get autoScrollEnabled => _styleValue<bool>('autoScrollEnabled') ?? false;
   set autoScrollEnabled(bool value) {
-    prefs.setBool('autoScrollEnabled', value);
-    notifyListeners();
+    _writeStyleValue('autoScrollEnabled', value);
+    _instance.notifyListeners();
   }
 
   double get autoScrollSpeed {
-    final value = prefs.get('autoScrollSpeed');
-    return value is num && value.isFinite
+    final value = _styleValue<num>('autoScrollSpeed');
+    return value != null && value.isFinite
         ? (value.toDouble().clamp(.1, 4) * 10).round() / 10
         : 1;
   }
 
   set autoScrollSpeed(double value) {
     if (!value.isFinite) return;
-    prefs.setDouble('autoScrollSpeed', (value.clamp(.1, 4) * 10).round() / 10);
-    notifyListeners();
+    _writeStyleValue('autoScrollSpeed', (value.clamp(.1, 4) * 10).round() / 10);
+    _instance.notifyListeners();
   }
 
-  bool get tapOnlyPageTurn => prefs.getBool('tapOnlyPageTurn') ?? false;
+  bool get tapOnlyPageTurn => _styleValue<bool>('tapOnlyPageTurn') ?? false;
 
   bool get continuousScroll => _styleValue<bool>('continuousScroll') ?? true;
 
@@ -1294,11 +1340,11 @@ class Prefs extends ChangeNotifier {
   }
 
   bool get longPressSelectParagraph =>
-      prefs.getBool('longPressSelectParagraph') ?? false;
+      _styleValue<bool>('longPressSelectParagraph') ?? false;
 
   set longPressSelectParagraph(bool value) {
-    prefs.setBool('longPressSelectParagraph', value);
-    notifyListeners();
+    _writeStyleValue('longPressSelectParagraph', value);
+    _instance.notifyListeners();
   }
 
   int get scrollPagePercent {
@@ -1312,8 +1358,8 @@ class Prefs extends ChangeNotifier {
   }
 
   set tapOnlyPageTurn(bool value) {
-    prefs.setBool('tapOnlyPageTurn', value);
-    notifyListeners();
+    _writeStyleValue('tapOnlyPageTurn', value);
+    _instance.notifyListeners();
   }
 
   PageTurn get pageTurnStyle {
@@ -1428,31 +1474,31 @@ class Prefs extends ChangeNotifier {
   }
 
   set autoTranslateSelection(bool status) {
-    prefs.setBool('autoTranslateSelection', status);
-    notifyListeners();
+    _writeStyleValue('autoTranslateSelection', status);
+    _instance.notifyListeners();
   }
 
   bool get autoTranslateSelection {
-    return prefs.getBool('autoTranslateSelection') ?? false;
+    return _styleValue<bool>('autoTranslateSelection') ?? false;
   }
 
   /// Keep the existing storage key for backups and saved preferences.
   set showLastReadingTime(bool status) {
-    prefs.setBool('showReadingIntervals', status);
-    notifyListeners();
+    _writeStyleValue('showReadingIntervals', status);
+    _instance.notifyListeners();
   }
 
   bool get showLastReadingTime {
-    return prefs.getBool('showReadingIntervals') ?? true;
+    return _styleValue<bool>('showReadingIntervals') ?? true;
   }
 
   set autoMarkSelection(bool status) {
-    prefs.setBool('autoMarkSelection', status);
-    notifyListeners();
+    _writeStyleValue('autoMarkSelection', status);
+    _instance.notifyListeners();
   }
 
   bool get autoMarkSelection {
-    return prefs.getBool('autoMarkSelection') ?? false;
+    return _styleValue<bool>('autoMarkSelection') ?? false;
   }
 
   set fullTextTranslateService(TranslateService service) {
@@ -1709,12 +1755,12 @@ class Prefs extends ChangeNotifier {
   // }
 
   set readingRules(ReadingRules rules) {
-    prefs.setString('readingRules', rules.toJson().toString());
-    notifyListeners();
+    _writeStyleValue('readingRules', rules.toJson().toString());
+    _instance.notifyListeners();
   }
 
   ReadingRules get readingRules {
-    String? rulesJson = prefs.getString('readingRules');
+    String? rulesJson = _styleValue<String>('readingRules');
     if (rulesJson == null) {
       return ReadingRules(
         convertChineseMode: ConvertChineseMode.none,
@@ -2501,46 +2547,46 @@ class Prefs extends ChangeNotifier {
   }
 
   set volumeKeyTurnPage(bool status) {
-    prefs.setBool('volumeKeyTurnPage', status);
-    notifyListeners();
+    _writeStyleValue('volumeKeyTurnPage', status);
+    _instance.notifyListeners();
   }
 
   bool get volumeKeyTurnPage {
-    return prefs.getBool('volumeKeyTurnPage') ?? false;
+    return _styleValue<bool>('volumeKeyTurnPage') ?? false;
   }
 
   set keyboardShortcutTurnPage(bool status) {
-    prefs.setBool('keyboardShortcutTurnPage', status);
-    notifyListeners();
+    _writeStyleValue('keyboardShortcutTurnPage', status);
+    _instance.notifyListeners();
   }
 
   bool get keyboardShortcutTurnPage {
-    return prefs.getBool('keyboardShortcutTurnPage') ?? false;
+    return _styleValue<bool>('keyboardShortcutTurnPage') ?? false;
   }
 
   ReaderShortcuts get readerShortcuts =>
-      ReaderShortcuts.decode(prefs.getString('readerShortcuts'));
+      ReaderShortcuts.decode(_styleValue<String>('readerShortcuts'));
   set readerShortcuts(ReaderShortcuts value) {
-    prefs.setString('readerShortcuts', value.encode());
-    notifyListeners();
+    _writeStyleValue('readerShortcuts', value.encode());
+    _instance.notifyListeners();
   }
 
   set swapPageTurnArea(bool status) {
-    prefs.setBool('swapPageTurnArea', status);
-    notifyListeners();
+    _writeStyleValue('swapPageTurnArea', status);
+    _instance.notifyListeners();
   }
 
   bool get swapPageTurnArea {
-    return prefs.getBool('swapPageTurnArea') ?? false;
+    return _styleValue<bool>('swapPageTurnArea') ?? false;
   }
 
   set showMenuOnHover(bool status) {
-    prefs.setBool('showMenuOnHover', status);
-    notifyListeners();
+    _writeStyleValue('showMenuOnHover', status);
+    _instance.notifyListeners();
   }
 
   bool get showMenuOnHover {
-    return prefs.getBool('showMenuOnHover') ?? true;
+    return _styleValue<bool>('showMenuOnHover') ?? true;
   }
 
   set showActionLabels(bool status) {
@@ -2553,21 +2599,21 @@ class Prefs extends ChangeNotifier {
   }
 
   set pageTurnMode(String mode) {
-    prefs.setString('pageTurnMode', mode);
-    notifyListeners();
+    _writeStyleValue('pageTurnMode', mode);
+    _instance.notifyListeners();
   }
 
   String get pageTurnMode {
-    return prefs.getString('pageTurnMode') ?? 'simple';
+    return _styleValue<String>('pageTurnMode') ?? 'simple';
   }
 
   set customPageTurnConfig(List<int> config) {
-    prefs.setString('customPageTurnConfig', config.join(','));
-    notifyListeners();
+    _writeStyleValue('customPageTurnConfig', config.join(','));
+    _instance.notifyListeners();
   }
 
   List<int> get customPageTurnConfig {
-    String? configStr = prefs.getString('customPageTurnConfig');
+    String? configStr = _styleValue<String>('customPageTurnConfig');
     if (configStr == null) {
       // Default: left column = prev (1), middle column = menu (3), right column = next (2)
       // Index mapping: 0=none, 1=next, 2=prev, 3=menu
@@ -2788,12 +2834,12 @@ class Prefs extends ChangeNotifier {
   }
 
   set readingInfo(ReadingInfoModel info) {
-    prefs.setString('readingInfo', jsonEncode(info.toJson()));
-    notifyListeners();
+    _writeStyleValue('readingInfo', jsonEncode(info.toJson()));
+    _instance.notifyListeners();
   }
 
   ReadingInfoModel get readingInfo {
-    String? readingInfoJson = prefs.getString('readingInfo');
+    String? readingInfoJson = _styleValue<String>('readingInfo');
     if (readingInfoJson == null) {
       return ReadingInfoModel();
     }

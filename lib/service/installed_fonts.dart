@@ -46,6 +46,17 @@ Future<Set<String>> removeInstalledFont(String filename,
     return leaf == filename;
   }
 
+  bool clearSectionFonts(Map<String, dynamic> sections) {
+    var changed = false;
+    for (final style in sections.values.whereType<Map>()) {
+      if (style['font'] == filename) {
+        style['font'] = '';
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   for (final key in [
     'font',
     'englishFont',
@@ -73,16 +84,17 @@ Future<Set<String>> removeInstalledFont(String filename,
           changed = true;
         }
       }
-      if (changed) updates[key] = jsonEncode(decoded);
-    } else if (key == 'documentTextStyles' || key == 'readingInfo') {
-      var changed = false;
-      for (final style in decoded.values.whereType<Map>()) {
-        if (style['font'] == filename) {
-          style['font'] = '';
+      final readingInfo = decoded['readingInfo'];
+      if (readingInfo is String) {
+        final sections = jsonDecode(readingInfo);
+        if (sections is Map<String, dynamic> && clearSectionFonts(sections)) {
+          decoded['readingInfo'] = jsonEncode(sections);
           changed = true;
         }
       }
       if (changed) updates[key] = jsonEncode(decoded);
+    } else if (key == 'documentTextStyles' || key == 'readingInfo') {
+      if (clearSectionFonts(decoded)) updates[key] = jsonEncode(decoded);
     } else if (key.endsWith('TranslationTextStyle')) {
       if (decoded['font'] == filename) {
         updates[key] = jsonEncode({...decoded, 'font': ''});

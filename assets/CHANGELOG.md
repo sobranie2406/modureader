@@ -13,7 +13,7 @@ Older sections retain their original version scope; they are not current accepta
 - Feat(android): 新增适用于 32 位 ARM 设备的 ARMv7a APK，支持 Android 8.0 及以上版本。
 - Fix(reader): 「忽略空白段落」支持横排阅读。
 - Feat(reader): 横排页眉页脚可选「全书页码」，显示当前页和全书页数。
-- Feat(reader): 「本书独立样式」可保存该书的自定义 CSS 模板选择。
+- Feat(reader): 「本书独立样式」覆盖样式面板及子菜单中的阅读设置，包括 CSS 模板、繁简转换、页眉页脚、自动滚动和翻页控制。
 - Fix(reader): EPUB 使用书籍中的样式时仍可调整字号。
 - Feat(reader): 英文字体可单独选择「跟随书籍」。
 - Feat(plugins): 桌面版插件调试新增 MCP 接口，可在指定目录打包、安装和测试临时插件。感谢 [@RuizeSun](https://github.com/RuizeSun) 的 [PR #109](https://github.com/sobranie2406/modureader/pull/109)。
@@ -25,7 +25,7 @@ Older sections retain their original version scope; they are not current accepta
 - Feat(android): Add an ARMv7a APK for 32-bit ARM devices running Android 8.0 or later.
 - Fix(reader): Make Ignore blank paragraphs available in horizontal reading.
 - Feat(reader): Show the current page and total book pages in a horizontal header or footer.
-- Feat(reader): Save custom CSS template selections as part of a book-specific style.
+- Feat(reader): Make reading settings in the style panel and its submenus book-specific, including CSS templates, Chinese conversion, headers and footers, auto scroll, and page-turn controls.
 - Fix(reader): Allow font size adjustments when using publisher styles in EPUBs.
 - Feat(reader): Let the English font follow the book independently.
 - Feat(plugins): Add an MCP endpoint for packaging, installing and testing temporary plugins from a selected desktop workspace. Thanks [@RuizeSun](https://github.com/RuizeSun) for [PR #109](https://github.com/sobranie2406/modureader/pull/109).
