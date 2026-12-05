@@ -86,14 +86,14 @@ test('selected text and gesture-consumed clicks do not turn the scanned page', (
   } finally {h.close()}
 });
 
-test('ordinary book pictures still open preview; text links and footnote links still navigate', () => {
+test('ordinary picture clicks follow tap zones; text and footnote links navigate', () => {
   for (const scanned of [false, true]) {
     const h = harness({scanned, html:'<img id="picture"><a href="#note">Footnote</a>'});
     try {
       h.install();
       if (!scanned) {
         h.click(h.doc.querySelector('img'));
-        assert.equal(h.events.pop().type, 'click-image');
+        assert.equal(h.events.pop().type, 'click-view');
       }
       h.click(h.doc.querySelector('a'));
       assert.deepEqual(h.events.map(e => e.type), ['link']);
@@ -109,4 +109,38 @@ test('ordinary book pictures still open preview; text links and footnote links s
 test('PDF loader explicitly identifies its generated page raster', async () => {
   const pdf = await readFile(new URL('../assets/foliate-js/src/pdf.js', import.meta.url), 'utf8');
   assert.match(pdf, /<img\s+data-document-base\b[^>]*>/);
+});
+
+test('desktop title page with a full-width image keeps all reader tap zones and explicit preview', () => {
+  const h = harness({html:'<div><img width="100%" src="title.jpg"></div>'});
+  try {
+    h.install();
+    const img = h.doc.querySelector('img');
+    for (const x of [100, 400, 680]) h.click(img, x);
+    img.dispatchEvent(new h.dom.window.MouseEvent('pointerdown', {button:0}));
+    h.timers.at(-1)();
+    h.click(img);
+    assert.deepEqual(h.events.map(e => e.type), ['click-view','click-view','click-view','click-image']);
+    assert.deepEqual(h.events.slice(0, 3).map(e => e.detail.x), [100,400,680]);
+    img.dispatchEvent(new h.dom.window.MouseEvent('pointerdown', {button:2}));
+    const menu = new h.dom.window.MouseEvent('contextmenu', {bubbles:true, cancelable:true});
+    img.dispatchEvent(menu);
+    assert.equal(menu.defaultPrevented, true);
+    assert.equal(h.events.length, 5);
+    assert.equal(h.events.at(-1).type, 'click-image');
+  } finally {h.close()}
+});
+
+
+test('image-linked footnotes in a scanned chapter go to the note in both input modes', () => {
+  for (const touch of [false, true]) {
+    const h = harness({scanned:true, touch, html:'<a role="doc-noteref" href="notes.xhtml#n1"><img></a>'});
+    try {
+      h.install();
+      h.click(h.doc.querySelector('img'));
+      assert.deepEqual(h.events.map(e => e.type), ['link']);
+      assert.equal(h.events[0].detail.href, 'notes.xhtml#n1');
+      assert.equal(h.timers.length, 0);
+    } finally {h.close()}
+  }
 });

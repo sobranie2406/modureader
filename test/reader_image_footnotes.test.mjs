@@ -300,7 +300,12 @@ for (const touch of [false, true]) test(`${touch ? 'mobile' : 'desktop'} note cl
     assert.equal(bubbled, 1, 'ordinary mobile short taps retain page/menu behavior');
     cover.dispatchEvent(new dom.window.Event('touchstart'));
     timers[0]();
-  } else cover.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  } else {
+    cover.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(bubbled, 1);
+    cover.dispatchEvent(new dom.window.MouseEvent('pointerdown', { button: 0 }));
+    timers[0]();
+  }
   assert.deepEqual(previews, ['cover']);
   dom.window.close();
 });

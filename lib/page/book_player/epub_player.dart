@@ -2952,42 +2952,44 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         final payload = args[0];
         final image = payload is String ? payload : payload['image'] as String;
         final token = payload is Map ? payload['token'] : null;
+        final route = MaterialPageRoute<void>(
+          builder: (context) => ImageViewer(
+            image: image,
+            bookName: widget.book.title,
+            loadIndex: token == null
+                ? null
+                : () async {
+                    final result = await controller.callAsyncJavaScript(
+                      functionBody:
+                          'return await window.bookImageGalleryIndex(token);',
+                      arguments: {'token': token},
+                    );
+                    final value = result?.value;
+                    if (result?.error != null || value is! Map) {
+                      throw StateError('Image index unavailable');
+                    }
+                    return ImageGalleryIndex(
+                        value['count'] as int, value['initialIndex'] as int);
+                  },
+            loadImage: (index) async {
+              final result = await controller.callAsyncJavaScript(
+                functionBody:
+                    'return await window.bookImageGalleryImage(token, index);',
+                arguments: {'token': token, 'index': index},
+              );
+              if (result?.error != null || result?.value is! String) {
+                throw StateError('Book image unavailable');
+              }
+              return result!.value as String;
+            },
+          ),
+        );
         try {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => ImageViewer(
-                image: image,
-                bookName: widget.book.title,
-                loadIndex: token == null
-                    ? null
-                    : () async {
-                        final result = await controller.callAsyncJavaScript(
-                          functionBody:
-                              'return await window.bookImageGalleryIndex(token);',
-                          arguments: {'token': token},
-                        );
-                        final value = result?.value;
-                        if (result?.error != null || value is! Map) {
-                          throw StateError('Image index unavailable');
-                        }
-                        return ImageGalleryIndex(value['count'] as int,
-                            value['initialIndex'] as int);
-                      },
-                loadImage: (index) async {
-                  final result = await controller.callAsyncJavaScript(
-                    functionBody:
-                        'return await window.bookImageGalleryImage(token, index);',
-                    arguments: {'token': token, 'index': index},
-                  );
-                  if (result?.error != null || result?.value is! String) {
-                    throw StateError('Book image unavailable');
-                  }
-                  return result!.value as String;
-                },
-              ),
-            ),
-          );
+          await Navigator.of(context).push(route);
+          await route.completed;
+          if (mounted && AnxPlatform.isDesktop && _isTopOfNavigationStack) {
+            readingPageKey.currentState?.focusReaderFromTap();
+          }
         } finally {
           if (mounted && token != null) {
             await controller.callAsyncJavaScript(
