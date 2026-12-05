@@ -479,10 +479,15 @@ class _TranslationWidgetState extends State<TranslationWidget> {
                     ],
                     selected: {_displayMode},
                     onSelectionChanged: (value) {
+                      if (_displayMode == value.first) return;
                       setState(() {
                         _displayMode = value.first;
                         _error = null;
                       });
+                      if (widget.supportsParallel &&
+                          _activeMode != TranslationModeEnum.off) {
+                        _translate();
+                      }
                     },
                   ),
                 ),

@@ -275,15 +275,21 @@ export class Translator {
           if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
             return true
           }
-          if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'SPAN') {
+          if (node.nodeType === Node.ELEMENT_NODE && node.localName === 'span') {
             return true
           }
           return false
         })
         
+        // EPUB prose may consist entirely of inline links or emphasis.
+        // Keep the paragraph as the unit for both translation and column layout.
+        const inlineParagraph = !hasDirectText && child.matches('p, h1, h2, h3, h4, h5, h6, dt, dd, blockquote, div') &&
+          child.children.length > 0 &&
+          Array.from(child.children).every(el => el.matches('a, em, strong, b, i, u, small, cite, q, font, mark, sub, sup, br, span')) &&
+          child.textContent?.trim()
         if (child.children.length === 0 && child.textContent?.trim()) {
           elements.push(child)
-        } else if (hasDirectText && !child.querySelector(
+        } else if ((hasDirectText || inlineParagraph) && !child.querySelector(
           'p,div,section,article,blockquote,ul,ol,table,h1,h2,h3,h4,h5,h6')) {
           elements.push(child)
         } else if (child.children.length > 0) {

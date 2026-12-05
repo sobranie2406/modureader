@@ -50,6 +50,12 @@ void main() {
       await tester.tap(apply);
       await tester.pumpAndSettle();
       expect(mode.value, TranslationModeEnum.parallel);
+      await tester.tap(find.text('Stacked'));
+      await tester.pumpAndSettle();
+      expect(mode.value, TranslationModeEnum.bilingual);
+      await tester.tap(find.text('Side by side'));
+      await tester.pumpAndSettle();
+      expect(mode.value, TranslationModeEnum.parallel);
     });
   }
 

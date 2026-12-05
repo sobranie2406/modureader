@@ -7,8 +7,8 @@ const {JSDOM}=createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdo
 const source=await readFile(new URL('../assets/foliate-js/src/translator.js',import.meta.url),'utf8');
 const cfiSource=await readFile(new URL('../assets/foliate-js/src/epubcfi.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function setup() {
-  const dom=new JSDOM('<body><p>first</p><p>second</p><p>far away</p></body>',{pretendToBeVisual:true});
+function setup(markup = '<body><p>first</p><p>second</p><p>far away</p></body>', contentType = 'text/html') {
+  const dom=new JSDOM(markup,{pretendToBeVisual:true,contentType});
   const {window}=dom, calls=[], observers=[];
   Object.defineProperty(window.HTMLElement.prototype,'innerText',{get(){return this.textContent;}});
   class Observer {
@@ -110,6 +110,19 @@ test('explicit start translates visible paragraphs serially and deduplicates obs
   s.calls[1].resolve('二');await tick();assert.equal(s.calls.length,2);
   assert.equal(s.window.document.querySelectorAll('.translated-text').length,2);
   assert.equal(s.observers[0].options.rootMargin,'0px');
+  s.translator.destroy();s.dom.window.close();
+});
+
+test('XHTML paragraphs containing only inline markup stay paired with one translation', async()=>{
+  const s=setup('<html xmlns="http://www.w3.org/1999/xhtml"><body><p><span>one</span></p><p><em>two</em><a> links</a></p></body></html>', 'application/xhtml+xml');
+  await s.translator.setTranslationMode('parallel',1,'zh-CN');
+  for (const [index, paragraph] of s.elements.entries()) {
+    assert.equal(paragraph.firstElementChild.localName,'modu-translation-source');
+    assert.equal(s.calls[index].text, index === 0 ? 'one' : 'two links');
+    s.calls[index].resolve('译文');
+    await tick();
+    assert.equal(paragraph.lastElementChild.className,'translated-text');
+  }
   s.translator.destroy();s.dom.window.close();
 });
 
