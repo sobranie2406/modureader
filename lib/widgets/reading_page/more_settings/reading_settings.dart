@@ -225,78 +225,86 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
     }
 
     Widget writingMode() {
-      return StatefulBuilder(
-        builder: (context, setState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(L10n.of(context).readingPageWritingDirection,
-                style: Theme.of(context).textTheme.titleMedium),
-            Row(
-              children: [
-                Expanded(
-                  child: AnxSegmentedButton<WritingModeEnum>(
-                    segments: [
-                      SegmentButtonItem(
-                        label: L10n.of(context).readingPageWritingDirectionAuto,
-                        value: WritingModeEnum.auto,
-                        icon: const Icon(EvaIcons.activity_outline),
-                      ),
-                      SegmentButtonItem(
-                        label: L10n.of(context)
-                            .readingPageWritingDirectionVertical,
-                        value: WritingModeEnum.verticalRl,
-                        icon: const Icon(Bootstrap.arrows_vertical),
-                      ),
-                      SegmentButtonItem(
-                        label: L10n.of(context)
-                            .readingPageWritingDirectionHorizontal,
-                        value: WritingModeEnum.horizontalTb,
-                        icon: const Icon(Bootstrap.arrows),
-                      ),
-                    ],
-                    selected: {_stylePrefs.writingMode},
-                    onSelectionChanged: (value) {
-                      setState(() {
-                        final newBookStyle =
-                            _stylePrefs.bookStyle.copyWith(maxColumnCount: 1);
-                        _stylePrefs.saveBookStyleToPrefs(newBookStyle);
-                        _stylePrefs.writingMode = value.first;
-                        epubPlayerKey.currentState?.changeStyle(newBookStyle);
-                      });
-                    },
+      final player = widget.bookKey == null ? null : epubPlayerKey.currentState;
+      Widget controls(BuildContext context, Widget? child) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(L10n.of(context).readingPageWritingDirection,
+                  style: Theme.of(context).textTheme.titleMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: AnxSegmentedButton<WritingModeEnum>(
+                      segments: [
+                        SegmentButtonItem(
+                          label:
+                              L10n.of(context).readingPageWritingDirectionAuto,
+                          value: WritingModeEnum.auto,
+                          icon: const Icon(EvaIcons.activity_outline),
+                        ),
+                        SegmentButtonItem(
+                          label: L10n.of(context)
+                              .readingPageWritingDirectionVertical,
+                          value: WritingModeEnum.verticalRl,
+                          icon: const Icon(Bootstrap.arrows_vertical),
+                        ),
+                        SegmentButtonItem(
+                          label: L10n.of(context)
+                              .readingPageWritingDirectionHorizontal,
+                          value: WritingModeEnum.horizontalTb,
+                          icon: const Icon(Bootstrap.arrows),
+                        ),
+                      ],
+                      selected: {_stylePrefs.writingMode},
+                      onSelectionChanged: (value) {
+                        setState(() {
+                          final newBookStyle =
+                              _stylePrefs.bookStyle.copyWith(maxColumnCount: 1);
+                          _stylePrefs.saveBookStyleToPrefs(newBookStyle);
+                          _stylePrefs.writingMode = value.first;
+                          epubPlayerKey.currentState?.changeStyle(newBookStyle);
+                        });
+                      },
+                    ),
                   ),
+                ],
+              ),
+              if (_stylePrefs.writingMode.isVertical ||
+                  (_stylePrefs.writingMode == WritingModeEnum.auto &&
+                      player?.writingMode.isVertical == true)) ...[
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: SettingHelpTitle(
+                      title: ModuStrings.text(
+                          context, '竖排红色边框', 'Red frame for vertical reading'),
+                      description: ModuStrings.text(
+                          context,
+                          '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
+                          'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
+                  value: _stylePrefs.verticalRedFrame,
+                  onChanged: (value) {
+                    setState(() => _stylePrefs.verticalRedFrame = value);
+                    epubPlayerKey.currentState?.changeReadingInfo();
+                  },
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(ModuStrings.text(
+                      context, '忽略空白段落', 'Ignore blank paragraphs')),
+                  value: _stylePrefs.ignoreBlankParagraphs,
+                  onChanged: (value) {
+                    setState(() => _stylePrefs.ignoreBlankParagraphs = value);
+                    epubPlayerKey.currentState
+                        ?.changeStyle(_stylePrefs.bookStyle);
+                  },
                 ),
               ],
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: SettingHelpTitle(
-                  title: ModuStrings.text(
-                      context, '竖排红色边框', 'Red frame for vertical reading'),
-                  description: ModuStrings.text(
-                      context,
-                      '自定义排版时，正文栏距由行距控制。章节名在右侧，剩余页数和全书位置在左侧。',
-                      'With reader styles, line height sets the spacing between ruled columns. The chapter is on the right and reading progress is on the left.')),
-              value: _stylePrefs.verticalRedFrame,
-              onChanged: (value) {
-                setState(() => _stylePrefs.verticalRedFrame = value);
-                epubPlayerKey.currentState?.changeReadingInfo();
-              },
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text(ModuStrings.text(
-                  context, '忽略空白段落', 'Ignore blank paragraphs')),
-              value: _stylePrefs.ignoreBlankParagraphs,
-              onChanged: (value) {
-                setState(() => _stylePrefs.ignoreBlankParagraphs = value);
-                epubPlayerKey.currentState?.changeStyle(_stylePrefs.bookStyle);
-              },
-            ),
-          ],
-        ),
-      );
+            ],
+          );
+      if (player == null) return controls(context, null);
+      return ListenableBuilder(
+          listenable: player.readingProgress, builder: controls);
     }
 
     Widget translationMode() {

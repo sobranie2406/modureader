@@ -69,6 +69,50 @@ void main() {
   }
 
   testWidgets(
+      'vertical-only options follow the direction and keep their values',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: const Scaffold(
+          body: SingleChildScrollView(child: ReadingMoreSettings())),
+    ));
+    await tester.pumpAndSettle();
+    final switches = ['竖排红色边框', '忽略空白段落'];
+    for (final label in switches) {
+      expect(find.text(label), findsNothing);
+    }
+    Future<void> select(String direction) async {
+      final segment = find.text(direction);
+      await tester.ensureVisible(segment);
+      await tester.tap(segment);
+      await tester.pumpAndSettle();
+    }
+
+    await select('竖排');
+    for (final label in switches) {
+      final row = find.widgetWithText(SwitchListTile, label);
+      await tester.ensureVisible(row);
+      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+    }
+    await select('横排');
+    for (final label in switches) {
+      expect(find.text(label), findsNothing);
+    }
+    await select('竖排');
+    for (final label in switches) {
+      expect(
+          tester
+              .widget<SwitchListTile>(
+                  find.widgetWithText(SwitchListTile, label))
+              .value,
+          isTrue);
+    }
+  });
+
+  testWidgets(
       'custom tap grid preserves saved regions and edits only the tapped cell',
       (tester) async {
     final prefs = Prefs();
