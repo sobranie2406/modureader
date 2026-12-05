@@ -5,13 +5,15 @@ import 'package:modu_reader/utils/save_file_to_download.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 
 class SaveImg {
+  static const _androidGallery = MethodChannel('com.modu.reader/image_gallery');
+
   static Future<bool> requestStoragePer() async {
     await Permission.storage.request();
     PermissionStatus status = await Permission.storage.status;
@@ -74,30 +76,34 @@ class SaveImg {
     Uint8List img,
     String extension,
     String name,
-  ) async {
+  ) =>
+      _saveWithFeedback('$name.$extension', () async {
+        final result = await SaverGallery.saveImage(
+          img,
+          fileName: '$name.$extension',
+          skipIfExists: false,
+        );
+        return result.isSuccess;
+      });
+
+  static Future<bool> _saveWithFeedback(
+      String fileName, Future<bool> Function() save) async {
+    final context = navigatorKey.currentContext;
+    final l10n = context == null ? null : L10n.of(context);
+    if (l10n != null) SmartDialog.showLoading(msg: l10n.commonSaving);
+    var success = false;
     try {
-      SmartDialog.showLoading(
-          msg: L10n.of(navigatorKey.currentContext!).commonSaving);
-
-      final SaveResult result = await SaverGallery.saveImage(
-        img,
-        fileName: '$name.$extension',
-        skipIfExists: false,
-        androidRelativePath: "Pictures/Modu",
-      );
-
-      SmartDialog.dismiss();
-      if (result.isSuccess) {
-        await SmartDialog.showToast(
-            '「${'$name.$extension'}」${L10n.of(navigatorKey.currentContext!).commonSaved}');
-      }
-      return true;
+      success = await save();
     } catch (err) {
-      SmartDialog.dismiss();
-      AnxToast.show(L10n.of(navigatorKey.currentContext!).commonFailed);
-      AnxLog.severe("saveImage: saveImage error: $err");
-      return true;
+      AnxLog.severe('Image save failed: $err');
+    } finally {
+      if (l10n != null) SmartDialog.dismiss(status: SmartStatus.loading);
     }
+    if (context != null && context.mounted && l10n != null) {
+      AnxToast.show(
+          success ? '「$fileName」${l10n.commonSaved}' : l10n.commonFailed);
+    }
+    return success;
   }
 
   static Future<bool> androidImgSaver(
@@ -105,25 +111,36 @@ class SaveImg {
     String extension,
     String name,
   ) async {
+    final type = switch (extension.toLowerCase()) {
+      'pjpeg' => 'jpeg',
+      'x-png' => 'png',
+      'svg+xml' => 'svg',
+      'x-icon' || 'vnd.microsoft.icon' => 'ico',
+      final value => value,
+    };
+    final safeName = String.fromCharCodes(name
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f\x7f]'), '_')
+        .runes
+        .take(55));
+    final fileName = '$safeName.$type';
     try {
-      if (!AnxPlatform.isAndroid) return true;
-      final deviceInfoPlugin = DeviceInfoPlugin();
-      final deviceInfo = await deviceInfoPlugin.androidInfo;
-      final sdkInt = deviceInfo.version.sdkInt;
-      AnxLog.info('sdkInt: $sdkInt');
-
-      if (sdkInt < 29) {
-        if (!await requestStoragePer()) {
-          return false;
-        }
-      }
-      return await saveImg(img, extension, name);
+      final sdkInt = (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+      if (sdkInt < 29 && !await requestStoragePer()) return false;
     } catch (err) {
-      SmartDialog.dismiss();
-      AnxToast.show(L10n.of(navigatorKey.currentContext!).commonFailed);
-      AnxLog.severe("saveImage: saveImage error: $err");
-      return true;
+      AnxLog.severe('Image storage permission check failed: $err');
+      final context = navigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        AnxToast.show(L10n.of(context).commonFailed);
+      }
+      return false;
     }
+    return _saveWithFeedback(fileName, () async {
+      return await _androidGallery.invokeMethod<bool>('save', {
+            'fileName': fileName,
+            'image': img,
+          }) ??
+          false;
+    });
   }
 
   // windows just save the image to the download path
