@@ -53,8 +53,8 @@ class UpdateManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing required"):
             create_manifest(release)
         arm64 = release["assets"][0]
-        armv7 = dict(arm64, name=arm64["name"].replace("arm64", "armv7"),
-                     browser_download_url=arm64["browser_download_url"].replace("arm64", "armv7"))
+        armv7 = dict(arm64, name=arm64["name"].replace("arm64", "armeabi-v7a"),
+                     browser_download_url=arm64["browser_download_url"].replace("arm64", "armeabi-v7a"))
         release["assets"].append(armv7)
         manifest = create_manifest(release)
         self.assertEqual(len(manifest["assets"]), 9)

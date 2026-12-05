@@ -51,7 +51,7 @@ The mirror repository contains explanations, update manifests and release assets
 
 The historical GitHub cleanup scope covers releases/assets through 1.0.9, preserving tags and source. Releases from 1.1.0 onward remain. This does not mean GitHub retains only the newest release.
 
-The manifest retains GitHub's `tag_name`, `draft`, `prerelease`, `body`, `assets` and original GitHub download URLs. The client derives the Gitee URLs itself; the manifest cannot choose arbitrary download hosts. The generator accepts the nine supported update packages and omits tokens, upload URLs and other API fields. It can also regenerate the eight-package manifest from stable releases before 1.3.11.
+The manifest retains GitHub's `tag_name`, `draft`, `prerelease`, `body`, `assets` and original GitHub download URLs. The client derives the Gitee URLs itself; the manifest cannot choose arbitrary download hosts. The generator accepts the ten supported update packages for 1.3.14 and later and omits tokens, upload URLs and other API fields. It can also regenerate manifests from earlier stable releases.
 
 ## Fallback and integrity
 

@@ -110,13 +110,13 @@ void main() {
         'Modu-1.0.9-ios-arm64.ipa');
     expect(updateAssetName('1.0.9', 'ios', 'ios_x64'), isNull);
     expect(updateAssetName('1.0.9', 'android', 'android_arm'),
-        'Modu-1.0.9-android-armv7.apk');
+        'Modu-1.0.9-android-armeabi-v7a.apk');
     final arm64 = releaseJson()['assets'][0] as Map<String, dynamic>;
     final armv7 = {
       ...arm64,
-      'name': 'Modu-1.0.9-android-armv7.apk',
+      'name': 'Modu-1.0.9-android-armeabi-v7a.apk',
       'browser_download_url': (arm64['browser_download_url'] as String)
-          .replaceFirst('android-arm64', 'android-armv7'),
+          .replaceFirst('android-arm64', 'android-armeabi-v7a'),
     };
     final both = {
       ...releaseJson(),

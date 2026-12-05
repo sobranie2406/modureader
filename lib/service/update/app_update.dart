@@ -46,7 +46,7 @@ String? updateAssetName(String version, String platform, String abi,
           ? 'x64'
           : null;
   if (platform == 'android' && abi == 'android_arm') {
-    return 'Modu-$version-android-armv7.apk';
+    return 'Modu-$version-android-armeabi-v7a.apk';
   }
   if (arch == null) return null;
   final suffix = switch (platform) {
