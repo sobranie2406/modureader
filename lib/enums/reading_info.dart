@@ -1,4 +1,5 @@
 import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:flutter/material.dart';
 
 enum ReadingInfoEnum {
@@ -7,6 +8,7 @@ enum ReadingInfoEnum {
   chapterProgress,
   chapterPageProgress,
   bookProgress,
+  bookPageProgress,
   battery,
   time,
   batteryAndTime,
@@ -31,6 +33,8 @@ extension ReadingInfoL10n on ReadingInfoEnum {
         return L10n.of(context).readingPageReadingInfoChapterPageProgress;
       case ReadingInfoEnum.bookProgress:
         return L10n.of(context).readingPageReadingInfoBookProgress;
+      case ReadingInfoEnum.bookPageProgress:
+        return ModuStrings.text(context, '全书页码', 'Pages in this book');
     }
   }
 }

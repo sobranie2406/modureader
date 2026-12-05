@@ -65,14 +65,15 @@ void main() {
         ReadingInfoEnum.chapterPageProgress);
     expect(json['header']['right'], 'chapterPageProgress');
   });
-  test('both header/footer progress choices survive global settings export',
+  test('header/footer progress choices survive global settings export',
       () async {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
     Prefs().readingInfo = const ReadingInfoModel(
         header: ReadingInfoSectionModel(right: ReadingInfoEnum.chapterProgress),
         footer: ReadingInfoSectionModel(
-            center: ReadingInfoEnum.chapterPageProgress));
+            center: ReadingInfoEnum.chapterPageProgress,
+            right: ReadingInfoEnum.bookPageProgress));
     final data = await GlobalSettingsTransfer.decode(
         GlobalSettingsTransfer.link(
             await GlobalSettingsTransfer.export(Prefs())));
@@ -81,5 +82,6 @@ void main() {
     expect(Prefs().readingInfo.header.right, ReadingInfoEnum.chapterProgress);
     expect(
         Prefs().readingInfo.footer.center, ReadingInfoEnum.chapterPageProgress);
+    expect(Prefs().readingInfo.footer.right, ReadingInfoEnum.bookPageProgress);
   });
 }
