@@ -32,6 +32,7 @@
 - **桌面图片** 普通插图可长按或右键打开大图，单击按阅读区域处理翻页和菜单。带链接的图片仍可触发原链接或脚注。关闭大图后恢复键盘翻页。
 - **EPUB 字号** 开启「使用书籍中的样式」后仍可调整字号，标题和正文按原比例缩放。
 - **安卓图片保存** 修复从大图和摘录卡片保存图片时可能闪退的问题。原图保存到 `Pictures/Modu`。
+- **安卓应用内更新** 64 位更新包兼容 `arm64` 和 `arm64-v8a` 两种文件名。
 
 ### CI · 构建与发布
 
@@ -78,6 +79,7 @@ iOS IPA 与鸿蒙 HAP 需自行签名。macOS 使用临时签名。Windows 需�
 - **Desktop images** Open an ordinary illustration with a long press or right-click. A single click follows the reader’s tap zones. Linked images still open their links or footnotes. Keyboard page turning resumes when the viewer closes.
 - **EPUB text size** Allow font size changes with publisher styles enabled and preserve the proportions of headings and body text.
 - **Android image saving** Fix a possible crash when saving from the image viewer or an excerpt card. Original images are saved to `Pictures/Modu`.
+- **Android in-app updates** Recognize both `arm64` and `arm64-v8a` filenames for the 64-bit APK.
 
 ### CI · Build and release
 

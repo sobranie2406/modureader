@@ -106,14 +106,16 @@ class UpdateRelease {
       throw const FormatException('Not a stable Modu release');
     }
     final version = tag.substring(1);
-    final expected = updateAssetName(version, platform, abi, appImage: appImage);
+    var expected = updateAssetName(version, platform, abi, appImage: appImage);
     if (json['assets'] is! List) {
       throw const FormatException('Invalid release assets');
     }
-    final matches = (json['assets'] as List)
-        .whereType<Map>()
-        .where((a) => a['name'] == expected)
-        .toList();
+    final assets = (json['assets'] as List).whereType<Map>();
+    var matches = assets.where((a) => a['name'] == expected).toList();
+    if (matches.isEmpty && platform == 'android' && abi == 'android_arm64') {
+      expected = 'Modu-$version-android-arm64-v8a.apk';
+      matches = assets.where((a) => a['name'] == expected).toList();
+    }
     UpdateAsset? asset;
     if (expected != null && matches.length == 1) {
       final a = matches.single;

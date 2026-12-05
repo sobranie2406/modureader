@@ -135,6 +135,31 @@ void main() {
     expect(updateAssetName('1.0.9', 'linux', 'linux_riscv64'), isNull);
   });
 
+  test('Android ARM64 accepts the full ABI filename across update sources', () {
+    final fullAbiName = asset.name.replaceFirst('arm64.apk', 'arm64-v8a.apk');
+    final fullAbi = UpdateAsset(
+      fullAbiName,
+      asset.url.replaceFirst(asset.name, fullAbiName),
+      asset.size,
+      asset.digest,
+    );
+    final onlyFullAbi = releaseJson([fullAbi]);
+    expect(parse(onlyFullAbi).asset?.name, fullAbiName);
+    expect(
+        UpdateRelease.parse(onlyFullAbi,
+                platform: 'android', abi: 'android_arm64', fromMirror: true)
+            .asset
+            ?.mirrorUrl,
+        '$moduMirrorReleasePage/download/v1.0.9/$fullAbiName');
+    expect(parse(releaseJson([asset, fullAbi])).asset?.name, asset.name);
+    expect(parse(releaseJson([fullAbi, fullAbi])).asset, isNull);
+    expect(
+        UpdateRelease.parse(onlyFullAbi,
+                platform: 'android', abi: 'android_arm')
+            .asset,
+        isNull);
+  });
+
   test('Linux update matches the running package format and ABI', () {
     final deb = linuxAsset('.deb');
     final image = linuxAsset('.AppImage');
