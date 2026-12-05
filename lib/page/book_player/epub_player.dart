@@ -3518,6 +3518,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           return chapterPageProgressWidget;
         case ReadingInfoEnum.bookProgress:
           return bookProgressWidget;
+        case ReadingInfoEnum.bookPageProgress:
+          return Text(
+              bookTotalPages > 0
+                  ? '${(bookCurrentPage + 1).clamp(1, bookTotalPages)}/$bookTotalPages'
+                  : '—',
+              style: textStyle);
         case ReadingInfoEnum.battery:
           return batteryWidget();
         case ReadingInfoEnum.time:

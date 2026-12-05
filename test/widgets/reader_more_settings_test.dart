@@ -10,6 +10,7 @@ import 'package:modu_reader/widgets/reading_page/more_settings/other_settings.da
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:modu_reader/service/ocr/document_text_style.dart';
 import 'package:modu_reader/enums/text_alignment.dart';
+import 'package:modu_reader/enums/reading_info.dart';
 import 'package:modu_reader/enums/page_turning_type.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/style_settings.dart';
@@ -160,6 +161,29 @@ void main() {
     await prefs.initPrefs();
     expect(prefs.customPageTurnConfig, expected);
     expect(List.generate(9, (i) => readerTapAction(i).index), expected);
+  });
+
+  testWidgets('footer can select whole-book page numbers', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: const Scaffold(
+          body: SingleChildScrollView(child: ReadingMoreSettings())),
+    ));
+    await tester.pumpAndSettle();
+
+    final footerRight = find.byType(DropdownButton<ReadingInfoEnum>).last;
+    await tester.ensureVisible(footerRight);
+    await tester.tap(footerRight);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全书页码').last);
+    await tester.pumpAndSettle();
+
+    expect(Prefs().readingInfo.footer.right, ReadingInfoEnum.bookPageProgress);
+    expect(
+        tester.widget<DropdownButton<ReadingInfoEnum>>(footerRight).value,
+        ReadingInfoEnum.bookPageProgress);
   });
 
   for (final menu in [false, true]) {

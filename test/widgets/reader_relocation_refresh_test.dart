@@ -65,10 +65,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
     Prefs().readingInfo = const ReadingInfoModel(
-        header: ReadingInfoSectionModel(left: ReadingInfoEnum.chapterTitle),
+        header: ReadingInfoSectionModel(
+            left: ReadingInfoEnum.chapterTitle,
+            right: ReadingInfoEnum.bookProgress),
         footer: ReadingInfoSectionModel(
             center: ReadingInfoEnum.chapterPageProgress,
-            right: ReadingInfoEnum.bookProgress));
+            right: ReadingInfoEnum.bookPageProgress));
     root = await Directory.systemTemp.createTemp('modu-reader-refresh-');
     await File('${root.path}/test.epub')
         .writeAsString('synthetic test fixture');
@@ -125,6 +127,7 @@ void main() {
           findsOneWidget);
       expect(find.text('${(page - 1) % 20 + 1}/20'), findsOneWidget);
       expect(find.text('${page.toStringAsFixed(2)}%'), findsOneWidget);
+      expect(find.text('$page/100'), findsOneWidget);
       expect(state.webViewBuilds, builds);
       expect(bookmarks.last, page.isEven);
     }
