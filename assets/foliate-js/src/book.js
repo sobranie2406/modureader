@@ -482,23 +482,6 @@ const getCSS = ({ fontSize,
         grid-column: 1;
         grid-row: 1;
     }
-    html[data-modu-parallel-translation="flex"] [data-modu-translation-pair] {
-        display: flex !important;
-        align-items: flex-start;
-        column-gap: 0;
-    }
-    html[data-modu-parallel-translation="flex"] [data-modu-translation-pair] > modu-translation-source,
-    html[data-modu-parallel-translation="flex"] [data-modu-translation-pair] > .translated-text {
-        box-sizing: border-box;
-        flex: 0 0 50%;
-        min-width: 0;
-    }
-    html[data-modu-parallel-translation="flex"] [data-modu-translation-pair] > modu-translation-source {
-        padding-right: 0.7em;
-    }
-    html[data-modu-parallel-translation="flex"] [data-modu-translation-pair] > .translated-text {
-        padding-left: 0.7em;
-    }
     ${ruled ? `
     html[data-modu-vertical-text] { --modu-ruled-margin: 0em; --modu-ruled-align: start; }
     html[data-modu-vertical-text] [data-modu-ruled-prose] {

@@ -69,36 +69,6 @@ const preserveRange = range => {
   }
 }
 
-let paginatedParallelLayout
-const getPaginatedParallelLayout = () => {
-  if (paginatedParallelLayout != null) return paginatedParallelLayout
-  // Some engines can display a grid but only fragment flex rows across pages.
-  const columns = document.createElement('div')
-  columns.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;width:60px;height:20px;columns:1;column-fill:auto;font:10px/10px sans-serif;orphans:1;widows:1'
-  columns.innerHTML = '<div><span>a<br>b<br>c<br>d</span><span>e<br>f<br>g<br>h</span></div>'
-  document.body.append(columns)
-  try {
-    // A hidden reader can be measured again once it is visible.
-    if (!columns.offsetWidth) return ''
-    const row = columns.firstElementChild
-    const range = document.createRange()
-    const left = columns.getBoundingClientRect().left
-    const fragments = cell => {
-      range.selectNodeContents(cell)
-      return Array.from(range.getClientRects()).some(rect => rect.width > 0 && rect.left >= left + 60)
-    }
-    for (const display of ['grid', 'flex']) {
-      if (!globalThis.CSS?.supports?.('display', display)) continue
-      row.style.cssText = `display:${display};grid-template-columns:1fr 1fr;align-items:start`
-      for (const cell of row.children) cell.style.cssText = 'display:block;flex:0 0 50%;min-width:0'
-      if (fragments(row.firstElementChild) && fragments(row.lastElementChild) &&
-          row.lastElementChild.getBoundingClientRect().left > row.firstElementChild.getBoundingClientRect().left)
-        return paginatedParallelLayout = display
-    }
-    return paginatedParallelLayout = ''
-  } finally { columns.remove() }
-}
-
 // use binary search to find an offset value in a text node
 const bisectNode = (doc, node, cb, start = 0, end = node.nodeValue.length) => {
   if (end - start === 1) {
@@ -458,7 +428,7 @@ class View {
     if (this.#coverImage) layout = { ...layout, columnWidth: this.#vertical ? layout.height : layout.width, leafWidth: layout.width,
       topMargin: 0, bottomMargin: 0, margin: 0, gap: 0, divisor: 1, parallelTranslation: false }
     const root = this.document.documentElement
-    if (layout.parallelTranslation) root.setAttribute('data-modu-parallel-translation', layout.parallelLayout)
+    if (layout.parallelTranslation) root.setAttribute('data-modu-parallel-translation', 'grid')
     else root.removeAttribute('data-modu-parallel-translation')
     this.verticalPages = null
     if (this.#nativeVerticalColumns) {
@@ -1208,14 +1178,9 @@ export class Paginator extends HTMLElement {
 
     const flow = this.getAttribute('flow')
     const spreadWidth = vertical && flow !== 'scrolled' ? width : size
-    const fitsParallel = this.#parallelTranslation && !vertical &&
-      width - gap * (flow === 'scrolled' ? 2 : 1) >= 640
-    let parallelLayout = ''
-    if (fitsParallel) {
-      if (flow !== 'scrolled') parallelLayout = getPaginatedParallelLayout()
-      else if (globalThis.CSS?.supports?.('display', 'grid')) parallelLayout = 'grid'
-    }
-    const parallelTranslation = !!parallelLayout
+    // A paginated parallel spread is one page containing both languages.
+    const parallelTranslation = this.#parallelTranslation && !vertical &&
+      (flow !== 'scrolled' || (width - 2 * gap >= 640 && globalThis.CSS?.supports?.('display', 'grid')))
     const divisor = parallelTranslation ? 1 : maxColumnCount == 0
       ? Math.max(1, Math.min(2, Math.ceil(spreadWidth / maxInlineSize)))
       : maxColumnCount
@@ -1225,7 +1190,7 @@ export class Paginator extends HTMLElement {
       : vertical ? Math.max(1, height - gap) : (size / divisor) - gap
     const slotWidth = width / divisor
     const leafWidth = Math.max(1, slotWidth - (divisor > 1 ? Math.min(gap, slotWidth / 2) : 0))
-    return { flow, height, width, margin, gap, columnWidth, maxInlineSize, divisor, leafWidth, parallelTranslation, parallelLayout,
+    return { flow, height, width, margin, gap, columnWidth, maxInlineSize, divisor, leafWidth, parallelTranslation,
       topMargin: margin, bottomMargin, mobileImageFit: this.getAttribute('mobile-image-fit') === 'true' }
   }
   setParallelTranslation(enabled, changeMode) {
