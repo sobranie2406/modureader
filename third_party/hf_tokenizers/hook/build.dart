@@ -388,6 +388,7 @@ Future<Uri> _mobileBuild(
   Architecture arch,
 ) async {
   final triple = switch ((os, arch)) {
+    (OS.android, Architecture.arm) => 'armv7-linux-androideabi',
     (OS.android, Architecture.arm64) => 'aarch64-linux-android',
     (OS.android, Architecture.x64) => 'x86_64-linux-android',
     (OS.iOS, Architecture.arm64) =>
@@ -404,7 +405,10 @@ Future<Uri> _mobileBuild(
     final compiler = input.config.code.cCompiler;
     if (compiler == null) throw StateError('Android NDK compiler missing');
     final api = input.config.code.android.targetNdkApi;
-    final cc = compiler.compiler.resolve('$triple$api-clang').toFilePath();
+    final clangTarget = arch == Architecture.arm
+        ? 'armv7a-linux-androideabi'
+        : triple;
+    final cc = compiler.compiler.resolve('$clangTarget$api-clang').toFilePath();
     env['CARGO_TARGET_${triple.toUpperCase().replaceAll('-', '_')}_LINKER'] =
         cc;
     env['CC_${triple.replaceAll('-', '_')}'] = cc;

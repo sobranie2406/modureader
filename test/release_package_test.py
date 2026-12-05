@@ -36,10 +36,11 @@ class ReleaseReplacementTest(unittest.TestCase):
             (root / 'pubspec.yaml').write_text(f'version: {tag_name[1:]}+1\n')
             (root / 'dist-release').mkdir()
             installer = f'Modu-{tag_name[1:]}-android-arm64.apk'
-            payload = root / 'dist-release' / installer
-            payload.write_bytes(b'fixture')
-            payload.with_suffix('.apk.sha256').write_text(
-                f'{hashlib.sha256(b"fixture").hexdigest()}  {installer}\n')
+            for name in (installer, f'Modu-{tag_name[1:]}-android-armv7.apk'):
+                payload = root / 'dist-release' / name
+                payload.write_bytes(b'fixture')
+                payload.with_suffix('.apk.sha256').write_text(
+                    f'{hashlib.sha256(b"fixture").hexdigest()}  {name}\n')
             env = dict(os.environ, RUNNER_TEMP=tmp, GITHUB_REPOSITORY='test/repo',
                        RELEASE_TAG=tag_name, RELEASE_COMMIT='b' * 40, RELEASE_TARGETS='android',
                        EXPECTED_TAG_COMMIT='a' * 40, CREATE_RELEASE_TAG=str(replace).lower(),
@@ -80,7 +81,8 @@ gh() {{
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('release edit v1.1.3 --draft\n', calls)
         self.assertNotIn('release create', calls)
-        self.assertIn('release upload v1.1.3 dist-release/Modu-1.1.3-android-arm64.apk --clobber', calls)
+        self.assertIn('release upload v1.1.3 dist-release/Modu-1.1.3-android-arm64.apk '
+                      'dist-release/Modu-1.1.3-android-armv7.apk --clobber', calls)
         self.assertNotIn('.sha256', calls)
         self.assertEqual([line for line in calls.splitlines() if '--method DELETE' in line],
                          ['api --method DELETE repos/test/repo/releases/assets/31'])
@@ -117,19 +119,19 @@ class ReleaseAssetSetTest(unittest.TestCase):
                                           ('windows', '-setup.exe'), ('macos', '.dmg')]
                  for arch in ('x64', 'arm64')
                  if platform != 'android' or arch == 'arm64']
-        names += ['Modu-1.0.0-ios-arm64.ipa', 'Modu-1.0.0-linux-x64.AppImage']
+        names += ['Modu-1.0.0-android-armv7.apk', 'Modu-1.0.0-ios-arm64.ipa', 'Modu-1.0.0-linux-x64.AppImage']
         for name in names:
             data = b'synthetic packaging test'
             (folder / name).write_bytes(data)
             (folder / (name + '.sha256')).write_text(f'{hashlib.sha256(data).hexdigest()}  {name}\n')
         return names
 
-    def test_all_nine_packages_are_required_without_notices(self):
+    def test_all_ten_packages_are_required_without_notices(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            names = self.fixture(folder)
-            self.assertEqual(validate_release_assets(folder, 'v1.0.0'), 9)
-            (folder / names[0]).unlink()
+            self.fixture(folder)
+            self.assertEqual(validate_release_assets(folder, 'v1.0.0'), 10)
+            (folder / 'Modu-1.0.0-android-armv7.apk').unlink()
             with self.assertRaisesRegex(ValueError, 'missing='):
                 validate_release_assets(folder, 'v1.0.0')
 
@@ -141,7 +143,7 @@ class ReleaseAssetSetTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Checksum mismatch'):
                 validate_release_assets(folder, 'v1.0.0')
 
-    def test_harmony_release_requires_ten_packages_and_matching_checksum(self):
+    def test_harmony_release_requires_eleven_packages_and_matching_checksum(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             self.fixture(folder)
@@ -152,7 +154,7 @@ class ReleaseAssetSetTest(unittest.TestCase):
             (folder / name).write_bytes(payload)
             (folder / (name + '.sha256')).write_text(
                 f'{hashlib.sha256(payload).hexdigest()}  {name}\n')
-            self.assertEqual(validate_release_assets(folder, 'v1.0.0', True), 10)
+            self.assertEqual(validate_release_assets(folder, 'v1.0.0', True), 11)
             (folder / name).write_bytes(b'truncated')
             with self.assertRaisesRegex(ValueError, 'Checksum mismatch'):
                 validate_release_assets(folder, 'v1.0.0', True)
@@ -716,6 +718,20 @@ class CompatibilityTest(unittest.TestCase):
             struct.pack_into('<Q', data, 80, 4096)  # Misaligned file offset.
             with self.assertRaisesRegex(ValueError, '16 KB'):
                 verify_android_elf(data, machine)
+
+    def test_android_armv7_elf32_requires_correct_architecture_and_alignment(self):
+        data = bytearray(84)
+        data[:6] = b'\x7fELF\x01\x01'
+        struct.pack_into('<H', data, 18, 40)
+        struct.pack_into('<I', data, 28, 52)
+        struct.pack_into('<HH', data, 42, 32, 1)
+        struct.pack_into('<8I', data, 52, 1, 0, 0, 0, 84, 84, 5, 4096)
+        verify_android_elf(data, 40)
+        with self.assertRaisesRegex(ValueError, 'ELF64'):
+            verify_android_elf(data, 183)
+        struct.pack_into('<I', data, 80, 2048)
+        with self.assertRaisesRegex(ValueError, '4 KB'):
+            verify_android_elf(data, 40)
 
     def test_android_malformed_or_empty_program_headers_are_rejected(self):
         for data in (b'', b'not an ELF', b'\x7fELF\x02\x01' + bytes(58)):

@@ -9,14 +9,14 @@ from update_manifest import create_manifest
 
 
 class UpdateManifestTest(unittest.TestCase):
-    def fixture(self):
-        tag = "v1.0.9"
-        names = [f"Modu-1.0.9-{platform}-{arch}{suffix}"
+    def fixture(self, tag="v1.0.9"):
+        version = tag[1:]
+        names = [f"Modu-{version}-{platform}-{arch}{suffix}"
                  for platform, suffix in [("android", ".apk"), ("macos", ".dmg"),
                                           ("linux", ".deb"), ("windows", "-setup.exe")]
                  for arch in ("arm64", "x64")
                  if platform != "android" or arch == "arm64"]
-        names.append("Modu-1.0.9-ios-arm64.ipa")
+        names.append(f"Modu-{version}-ios-arm64.ipa")
         return dict(tag_name=tag, draft=False, prerelease=False, body="Changes",
                     upload_url="must not be copied", private_field="must not be copied",
                     assets=[dict(name=name, size=1234, state="uploaded",
@@ -45,6 +45,21 @@ class UpdateManifestTest(unittest.TestCase):
         self.assertEqual(saved["digest"], "sha256:" + "a" * 64)
         self.assertEqual(saved["size"], appimage["size"])
         appimage["digest"] = "sha256:wrong"
+        with self.assertRaises(ValueError):
+            create_manifest(release)
+
+    def test_armv7_required_for_1_3_15_and_verified(self):
+        release = self.fixture("v1.3.15")
+        with self.assertRaisesRegex(ValueError, "Missing required"):
+            create_manifest(release)
+        arm64 = release["assets"][0]
+        armv7 = dict(arm64, name=arm64["name"].replace("arm64", "armv7"),
+                     browser_download_url=arm64["browser_download_url"].replace("arm64", "armv7"))
+        release["assets"].append(armv7)
+        manifest = create_manifest(release)
+        self.assertEqual(len(manifest["assets"]), 9)
+        self.assertIn(armv7["name"], {asset["name"] for asset in manifest["assets"]})
+        armv7["digest"] = "sha256:wrong"
         with self.assertRaises(ValueError):
             create_manifest(release)
 

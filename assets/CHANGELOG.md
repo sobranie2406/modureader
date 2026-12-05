@@ -10,12 +10,14 @@ Older sections retain their original version scope; they are not current accepta
 
 ### 简体中文
 
+- Feat(android): 新增适用于 32 位 ARM 设备的 ARMv7a APK，支持 Android 8.0 及以上版本。
 - Feat(plugins): 桌面版插件调试新增 MCP 接口，可在指定目录打包、安装和测试临时插件。感谢 [@RuizeSun](https://github.com/RuizeSun) 的 [PR #109](https://github.com/sobranie2406/modureader/pull/109)。
 - Feat(statistics): 新增「显示最后阅读时间」开关，默认开启，在书籍数据详情页显示每天最后一次阅读的结束时间。关闭后只显示当天的阅读总时长。感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh) 的 [PR #105](https://github.com/sobranie2406/modureader/pull/105)。
 - Fix(reader): 修复 Linux 上 EPUB 翻到新章节时首页可能空白的问题。感谢 [@boreascn](https://github.com/boreascn) 在 [Issue #106](https://github.com/sobranie2406/modureader/issues/106) 提供复现和排查记录。
 
 ### English
 
+- Feat(android): Add an ARMv7a APK for 32-bit ARM devices running Android 8.0 or later.
 - Feat(plugins): Add an MCP endpoint for packaging, installing and testing temporary plugins from a selected desktop workspace. Thanks [@RuizeSun](https://github.com/RuizeSun) for [PR #109](https://github.com/sobranie2406/modureader/pull/109).
 - Feat(statistics): Add a switch to show the latest reading time for each day in book details. It is on by default. Turning it off shows only the daily reading duration. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh) for [PR #105](https://github.com/sobranie2406/modureader/pull/105).
 - Fix(reader): Fix a blank first page when turning to a new EPUB chapter on Linux. Thanks [@boreascn](https://github.com/boreascn) for the reproduction and investigation in [Issue #106](https://github.com/sobranie2406/modureader/issues/106).

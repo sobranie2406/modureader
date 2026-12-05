@@ -454,7 +454,7 @@ jobs:
           cache: true
       - name: Prepare sources and Rust mobile targets
         run: |
-          rustup target add aarch64-linux-android x86_64-linux-android
+          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
           flutter pub get
           flutter gen-l10n
           dart run build_runner build --delete-conflicting-outputs
@@ -488,11 +488,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: node scripts/release/android-signing.mjs --from-env
       # x64 is built only for the emulator regression, never packaged/uploaded.
-      - name: Build arm64 APK and internal x64 emulator fixture
-        run: node scripts/build_android.mjs --target-platform android-arm64,android-x64
+      - name: Build ARMv7 and ARM64 APKs and internal x64 emulator fixture
+        run: node scripts/build_android.mjs --target-platform android-arm,android-arm64,android-x64
       - name: Verify signatures and package
         run: |
           python3 scripts/release/package.py android arm64
+          python3 scripts/release/package.py android armv7
       - name: Build release instrumentation (never packaged in the app)
         run: cd android && ./gradlew app:assembleReleaseAndroidTest -Ptarget-platform=android-arm64,android-x64 -Psplit-per-abi=true
       - name: Enable emulator KVM in isolated runner
@@ -515,8 +516,8 @@ jobs:
         with:
           name: modu-android
           path: |
-            dist-release/*-android-arm64.apk
-            dist-release/*-android-arm64.apk.sha256
+            dist-release/*-android-arm*.apk
+            dist-release/*-android-arm*.apk.sha256
           if-no-files-found: error
           retention-days: 14
 

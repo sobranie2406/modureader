@@ -13,14 +13,14 @@ class SubsetReleaseTest(unittest.TestCase):
     def test_exact_subset_and_no_other_platforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            names = ['android-arm64.apk', 'macos-arm64.dmg', 'windows-x64-setup.exe']
+            names = ['android-arm64.apk', 'android-armv7.apk', 'macos-arm64.dmg', 'windows-x64-setup.exe']
             for suffix in names:
                 path = root / f'Modu-1.2.10-beta.1-{suffix}'
                 path.write_bytes(b'fixture')
                 path.with_name(path.name + '.sha256').write_text(
                     hashlib.sha256(b'fixture').hexdigest() + '  ' + path.name + '\n')
             targets = 'android,macos-arm64,windows-x64'
-            self.assertEqual(validate(root, 'v1.2.10-beta.1', targets=targets), 3)
+            self.assertEqual(validate(root, 'v1.2.10-beta.1', targets=targets), 4)
             with self.assertRaises(ValueError):
                 validate(root, 'v1.2.10-beta.1')
             for invalid in ['', 'macos', targets + ',android']:
@@ -31,7 +31,7 @@ class SubsetReleaseTest(unittest.TestCase):
             ios.with_name(ios.name + '.sha256').write_text(
                 hashlib.sha256(b'fixture').hexdigest() + '  ' + ios.name + '\n')
             targets += ',ios'
-            self.assertEqual(validate(root, 'v1.2.10-beta.1', targets=targets), 4)
+            self.assertEqual(validate(root, 'v1.2.10-beta.1', targets=targets), 5)
             (root / 'unrequested.ipa').write_bytes(b'fixture')
             with self.assertRaises(ValueError):
                 validate(root, 'v1.2.10-beta.1', targets=targets)
