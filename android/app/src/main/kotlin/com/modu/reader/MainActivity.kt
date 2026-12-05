@@ -84,6 +84,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GalleryImageSaver.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         val einkRefresh = EinkRefresh(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "com.modu.reader/eink_refresh").setMethodCallHandler { call, result ->

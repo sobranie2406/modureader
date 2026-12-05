@@ -10,6 +10,7 @@ Older sections retain their original version scope; they are not current accepta
 
 ### 简体中文
 
+- Fix(android): 修复从阅读器大图预览或摘录卡片保存图片时可能闪退的问题。
 - Feat(android): 新增适用于 32 位 ARM 设备的 ARMv7a APK，支持 Android 8.0 及以上版本。
 - Fix(reader): 「忽略空白段落」支持横排阅读。
 - Feat(reader): 横排页眉页脚可选「全书页码」，显示当前页和全书页数。
@@ -22,6 +23,7 @@ Older sections retain their original version scope; they are not current accepta
 
 ### English
 
+- Fix(android): Prevent crashes when saving images from the reader's image viewer or excerpt cards.
 - Feat(android): Add an ARMv7a APK for 32-bit ARM devices running Android 8.0 or later.
 - Fix(reader): Make Ignore blank paragraphs available in horizontal reading.
 - Feat(reader): Show the current page and total book pages in a horizontal header or footer.
