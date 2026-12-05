@@ -18,6 +18,7 @@ import 'document_reader_surface.dart';
 import 'package:modu_reader/service/ocr/document_text_style.dart';
 import 'package:modu_reader/service/ocr/document_text_geometry.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
+import 'package:modu_reader/service/ocr/document_reflow_loader.dart';
 import 'document_saved_text_actions.dart';
 import '../common/app_scroll_behavior.dart';
 
@@ -361,39 +362,33 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
           });
           continue;
         }
-        var result = DocumentTextResult('');
-        var usedOcr = false;
-        if (!forceOcr) {
-          final reply = await widget.extractText(request);
-          result = DocumentTextResult.decode(reply);
-        }
-        cancel.check();
-        if (result.text.trim().isEmpty) {
-          usedOcr = true;
-          if (!await _store.available()) {
-            if (mounted && !cancel.cancelled) {
-              setState(() => _needsModel = true);
-              _surfaceKey.currentState?.openMenu('tools', toggle: false);
-            }
-            return;
+        final (result, usedOcr) =
+            await cancel.runPage(Prefs().ocrPageTimeout, (token) async {
+          if (!forceOcr) {
+            final embedded =
+                DocumentTextResult.decode(await widget.extractText(request));
+            token.check();
+            if (embedded.text.trim().isNotEmpty) return (embedded, false);
           }
-          cancel.check();
+          if (!await _store.available()) throw ReflowModelUnavailable();
+          token.check();
           final png = _png(await widget.render(
               {...request, 'width': 2048, 'height': 2048, 'rotation': 0}));
-          cancel.check();
+          token.check();
           void progress(int n, int total) {
-            if (mounted && !cancel.cancelled) {
+            if (mounted && !token.cancelled && total > 0) {
               setState(() => _progress = (index + n / total) / pages.length);
             }
           }
 
-          result = widget.recognize != null
+          final recognized = widget.recognize != null
               ? DocumentTextResult(
-                  await widget.recognize!(png, cancel, progress))
-              : await LocalOcrService().recognizeWithRegions(
-                  png, _store, cancel,
+                  await widget.recognize!(png, token, progress))
+              : await LocalOcrService().recognizeWithRegions(png, _store, token,
                   vertical: vertical, progress: progress);
-        }
+          token.check();
+          return (recognized, true);
+        }, cancelRender: widget.cancelRender);
         final text = result.text;
         cancel.check();
         if (!mounted) return;
@@ -429,6 +424,19 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
         setState(() => _reflow = true);
         _surfaceKey.currentState?.closeMenu();
         if (_textScroll.hasClients) _textScroll.jumpTo(0);
+      }
+    } on ReflowModelUnavailable {
+      if (mounted && !cancel.cancelled) {
+        setState(() => _needsModel = true);
+        _surfaceKey.currentState?.openMenu('tools', toggle: false);
+      }
+    } on OcrPageTimeout catch (error) {
+      if (mounted && !cancel.cancelled) {
+        final seconds = error.limit.inSeconds;
+        setState(() => _error = t(
+            '第 ${_activePage! + 1} 页 OCR 超过 $seconds 秒，已保留完成的页面。',
+            'Page ${_activePage! + 1} exceeded $seconds s. Completed pages are kept.'));
+        _surfaceKey.currentState?.openMenu('tools', toggle: false);
       }
     } catch (_) {
       if (mounted && !cancel.cancelled) {

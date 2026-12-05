@@ -123,6 +123,7 @@ class DetailedRuntimeLog {
       'reason=ocr_invalid_bounds': 'ocr_invalid_bounds',
       'reason=ocr_invalid_image': 'ocr_invalid_image',
       'reason=ocr_no_text': 'ocr_no_text',
+      'reason=ocr_timeout': 'ocr_timeout',
       'reason=ocr_preview_failed': 'ocr_preview_failed',
       'open_failed': 'open_failed',
       'open_failed_error': 'open_failed',

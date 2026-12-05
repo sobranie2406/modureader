@@ -197,10 +197,21 @@ void main() {
         throwsStateError);
     expect(runs, 0);
   });
+  test('uniform blank pages finish without invoking OCR inference', () async {
+    final page = img.Image(width: 64, height: 64)
+      ..clear(img.ColorRgb8(255, 255, 255));
+    final result = await recognizeOcrImageWithRegions(
+        Uint8List.fromList(img.encodePng(page)), [''], (_, __, ___) async {
+      fail('Blank pages must skip the detector');
+    }, cancelled: () => false);
+    expect(result.text, isEmpty);
+    expect(result.regions, isEmpty);
+  });
   test('OCR associates each recognized line with its original detector box',
       () async {
-    final bytes =
-        Uint8List.fromList(img.encodePng(img.Image(width: 400, height: 400)));
+    final page = img.Image(width: 400, height: 400)
+      ..setPixelRgb(50, 50, 255, 255, 255);
+    final bytes = Uint8List.fromList(img.encodePng(page));
     final probabilities = List<double>.filled(40 * 40, 0);
     for (final y in [5, 25]) {
       for (var dy = 0; dy < 4; dy++) {

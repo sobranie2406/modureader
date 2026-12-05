@@ -7,6 +7,10 @@ import 'ocr_model_store.dart';
 
 class ReflowModelUnavailable implements Exception {}
 
+class ReflowNoText implements Exception {
+  const ReflowNoText();
+}
+
 /// Both foreground reading and idle prefetch use the same page text and geometry.
 Future<DocumentReflowPage> loadDocumentReflowPage({
   required Map<String, dynamic> info,
@@ -19,6 +23,8 @@ Future<DocumentReflowPage> loadDocumentReflowPage({
           Uint8List, OcrCancellation, void Function(int, int))
       recognize,
   void Function(int, int)? progress,
+  Duration timeout = const Duration(seconds: 30),
+  void Function()? cancelRender,
   DocumentReflowAnchor? anchor,
   bool forceOcr = false,
   bool refresh = false,
@@ -64,31 +70,33 @@ Future<DocumentReflowPage> loadDocumentReflowPage({
     'region': rawRegion,
     'hideWatermarks': info['hideWatermarks'] == true
   };
-  var result = DocumentTextResult('');
-  var ocr = false;
-  if (!forceOcr) {
-    result = DocumentTextResult.decode(await extract(request));
-    cancel.check();
-  }
-  if (result.text.trim().isEmpty) {
+  final (result, ocr) = await cancel.runPage(timeout, (token) async {
+    if (!forceOcr) {
+      final embedded = DocumentTextResult.decode(await extract(request));
+      token.check();
+      if (embedded.text.trim().isNotEmpty) return (embedded, false);
+    }
     if (!await model.available()) throw ReflowModelUnavailable();
-    cancel.check();
-    ocr = true;
+    token.check();
     final image = await render(
         {...request, 'width': 2048, 'height': 2048, 'rotation': 0});
-    cancel.check();
+    token.check();
     const prefix = 'data:image/png;base64,';
     final data = image['dataUrl'];
     if (data is! String || !data.startsWith(prefix) || data.length > 16000000) {
       throw const FormatException('Invalid page image');
     }
-    result = (await recognize(base64Decode(data.substring(prefix.length)),
-            cancel, progress ?? (_, __) {}))
-        .within(region);
-    cancel.check();
-  }
-  if (result.text.trim().isEmpty || result.text.length > 1000000) {
-    throw const FormatException('No usable text');
+    final recognized = await recognize(
+        base64Decode(data.substring(prefix.length)), token, (done, total) {
+      if (!token.cancelled) progress?.call(done, total);
+    });
+    token.check();
+    return (recognized.within(region), true);
+  }, cancelRender: cancelRender);
+  cancel.check();
+  if (result.text.trim().isEmpty) throw const ReflowNoText();
+  if (result.text.length > 1000000) {
+    throw const FormatException('OCR text exceeds size limit');
   }
   final value = DocumentReflowPage(
       page: page,

@@ -33,16 +33,51 @@ class OcrFailure extends StateError {
   final _OcrFailureStage _stage;
 }
 
+class OcrPageTimeout implements Exception {
+  const OcrPageTimeout(this.limit);
+
+  final Duration limit;
+}
+
 class OcrCancellation {
   bool cancelled = false;
-  void Function()? _notify;
+  void Function()? _notify, _cancelPage;
   void cancel() {
     cancelled = true;
     _notify?.call();
+    _cancelPage?.call();
   }
 
   void check() {
     if (cancelled) throw StateError('OCR cancelled');
+  }
+
+  Future<T> runPage<T>(
+      Duration limit, Future<T> Function(OcrCancellation) process,
+      {void Function()? cancelRender}) async {
+    check();
+    final page = OcrCancellation();
+    final stopped = Completer<T>();
+    _cancelPage = () {
+      page.cancel();
+      if (!stopped.isCompleted) {
+        stopped.completeError(StateError('OCR cancelled'));
+      }
+    };
+    try {
+      return await Future.any(
+              [stopped.future, Future<T>.sync(() => process(page))])
+          .timeout(limit, onTimeout: () {
+        // Let a native inference release its model lease before another can start.
+        page.cancel();
+        cancelRender?.call();
+        AnxLog.warning(
+            'OCR page exceeded ${limit.inSeconds}s; reason=ocr_timeout');
+        throw OcrPageTimeout(limit);
+      });
+    } finally {
+      _cancelPage = null;
+    }
   }
 }
 
@@ -244,9 +279,12 @@ void _ocrWorker(List<Object?> args) async {
       stage = _OcrFailureStage.imageDecode;
       final page = decodeOcrPage(args[3] as Uint8List);
       stage = _OcrFailureStage.inference;
-      text = await recognizeManga(page, vocab, sessions, () {
-        if (cancelled) throw StateError('cancelled');
-      }, (n, total) => reply.send(['progress', n, total]), vertical: vertical);
+      text = isUniformOcrPage(page)
+          ? DocumentTextResult('')
+          : await recognizeManga(page, vocab, sessions, () {
+              if (cancelled) throw StateError('cancelled');
+            }, (n, total) => reply.send(['progress', n, total]),
+              vertical: vertical);
     } else {
       final alphabet = model.files.containsKey('rec.yml')
           ? ocrAlphabetFromConfig(await File('$path/rec.yml').readAsString())

@@ -35,7 +35,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
   Future<void>? _pending;
   OcrCancellation? _cancel;
   int _page = -1, _count = 0, _generation = 0, _scannedGeneration = -1;
-  final Set<int> _cached = {};
+  final Set<int> _cached = {}, _noText = {};
   int? currentPage;
   (int, int)? progress;
   bool _disposed = false, _paused = false;
@@ -43,6 +43,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
   int _foregroundJobs = 0;
   Object? error;
   int get completed => _cached.length;
+  int get processed => completed + _noText.length;
   int get total => _count;
   int get startPage => _page;
   bool get running => currentPage != null && _cancel?.cancelled == false;
@@ -60,6 +61,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
     _page = page;
     _count = count;
     _cached.removeWhere((saved) => saved < page || saved >= page + count);
+    _noText.removeWhere((saved) => saved < page || saved >= page + count);
     _attempts = 0;
     error = null;
     _generation++;
@@ -80,7 +82,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
         _attempts >= 3 ||
         _count == 0 ||
         _page < 0 ||
-        (_scannedGeneration == _generation && completed == _count)) {
+        (_scannedGeneration == _generation && processed == _count)) {
       return;
     }
     _timer = Timer(delay * (1 << _attempts), _tick);
@@ -104,7 +106,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
       if (error == null) {
         _attempts = 0;
       } else {
-        _attempts++;
+        _attempts = error is OcrPageTimeout ? 3 : _attempts + 1;
       }
     }
     _schedule();
@@ -119,6 +121,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
         if (generation != _generation) return;
         _cached.addAll(
             saved.where((page) => page >= _page && page < _page + _count));
+        _noText.removeAll(_cached);
         _scannedGeneration = generation;
         _changed();
       }
@@ -130,7 +133,7 @@ class DocumentOcrPrecache extends ChangeNotifier {
       }
       final missing = [
         for (var p = _page; p < _page + _count; p++)
-          if (!_cached.contains(p)) p
+          if (!_cached.contains(p) && !_noText.contains(p)) p
       ];
       if (missing.isEmpty) {
         error = null;
@@ -146,10 +149,18 @@ class DocumentOcrPrecache extends ChangeNotifier {
         if (page >= _page && page < _page + _count) _cached.add(page);
         if (generation == _generation) error = null;
       }
+    } on ReflowNoText {
+      final page = currentPage;
+      if (!cancel.cancelled &&
+          page != null &&
+          page >= _page &&
+          page < _page + _count) {
+        _noText.add(page);
+      }
     } catch (failure, stack) {
       if (!cancel.cancelled && generation == _generation) {
         error = failure;
-        if (failure is OcrFailure) return;
+        if (failure is OcrFailure || failure is OcrPageTimeout) return;
         final reason = switch (failure) {
           ReflowModelUnavailable() => 'ocr_model_unavailable',
           FormatException(
@@ -159,7 +170,6 @@ class DocumentOcrPrecache extends ChangeNotifier {
           FormatException(message: 'Invalid reflow bounds') =>
             'ocr_invalid_bounds',
           FormatException(message: 'Invalid page image') => 'ocr_invalid_image',
-          FormatException(message: 'No usable text') => 'ocr_no_text',
           StateError(message: 'PDF preview failed') => 'ocr_preview_failed',
           _ => 'unknown',
         };

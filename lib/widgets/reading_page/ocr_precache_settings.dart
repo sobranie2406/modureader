@@ -4,6 +4,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:modu_reader/service/ocr/document_ocr_precache.dart';
 import 'package:modu_reader/service/ocr/document_reflow_loader.dart';
+import 'package:modu_reader/service/ocr/local_ocr_service.dart';
 import 'page_prefetch_controls.dart';
 
 class OcrPrecacheSettings extends StatefulWidget {
@@ -16,12 +17,15 @@ class OcrPrecacheSettings extends StatefulWidget {
 
 class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
   bool _saving = false;
-  Future<void> _save({bool? enabled, int? pages, bool? vertical}) async {
+  Future<void> _save(
+      {bool? enabled, int? pages, bool? vertical, int? timeout}) async {
     setState(() => _saving = true);
     try {
       if (vertical != null) {
         await Prefs().saveOcrVertical(vertical);
         if (mounted) await widget.onVerticalChanged?.call();
+      } else if (timeout != null) {
+        await Prefs().saveOcrPageTimeout(timeout);
       } else {
         await Prefs().saveOcrPrecache(enabled: enabled, pages: pages);
       }
@@ -47,6 +51,30 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
               value: Prefs().ocrVerticalEnabled,
               onChanged: _saving ? null : (v) => _save(vertical: v),
             ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: SettingHelpTitle(
+                title: ModuStrings.text(
+                    context, '单页 OCR 超时', 'OCR time limit per page'),
+                description: ModuStrings.text(
+                    context,
+                    '超过时限后停止等待。已识别并保存的页面会保留。',
+                    'Stop waiting after this limit. Saved pages are retained.'),
+              ),
+              trailing: DropdownButton<int>(
+                value: Prefs().ocrPageTimeoutSeconds,
+                items: [
+                  for (final seconds in Prefs.ocrPageTimeoutOptions)
+                    DropdownMenuItem(
+                      value: seconds,
+                      child: Text(ModuStrings.text(
+                          context, '$seconds 秒', '$seconds s')),
+                    ),
+                ],
+                onChanged:
+                    _saving ? null : (seconds) => _save(timeout: seconds),
+              ),
+            ),
             PagePrefetchControls(
                 title: SettingHelpTitle(
                     title: ModuStrings.text(
@@ -71,21 +99,27 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
                   listenable: widget.cache!,
                   builder: (context, _) {
                     final cache = widget.cache!;
-                    final message = cache.error is ReflowModelUnavailable
-                        ? ModuStrings.text(context, '缺少本地 OCR 模型，请先在设置中下载或导入。',
-                            'Install or import the local OCR model in Settings first.')
-                        : cache.error != null
-                            ? ModuStrings.text(
-                                context,
-                                '预缓存失败，返回阅读后重试；已保存结果保留。',
-                                'Precache failed. Return to reading to retry. Saved results are kept.')
-                            : cache.total == 0 || cache.startPage < 0
-                                ? ModuStrings.text(context, '等待原页就绪',
-                                    'Waiting for the original page')
-                                : ModuStrings.text(
-                                    context,
-                                    '第 ${cache.startPage + 1}–${cache.startPage + cache.total} 页：已处理 ${cache.completed}/${cache.total} 页（含已有缓存和校对稿）',
-                                    'Pages ${cache.startPage + 1}–${cache.startPage + cache.total}: ${cache.completed}/${cache.total} processed (including saved OCR and edits)');
+                    final message = switch (cache.error) {
+                      ReflowModelUnavailable() => ModuStrings.text(
+                          context,
+                          '缺少本地 OCR 模型，请先在设置中下载或导入。',
+                          'Install or import the local OCR model in Settings first.'),
+                      OcrPageTimeout(:final limit) => ModuStrings.text(
+                          context,
+                          '单页 OCR 超过 ${limit.inSeconds} 秒，预缓存已暂停。',
+                          'OCR exceeded ${limit.inSeconds} s on one page. Precache paused.'),
+                      Object() => ModuStrings.text(
+                          context,
+                          '预缓存失败，返回阅读后重试。已保存结果保留。',
+                          'Precache failed. Return to reading to retry. Saved results are kept.'),
+                      null when cache.total == 0 || cache.startPage < 0 =>
+                        ModuStrings.text(
+                            context, '等待原页就绪', 'Waiting for the original page'),
+                      null => ModuStrings.text(
+                          context,
+                          '第 ${cache.startPage + 1}–${cache.startPage + cache.total} 页：已处理 ${cache.processed}/${cache.total} 页',
+                          'Pages ${cache.startPage + 1}–${cache.startPage + cache.total}: ${cache.processed}/${cache.total} processed'),
+                    };
                     return Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(

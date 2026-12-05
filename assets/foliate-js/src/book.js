@@ -1116,7 +1116,7 @@ class Reader {
 
   addAnnotation(annotation) {
     const { value } = annotation
-    const spineCode = (value.split('/')[2].split('!')[0] - 2) / 2
+    const spineCode = (parseInt(value.split('/')[2], 10) - 2) / 2
 
     // A color/type change replaces the same mark; it must not leave another
     // copy that create-overlay can paint again after the mark was deleted.
@@ -1172,12 +1172,14 @@ class Reader {
 
   #checkBookmark(bookmark) {
     const currCfi = this.view.lastLocation?.cfi
+    if (!currCfi) return false
     const currStart = collapse(currCfi)
     const currEnd = collapse(currCfi, true)
 
     const bookmarkCfi = bookmark.value
     const bookmarkStart = collapse(bookmarkCfi)
 
+    if (currStart === currEnd) return compare(currStart, bookmarkStart) === 0
     if (compare(currStart, bookmarkStart) <= 0 &&
       compare(currEnd, bookmarkStart) > 0) {
       return true
@@ -1188,7 +1190,7 @@ class Reader {
     const annotation = this.annotationsByValue.get(cfi)
     if (!annotation) return
     const { value } = annotation
-    const spineCode = (value.split('/')[2].split('!')[0] - 2) / 2
+    const spineCode = (parseInt(value.split('/')[2], 10) - 2) / 2
 
     // Keep the registry on rendering failure so a retry can still locate and
     // remove the visible mark, even if its database row has already gone.
@@ -1620,21 +1622,23 @@ class Reader {
   }
 
   handleBookmark = (remove) => {
-    const cfi = remove ? this.#bookmarkInfo.cfi : this.view.lastLocation?.cfi
-
-    let content = this.view.lastLocation.range.startContainer.data ?? this.view.lastLocation.range.startContainer.innerText
-    content = content.trim()
+    const location = this.view.lastLocation
+    const cfi = remove ? this.#bookmarkInfo.cfi : location?.cfi
+    if (!cfi) return
+    const start = location?.range?.startContainer
+    let content = (start?.data ?? start?.innerText ?? '').trim()
     if (content.length > 200) {
       content = content.slice(0, 200) + '...'
     }
-    const percentage = this.view.lastLocation.fraction
+    const percentage = location?.fraction ?? 0
 
     callFlutter('handleBookmark', {
       remove,
       detail: {
         cfi,
         content,
-        percentage
+        percentage,
+        page: this.view.isFixedLayout ? location?.section?.current : null
       }
     })
   }

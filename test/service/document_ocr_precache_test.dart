@@ -127,6 +127,59 @@ void main() {
     expect(cache.completed, 2);
     cache.dispose();
   });
+  testWidgets('a blank OCR page is skipped in the current cache window',
+      (tester) async {
+    final pages = <int>[];
+    final cache = DocumentOcrPrecache(
+        canRun: () => true,
+        load: (page, _) async {
+          pages.add(page);
+          if (page == 2) throw const ReflowNoText();
+        });
+    cache.update(2, 2);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(cache.completed, 0);
+    expect(cache.processed, 1);
+    expect(cache.error, isNull);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(pages, [2, 3]);
+    expect(cache.completed, 1);
+    expect(cache.processed, 2);
+    await tester.pump(const Duration(seconds: 30));
+    expect(pages, [2, 3]);
+    cache.dispose();
+  });
+
+  testWidgets('OCR timeout cancels the page and stops background retries',
+      (tester) async {
+    final pending = Completer<void>();
+    late OcrCancellation pageToken;
+    var calls = 0, cancelledRenders = 0;
+    final cache = DocumentOcrPrecache(
+        canRun: () => true,
+        load: (_, cancel) {
+          calls++;
+          return cancel.runPage(const Duration(seconds: 30), (token) {
+            pageToken = token;
+            return pending.future;
+          }, cancelRender: () => cancelledRenders++);
+        });
+    cache.update(0, 1);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 29));
+    expect(cache.running, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(pageToken.cancelled, isTrue);
+    expect(cancelledRenders, 1);
+    expect(cache.running, isFalse);
+    expect(cache.error, isA<OcrPageTimeout>());
+    pending.complete();
+    await tester.pump(const Duration(minutes: 1));
+    expect(cache.completed, 0);
+    expect(calls, 1);
+    cache.dispose();
+  });
+
   testWidgets('persistent failure stops retrying until reader resumes',
       (tester) async {
     var calls = 0;

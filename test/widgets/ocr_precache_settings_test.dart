@@ -39,6 +39,21 @@ void main() {
     cache.dispose();
   });
 
+  testWidgets('OCR time limit defaults to 30 seconds and can be changed',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs().initPrefs();
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: OcrPrecacheSettings())));
+    expect(Prefs().ocrPageTimeout, const Duration(seconds: 30));
+    await tester.tap(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('60 s').last);
+    await tester.pumpAndSettle();
+    expect(Prefs().ocrPageTimeout, const Duration(seconds: 60));
+    expect(Prefs().prefs.getInt('ocrPageTimeoutSeconds'), 60);
+  });
+
   testWidgets('page stepper saves values and stops at one and five',
       (tester) async {
     SharedPreferences.setMockInitialValues({'ocrPrecacheEnabled': true});

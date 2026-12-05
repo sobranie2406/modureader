@@ -172,6 +172,7 @@ Future<DocumentTextResult> recognizeOcrImageWithRegions(
   check();
   final image = decodeOcrPage(bytes);
   onImageDecoded?.call();
+  if (isUniformOcrPage(image)) return DocumentTextResult('');
   final scale = math.min(1.0, 960 / math.max(image.width, image.height));
   final w = math.max(32, (image.width * scale / 32).round() * 32);
   final h = math.max(32, (image.height * scale / 32).round() * 32);
@@ -260,6 +261,17 @@ Future<DocumentTextResult> recognizeOcrBoxes(
   }
   check();
   return DocumentTextResult(lines.join('\n'), regions);
+}
+
+bool isUniformOcrPage(img.Image image) {
+  final first = image.getPixel(0, 0);
+  final r = first.r, g = first.g, b = first.b, a = first.a;
+  for (final pixel in image) {
+    if (pixel.r != r || pixel.g != g || pixel.b != b || pixel.a != a) {
+      return false;
+    }
+  }
+  return true;
 }
 
 img.Image decodeOcrPage(Uint8List bytes) {

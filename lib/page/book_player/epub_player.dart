@@ -635,36 +635,39 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   String _mangaMode = 'off';
   int? _mangaRequest;
   late final _mangaReader = MangaPageReader(
-    recognize: (page, token) => _ocrPrecache.runForeground(() async {
-      token.check();
-      final store = OcrModelStore(model: OcrModels.manga);
-      try {
-        if (!await store.available()) throw ReflowModelUnavailable();
-        token.check();
-        final image = await renderPdfRegion({
-          'page': page,
-          'region': {'x': 0, 'y': 0, 'width': 1, 'height': 1},
-          'rotation': 0,
-          'width': 2048,
-          'height': 2048,
-          if (isImageEpub) 'source': 'epub',
-        });
-        token.check();
-        final data = image['dataUrl'];
-        const prefix = 'data:image/png;base64,';
-        if (image['page'] != page ||
-            data is! String ||
-            !data.startsWith(prefix) ||
-            data.length > 16000000) {
-          throw const FormatException('Invalid manga page image');
-        }
-        return await LocalOcrService().recognizeWithRegions(
-            base64Decode(data.substring(prefix.length)), store, token,
-            vertical: true);
-      } finally {
-        store.close();
-      }
-    }),
+    recognize: (page, token) => _ocrPrecache.runForeground(() =>
+        token.runPage(Prefs().ocrPageTimeout, (pageToken) async {
+          pageToken.check();
+          final store = OcrModelStore(model: OcrModels.manga);
+          try {
+            if (!await store.available()) throw ReflowModelUnavailable();
+            pageToken.check();
+            final image = await renderPdfRegion({
+              'page': page,
+              'region': {'x': 0, 'y': 0, 'width': 1, 'height': 1},
+              'rotation': 0,
+              'width': 2048,
+              'height': 2048,
+              if (isImageEpub) 'source': 'epub',
+            });
+            pageToken.check();
+            final data = image['dataUrl'];
+            const prefix = 'data:image/png;base64,';
+            if (image['page'] != page ||
+                data is! String ||
+                !data.startsWith(prefix) ||
+                data.length > 16000000) {
+              throw const FormatException('Invalid manga page image');
+            }
+            return await LocalOcrService().recognizeWithRegions(
+                base64Decode(data.substring(prefix.length)), store, pageToken,
+                vertical: true);
+          } finally {
+            store.close();
+          }
+        },
+            cancelRender:
+                isImageEpub ? cancelEpubImageRender : cancelPdfRegionRender)),
     translate: (text, session, generation) => _translateReaderText(
         text, session, generation,
         from: LangListEnum.japanese),
@@ -769,6 +772,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
               store: store,
               model: model,
               cancel: cancel,
+              timeout: Prefs().ocrPageTimeout,
+              cancelRender:
+                  isImageEpub ? cancelEpubImageRender : cancelPdfRegionRender,
               progress: (done, total) =>
                   _ocrPrecache.reportProgress(done, total),
               extract: extractDocumentText,
@@ -3011,7 +3017,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         bool remove = args[0]['remove'];
         String cfi = detail['cfi'] ?? '';
         double percentage = double.parse(detail['percentage'].toString());
-        String content = detail['content'];
+        String content = detail['content'] as String? ?? '';
+        final page = detail['page'];
+        if (content.isEmpty && page is num) {
+          final number = page.toInt() + 1;
+          content = ModuStrings.text(context, '第 $number 页', 'Page $number');
+        }
 
         if (remove) {
           ref.read(bookmarkProvider(widget.book.id).notifier).removeBookmark(

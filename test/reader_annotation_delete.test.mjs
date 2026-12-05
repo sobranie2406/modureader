@@ -105,3 +105,43 @@ test('bookmark removal still updates its icon and native bookmark action', async
   assert.deepEqual([...reader.bookmarkActions], [true])
   assert.equal(reader.annotations.size, 0)
 })
+
+test('a fixed PDF page can add, recognize and remove a bookmark without a text range', async () => {
+  const cfiFile = await readFile(new URL('../assets/foliate-js/src/epubcfi.js', import.meta.url), 'utf8')
+  const sent = []
+  const PdfReader = runInNewContext(cfiFile.replace(/export /g, '') + `
+    (class {
+      annotations = new Map(); annotationsByValue = new Map();
+      #index = 1; #bookmarkInfo = {};
+      view = {lastLocation: {cfi: 'epubcfi(/6/4)', fraction: .25, range: null, section: {current: 1}},
+              isFixedLayout: true, addAnnotation: async () => {}};
+      show() {return this.#bookmarkInfo.exists}
+      pageChanged() {this.#checkCurrentPageBookmark()}
+      #showBookmarkIcon() {} #hideBookmarkIcon() {}
+      ${chunk('  addAnnotation(annotation) {', '\n  installDesktopInput(doc)')}
+      ${chunk('  handleBookmark = (remove) => {', '\n  get toc()')}
+    })
+  `, {callFlutter: (handler, payload) => sent.push([handler, payload])})
+  const reader = new PdfReader()
+  const page = reader.view.lastLocation.cfi
+  reader.handleBookmark(false)
+  const [[handler, added]] = sent
+  assert.equal(handler, 'handleBookmark')
+  assert.equal(added.detail.cfi, page)
+  assert.equal(added.detail.page, 1)
+  assert.equal(added.detail.percentage, .25)
+  assert.equal(added.remove, false)
+
+  reader.addAnnotation({id: 41, type: 'bookmark', value: page})
+  assert.equal(reader.show(), true)
+  reader.view.lastLocation.cfi = 'epubcfi(/6/6)'
+  reader.pageChanged()
+  assert.equal(reader.show(), false)
+  reader.view.lastLocation.cfi = page
+  reader.pageChanged()
+  assert.equal(reader.show(), true)
+  await reader.removeAnnotation(page)
+  assert.equal(reader.show(), false)
+  assert.equal(sent.at(-1)[1].remove, true)
+  assert.equal(reader.annotations.has(1), false)
+})
