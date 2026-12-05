@@ -121,6 +121,7 @@ String generateUrl(
     // Only the visible reader supplies chrome; headless import/search does not.
     'verticalPageInsets': verticalPageInsets,
     'verticalPageChrome': verticalPageChrome,
+    'ignoreBlankParagraphs': stylePrefs.ignoreBlankParagraphs,
     'verticalRedFrame': stylePrefs.verticalRedFrame,
     'textAlign': stylePrefs.textAlignment.code,
     'backgroundImage': bgimgUrl,

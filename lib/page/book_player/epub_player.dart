@@ -1230,6 +1230,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         writingMode: '${stylePrefs.writingMode.code}',
         verticalPageInsets: ${jsonEncode(_verticalGeometry.toJson())},
         verticalPageChrome: ${jsonEncode(_webVerticalChrome)},
+        ignoreBlankParagraphs: ${stylePrefs.ignoreBlankParagraphs},
         verticalRedFrame: ${stylePrefs.verticalRedFrame},
         textAlign: '${stylePrefs.textAlignment.code}',
         backgroundImage: ${jsonEncode(bgimgUrl)},

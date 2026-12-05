@@ -35,7 +35,7 @@ keyboardShortcutTurnPage swapPageTurnArea showMenuOnHover showActionLabels showB
 showAuthorOnDefaultCover openBookAnimation bookshelfListMode onlySyncWhenWifi useBookStyles bottomNavigatorShowNote
 bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI syncCompletedToast autoSync readingTimedSync
 syncPreviewBeforeSync
-isSystemTts showTextUnderIconButton notesExportMergeChapters verticalRedFrame showReadingIntervals enableJsForEpub themeAppliesToReader
+isSystemTts showTextUnderIconButton notesExportMergeChapters verticalRedFrame ignoreBlankParagraphs showReadingIntervals enableJsForEpub themeAppliesToReader
 httpProxyEnabled customCSSEnabled allowMixWithOtherAudio tapOnlyPageTurn pageCurl continuousScroll scrollAutoAlign longPressSelectParagraph adjustableReaderPopups aiReadingSkillsVisible aiSkillTemplateDraft ocrVerticalEnabled ocrPrecacheEnabled'''
             .split(RegExp(r'\s+')))
       key: 'bool',

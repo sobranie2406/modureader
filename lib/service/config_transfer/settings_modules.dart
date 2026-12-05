@@ -14,7 +14,7 @@ keyboardShortcutTurnPage readerShortcuts swapPageTurnArea tapOnlyPageTurn contin
 useBookStyles pageTurnMode customPageTurnConfig readingInfo showTextUnderIconButton
 pageHeaderMargin pageHeaderLeftMargin pageHeaderRightMargin pageHeaderFontSize
 pageFooterMargin pageFooterLeftMargin pageFooterRightMargin pageFooterFontSize
-writingMode verticalRedFrame showReadingIntervals textAlignment bgimgFit bgimg selectionToolbar readerToolbar''',
+writingMode verticalRedFrame ignoreBlankParagraphs showReadingIntervals textAlignment bgimgFit bgimg selectionToolbar readerToolbar''',
   'css':
       '''customCSSEnabled customCSS customCssProfiles customCssDefaultIndex customCssDefaultIndices''',
   'selection-search': 'selectionSearchSettings selectionSearchZoomPercent',

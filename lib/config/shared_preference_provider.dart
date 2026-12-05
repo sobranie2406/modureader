@@ -269,6 +269,7 @@ class Prefs extends ChangeNotifier {
     'textAlignment',
     'writingMode',
     'verticalRedFrame',
+    'ignoreBlankParagraphs',
     'codeHighlightTheme',
     'pageTurnStyle',
     'pageCurl',
@@ -3032,6 +3033,13 @@ class Prefs extends ChangeNotifier {
   WritingModeEnum get writingMode {
     return WritingModeEnum.fromCode(
         _styleValue<String>('writingMode') ?? 'auto');
+  }
+
+  bool get ignoreBlankParagraphs =>
+      _styleValue<bool>('ignoreBlankParagraphs') ?? false;
+  set ignoreBlankParagraphs(bool value) {
+    _writeStyleValue('ignoreBlankParagraphs', value);
+    _instance.notifyListeners();
   }
 
   bool get verticalRedFrame => _styleValue<bool>('verticalRedFrame') ?? false;

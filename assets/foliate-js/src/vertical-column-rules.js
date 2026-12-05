@@ -1,10 +1,32 @@
 // Classify publisher paragraph spacing without moving chapter nodes or anchors.
 // CSS consumes the markers only in reader-styled, vertically ruled chapters.
 export function prepareVerticalRuledProse(doc, styles) {
-  if (!doc?.body || !String(styles).includes('--modu-ruled-margin')) return;
+  if (!doc?.body) return;
+  const ruled = String(styles).includes('--modu-ruled-margin');
+  const collapseBlanks = String(styles).includes('[data-modu-blank-paragraph]');
+  if (!ruled && !collapseBlanks) return;
   const protectedLayout = 'pre,figure,table,blockquote,aside,nav,header,footer,h1,h2,h3,h4,h5,h6,' +
     '[role="separator"],[role="doc-footnote"],[epub\\:type~="verse"],[epub\\:type~="poem"],' +
     '.poem,.poetry,.verse,.stanza';
+  if (collapseBlanks) {
+    const protectedContent = protectedLayout + ',code,ruby,svg,math,a,[role],.translated-text';
+    for (const el of doc.body.querySelectorAll('p,br')) {
+      let blank = false;
+      if (!el.id && !el.closest(protectedContent)) {
+        if (el.localName === 'p') {
+          blank = !el.textContent.trim() &&
+            !el.querySelector(':not(br):not(span),[id],[role],[style],[class]');
+        } else {
+          let prev = el.previousSibling;
+          while (prev && (prev.nodeType === 8 ||
+              (prev.nodeType === 3 && !prev.textContent.trim()))) prev = prev.previousSibling;
+          blank = prev?.localName === 'br';
+        }
+      }
+      el.toggleAttribute('data-modu-blank-paragraph', !!blank);
+    }
+  }
+  if (!ruled) return;
   const inline = 'span,b,i,em,strong,u,s,a,font,small,sup,sub,ruby,rt,rp,br,wbr,modu-page-run';
   const nonInline = inline.split(',').map(tag => `:not(${tag})`).join('');
   // Bottom-up so nested wrappers qualify only when all their children are prose.

@@ -113,6 +113,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(explanation, findsNothing);
     await toggle();
+    Prefs.forReading('first').ignoreBlankParagraphs = true;
+    expect(Prefs.forReading('first').ignoreBlankParagraphs, isTrue);
+    expect(Prefs.forReading('second').ignoreBlankParagraphs, isFalse);
+    expect(Prefs().ignoreBlankParagraphs, isFalse);
     await setWeight(1.5);
     await show(tester, bookKey: 'second');
     expect(current(), 1);

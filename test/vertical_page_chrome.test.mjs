@@ -139,3 +139,19 @@ test('reader-managed vertical prose handles EPUB blank columns without moving te
   assert.equal(doc.querySelector('.blank[data-modu-ruled-spacer]'), null);
   dom.window.close();
 });
+
+test('optional blank paragraph handling keeps text, anchors and intentional single breaks', async () => {
+  const {prepareVerticalRuledProse} = await import(`data:text/javascript;base64,${Buffer.from(rulesCode).toString('base64')}`);
+  const {createRequire} = await import('node:module');
+  const {JSDOM} = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+  const dom = new JSDOM('<body>甲<br/> <!-- --> <br/>　　乙<p>　</p><p><br/></p><p id="anchor"> </p><p><img/></p><pre>甲<br/><br/>乙</pre></body>');
+  const doc = dom.window.document, source = doc.body.lastChild;
+  prepareVerticalRuledProse(doc, '');
+  assert.equal(doc.querySelectorAll('[data-modu-blank-paragraph]').length, 0);
+  prepareVerticalRuledProse(doc, '[data-modu-blank-paragraph]');
+  assert.deepEqual([...doc.querySelectorAll('[data-modu-blank-paragraph]')].map(el => el.localName), ['br','p','p']);
+  assert.equal(doc.body.querySelector('br').hasAttribute('data-modu-blank-paragraph'), false);
+  assert.ok(doc.body.textContent.includes('　　乙'));
+  assert.equal(doc.body.lastChild, source);
+  dom.window.close();
+});

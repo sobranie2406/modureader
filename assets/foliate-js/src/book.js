@@ -427,6 +427,7 @@ const getCSS = ({ fontSize,
   hyphenate,
   writingMode,
   verticalRedFrame,
+  ignoreBlankParagraphs,
   backgroundImage,
   flow,
   customCSS,
@@ -463,6 +464,7 @@ const getCSS = ({ fontSize,
     ${fontFaces}
 
     ${readerSelectionCSS({ pdf: isPdf })}
+    ${ignoreBlankParagraphs ? '[data-modu-blank-paragraph] { display: none !important; }' : ''}
     html[data-modu-parallel-translation] [data-modu-translation-pair] {
         display: grid !important;
         direction: ltr !important;
@@ -1789,6 +1791,7 @@ const setStyle = (oldStyle) => {
   reader.view.renderer.setAttribute('bgimg-fit', style.bgimgFit ?? 'cover')
 
   const newStyle = {
+    ignoreBlankParagraphs: style.ignoreBlankParagraphs === true && !isPdf && !reader.view.isFixedLayout,
     verticalRedFrame: style.verticalRedFrame === true && !!style.verticalPageInsets,
     eInkMode: style.eInkMode,
     eInkDisableAnimations: style.eInkDisableAnimations,
