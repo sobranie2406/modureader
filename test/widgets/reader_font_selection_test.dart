@@ -30,7 +30,8 @@ void main() {
     documentPath = oldPath;
     await temporary.delete(recursive: true);
   });
-  Future<void> show(WidgetTester tester, {double scale = 1}) async {
+  Future<void> show(WidgetTester tester,
+      {double scale = 1, String? bookKey}) async {
     await tester.pumpWidget(MaterialApp(
       navigatorKey: navigatorKey,
       locale: const Locale('en'),
@@ -45,6 +46,7 @@ void main() {
               height: 420,
               child: StyleWidget(
                 themes: const [],
+                bookKey: bookKey,
                 epubPlayerKey: GlobalKey<EpubPlayerState>(),
                 setCurrentPage: (_) {},
                 hideAppBarAndBottomBar: (_) {},
@@ -115,6 +117,32 @@ void main() {
     expect(Prefs().englishFont, isNull);
     expect(Prefs().font.toJson(), body);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('English can follow publisher fonts in a book-specific style',
+      (tester) async {
+    final prefs = Prefs.forReading('publisher');
+    Prefs().font = FontModel(label: 'System', name: 'system', path: 'system');
+    Prefs().useBookStyles = true;
+    await prefs.setUseBookReadingStyle(true);
+    await show(tester, bookKey: 'publisher');
+
+    final menu = tester.widget<DropdownMenu<FontModel>>(
+        find.byKey(const ValueKey('english-font-follow')));
+    final bookFont = menu.dropdownMenuEntries
+        .singleWhere((entry) => entry.value.name == 'book');
+    menu.onSelected!(bookFont.value);
+    await tester.pumpAndSettle();
+    expect(prefs.englishFont?.path, 'book');
+    expect(prefs.font.path, 'system');
+    expect(Prefs().englishFont, isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await Prefs().initPrefs();
+    await show(tester, bookKey: 'publisher');
+    final reopened = tester.widget<DropdownMenu<FontModel>>(
+        find.byKey(const ValueKey('english-font-book')));
+    expect(reopened.initialSelection?.name, 'book');
   });
   testWidgets(
       'font controls remain reachable on narrow screens with large text',

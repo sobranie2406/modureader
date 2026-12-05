@@ -113,10 +113,9 @@ export async function waitForReaderFonts(doc, signal) {
           return active();
         } catch {
           if (!active()) return false;
-          // A rejected Latin subset must not replace a working CJK face on
-          // every paragraph sharing its stack. Keep native per-glyph fallback.
+          // A rejected subset must not replace the other working faces.
           const style = doc.defaultView.getComputedStyle(elements.values().next().value);
-          const body = /^["']?ModuEnglish_/.test(style.fontFamily) &&
+          const body = /^["']?Modu(?:English_|NonEnglish)/.test(style.fontFamily) &&
             style.getPropertyValue('--modu-body-font-family').trim();
           if (body) {
             const bodyFont = `${style.fontStyle || 'normal'} ${style.fontWeight || '400'} ${style.fontSize || '16px'} ${body}`;
