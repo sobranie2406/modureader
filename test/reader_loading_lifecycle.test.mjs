@@ -67,7 +67,7 @@ test('layout phase diagnostics preserve one synchronous render and are optional 
   const methods = source.slice(source.indexOf('  render(layout, timing) {'),
     source.indexOf('\n  setImageSize() {')).replaceAll('this.#', 'this.');
   const Harness = runInNewContext(`class Harness {
-    element = {}; document = {documentElement: {toggleAttribute() {}}, body: {}};
+    element = {}; document = {documentElement: {setAttribute() {}, removeAttribute() {}}, body: {}};
     vertical = false; rtl = false;
     setImageSize() {calls.push('images')}
     expand() {calls.push('expand')}
@@ -99,6 +99,39 @@ test('layout phase diagnostics preserve one synchronous render and are optional 
     view.render(layout);
     assert.deepEqual(calls, expected);
   }
+});
+
+test('wide paginated translation uses flex when the grid cannot carry both columns across pages', () => {
+  const probe = source.slice(source.indexOf('let paginatedParallelLayout'),
+    source.indexOf('// use binary search'));
+  let supported = ['flex'], width = 0, selected;
+  const cell = left => ({style: {}, getBoundingClientRect: () => ({left})});
+  const left = cell(0), right = cell(30);
+  const row = {style: {}, firstElementChild: left, lastElementChild: right, children: [left, right]};
+  const columns = {
+    style: {}, get offsetWidth() {return width;}, firstElementChild: row,
+    getBoundingClientRect: () => ({left: 0}), remove() {},
+  };
+  const document = {
+    body: {append() {}},
+    createElement: () => columns,
+    createRange: () => ({
+      selectNodeContents(node) {selected = node;},
+      getClientRects() {
+        const display = row.style.cssText.split(';')[0].split(':')[1];
+        const fragments = supported.includes(display) || selected === left;
+        return [{width: 10, left: fragments ? 70 : 30}];
+      },
+    }),
+  };
+  const choose = runInNewContext(probe + '\ngetPaginatedParallelLayout', {
+    document, CSS: {supports: () => true},
+  });
+  assert.equal(choose(), '', 'a hidden reader has no measurable columns yet');
+  width = 60;
+  assert.equal(choose(), 'flex', 'both columns must continue beyond the first page');
+  supported = ['grid'];
+  assert.equal(choose(), 'flex', 'a successful probe is reused for later layouts');
 });
 
 test('translation changes reflow immediately even without resize and detach on close', async () => {
