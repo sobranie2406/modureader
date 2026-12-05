@@ -1,0 +1,277 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
+
+class _Host implements PluginAgentHost {
+  bool available = true;
+  final calls = <String>[];
+  Object? failure;
+
+  @override
+  bool get agentAvailable => available;
+
+  @override
+  List<Map<String, Object?>> agentPlugins() {
+    calls.add('list');
+    return [
+      {
+        'id': 'dev.example.echo',
+        'version': '1.0.0',
+        'status': 'enabled',
+        'actions': [
+          {'id': 'echo', 'name': 'Echo', 'surface': 'library'}
+        ],
+      }
+    ];
+  }
+
+  @override
+  Future<Map<String, Object?>> agentPack(String directory) async {
+    calls.add('pack:$directory');
+    if (failure != null) throw failure!;
+    return {'ok': true, 'name': 'echo-1.0.0.moduplugin'};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentInstall(String path) async {
+    calls.add('install:$path');
+    if (failure != null) throw failure!;
+    return {'ok': true, 'id': 'dev.example.echo', 'version': '1.0.0'};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentUninstall(String id) async {
+    calls.add('uninstall:$id');
+    return {'ok': true, 'id': id};
+  }
+
+  @override
+  Future<Map<String, Object?>> agentRun(String id, String actionId,
+      {String selection = '', String context = ''}) async {
+    calls.add('run:$id:$actionId:$selection:$context');
+    if (failure != null) throw failure!;
+    return {'ok': true, 'title': 'Echo', 'text': selection};
+  }
+
+  @override
+  List<Map<String, Object?>> agentLogs() {
+    calls.add('logs');
+    return [
+      {
+        'id': 'dev.example.echo',
+        'action': 'echo',
+        'stage': 'result',
+        'code': 'completed'
+      }
+    ];
+  }
+}
+
+void main() {
+  // No widget binding here on purpose: it replaces HttpClient with a stub, and
+  // this suite is about the real loopback server.
+  late _Host host;
+  late PluginAgentBridge bridge;
+
+  setUp(() async {
+    host = _Host();
+    bridge = PluginAgentBridge(host: host, token: 'test-token-value');
+    await bridge.start();
+  });
+  tearDown(() => bridge.stop());
+
+  Future<HttpClientResponse> send(Object? payload,
+      {String? token,
+      String method = 'POST',
+      String? origin,
+      String? hostValue,
+      String? path}) async {
+    final client = HttpClient();
+    try {
+      final endpoint = Uri.parse(bridge.endpointUrl!);
+      final request = await client.openUrl(
+          method, path == null ? endpoint : endpoint.resolve(path));
+      if (origin != null) request.headers.set('Origin', origin);
+      if (hostValue != null) {
+        request.headers.set(HttpHeaders.hostHeader, hostValue);
+      }
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      final bytes = utf8.encode(jsonEncode(payload));
+      request.headers.contentType = ContentType.json;
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      // Drain so the client can be reused and the socket is released.
+      await response.drain<void>();
+      return response;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> rpc(String method,
+      [Object? params, Object? id = 1]) async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(bridge.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(jsonEncode({
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': method,
+        if (params != null) 'params': params,
+      }));
+      request.headers.contentType = ContentType.json;
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
+      return jsonDecode(body) as Map<String, dynamic>;
+    } finally {
+      client.close();
+    }
+  }
+
+  test('binds to loopback and needs the session token', () async {
+    expect(
+        bridge.endpointUrl, matches(RegExp(r'^http://127\.0\.0\.1:\d+/mcp$')));
+    expect(bridge.secret, 'test-token-value');
+    expect(
+        (await send({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'})).statusCode,
+        HttpStatus.unauthorized);
+    expect(
+        (await send({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'},
+                token: 'wrong-token-value'))
+            .statusCode,
+        HttpStatus.unauthorized);
+    final ok = await send({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'},
+        token: 'test-token-value');
+    expect(ok.statusCode, HttpStatus.ok);
+  });
+
+  test('initialize advertises tools and a protocol version', () async {
+    final reply = await rpc('initialize', {
+      'protocolVersion': '2025-06-18',
+      'capabilities': {},
+      'clientInfo': {'name': 'test', 'version': '1'},
+    });
+    final result = reply['result'] as Map<String, dynamic>;
+    expect(result['protocolVersion'], isNotEmpty);
+    expect((result['capabilities'] as Map)['tools'], isNotNull);
+    expect((result['serverInfo'] as Map)['name'], 'modu-plugin-debug');
+  });
+
+  test('requests require the loopback host, no browser origin and no URL token',
+      () async {
+    const ping = {'jsonrpc': '2.0', 'id': 1, 'method': 'ping'};
+    const token = 'test-token-value';
+    expect(
+        (await send(ping, token: token, origin: 'https://example.com'))
+            .statusCode,
+        HttpStatus.forbidden);
+    expect(
+        (await send(ping, token: token, hostValue: 'example.com')).statusCode,
+        HttpStatus.forbidden);
+    expect((await send(ping, path: '/mcp?token=$token')).statusCode,
+        HttpStatus.notFound);
+    expect(host.calls, isEmpty);
+  });
+
+  test('tools/list exposes only the developer-loop tools', () async {
+    final reply = await rpc('tools/list');
+    final tools = (reply['result'] as Map)['tools'] as List;
+    final names = tools.map((tool) => (tool as Map)['name']).toSet();
+    expect(
+        names,
+        equals(<String>{
+          'modu_plugin_list',
+          'modu_plugin_pack',
+          'modu_plugin_install',
+          'modu_plugin_uninstall',
+          'modu_plugin_run',
+          'modu_plugin_logs',
+        }));
+    for (final tool in tools) {
+      final schema = (tool as Map)['inputSchema'] as Map;
+      expect(schema['type'], 'object');
+      expect(schema['additionalProperties'], isFalse);
+    }
+  });
+
+  test('a tool call reaches the host and returns text content', () async {
+    final reply = await rpc('tools/call', {
+      'name': 'modu_plugin_run',
+      'arguments': {
+        'id': 'dev.example.echo',
+        'action': 'echo',
+        'selection': 'hello'
+      }
+    });
+    final result = reply['result'] as Map;
+    expect(result['isError'], isFalse);
+    final content = (result['content'] as List).single as Map;
+    expect(content['type'], 'text');
+    expect(content['text'] as String, contains('hello'));
+    expect(host.calls, contains('run:dev.example.echo:echo:hello:'));
+  });
+
+  test('a failing tool reports isError instead of breaking the protocol',
+      () async {
+    host.failure = const FormatException('bad package');
+    final reply = await rpc('tools/call', {
+      'name': 'modu_plugin_pack',
+      'arguments': {'directory': '/tmp/plugin'}
+    });
+    final result = reply['result'] as Map;
+    expect(result['isError'], isTrue);
+    expect(reply.containsKey('error'), isFalse);
+    expect(jsonEncode(reply), isNot(contains('bad package')));
+  });
+
+  test('unknown methods and tools are protocol errors, not crashes', () async {
+    final method = await rpc('resources/list');
+    expect((method['error'] as Map)['code'], -32601);
+    final tool = await rpc('tools/call', {'name': 'modu_shell'});
+    expect((tool['error'] as Map)['code'], -32602);
+    final missing =
+        await rpc('tools/call', {'name': 'modu_plugin_run', 'arguments': {}});
+    expect((missing['result'] as Map)['isError'], isTrue);
+  });
+
+  test('closing the developer session fails closed', () async {
+    host.available = false;
+    expect(
+        (await send({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'},
+                token: 'test-token-value'))
+            .statusCode,
+        HttpStatus.serviceUnavailable);
+  });
+
+  test('rejects oversized bodies and non-POST methods', () async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(bridge.endpointUrl!));
+      request.headers
+          .set(HttpHeaders.authorizationHeader, 'Bearer test-token-value');
+      final bytes = utf8.encode(jsonEncode({'pad': 'x' * (300 * 1024)}));
+      request.headers.contentType = ContentType.json;
+      request.headers.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close();
+      await response.drain<void>();
+      expect(response.statusCode, HttpStatus.requestEntityTooLarge);
+    } finally {
+      client.close();
+    }
+    expect(
+        (await send({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'},
+                token: 'test-token-value', method: 'GET'))
+            .statusCode,
+        HttpStatus.methodNotAllowed);
+  });
+}

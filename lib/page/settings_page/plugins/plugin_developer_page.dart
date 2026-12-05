@@ -2,14 +2,17 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_detail_page.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_install_preview.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
+import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:modu_reader/widgets/plugins/plugin_script_action.dart';
 
 class PluginDeveloperPage extends StatefulWidget {
@@ -90,6 +93,21 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
     try {
       await _session.setEnabled(false);
       if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) await _error(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openAgent() async {
+    setState(() => _busy = true);
+    try {
+      final path = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: t('选择插件开发目录', 'Choose a plugin workspace'));
+      if (path != null && mounted && _available) {
+        await _session.openAgent(Directory(path));
+      }
     } catch (error) {
       if (mounted) await _error(error);
     } finally {
@@ -228,6 +246,17 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
                             icon: const Icon(Icons.add_box_outlined),
                             label:
                                 Text(t('导入临时插件…', 'Import temporary plugin…'))),
+                        if (_session.bridge case final bridge?
+                            when bridge.endpointUrl != null)
+                          _agentCard(bridge)
+                        else if (AnxPlatform.isDesktop)
+                          OutlinedButton.icon(
+                            key: const ValueKey('plugin-developer-agent-open'),
+                            onPressed: _working ? null : _openAgent,
+                            icon: const Icon(Icons.terminal_outlined),
+                            label:
+                                Text(t('开启 MCP 调试…', 'Start MCP debugging…')),
+                          ),
                         if (host.plugins.isEmpty)
                           Padding(
                               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -263,6 +292,74 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
           );
         },
       );
+
+  Widget _agentCard(PluginAgentBridge bridge) {
+    final endpoint = bridge.endpointUrl;
+    if (endpoint == null) return const SizedBox.shrink();
+    Future<void> copy(String value) async {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(t('已复制', 'Copied'))));
+    }
+
+    return Card(
+        key: const ValueKey('plugin-developer-agent'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.terminal_outlined),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(t('MCP 调试', 'MCP debugging'),
+                      style: Theme.of(context).textTheme.titleSmall)),
+              IconButton(
+                tooltip: t('停止 MCP 调试', 'Stop MCP debugging'),
+                onPressed: _session.closeAgent,
+                icon: const Icon(Icons.stop_circle_outlined),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            _agentValue(
+                label: t('地址', 'Address'),
+                value: endpoint,
+                copyLabel: t('复制地址', 'Copy address'),
+                onCopy: () => copy(endpoint)),
+            const SizedBox(height: 8),
+            _agentValue(
+              label: t('令牌', 'Token'),
+              value: bridge.secret,
+              copyLabel: t('复制令牌', 'Copy token'),
+              onCopy: () => copy(bridge.secret),
+              hidden: true,
+            ),
+          ]),
+        ));
+  }
+
+  Widget _agentValue({
+    required String label,
+    required String value,
+    required String copyLabel,
+    required VoidCallback onCopy,
+    bool hidden = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(children: [
+      SizedBox(
+          width: 48,
+          child: Text(label, style: TextStyle(color: scheme.onSurfaceVariant))),
+      Expanded(
+          child: SelectableText(hidden ? '••••••••' : value,
+              style: const TextStyle(fontFamily: 'monospace'))),
+      IconButton(
+          tooltip: copyLabel,
+          onPressed: onCopy,
+          icon: const Icon(Icons.copy_outlined, size: 18)),
+    ]);
+  }
 
   Widget _pluginCard(PluginHost host, PluginRecord plugin) {
     final manifest = host.manifestFor(plugin.id);

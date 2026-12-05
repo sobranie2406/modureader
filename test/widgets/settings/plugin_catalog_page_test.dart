@@ -41,7 +41,9 @@ class _Host extends PluginHost {
       inspected;
   @override
   Future<PluginInstallResult> install(File package,
-      {bool allowSameVersion = false, String? expectedSha256}) async {
+      {bool allowSameVersion = false,
+      String? expectedSha256,
+      bool resetDevelopmentPermissions = false}) async {
     expect(expectedSha256, inspected.sha256);
     final manifest = inspected.manifest;
     installed = PluginRecord(

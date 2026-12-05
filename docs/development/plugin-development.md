@@ -70,6 +70,33 @@ dart run scripts/dev/pack_plugin.dart /path/to/plugin /path/to/output
 
 运行日志记录动作、阶段、耗时和固定错误码，不记录 PIN、密钥、选中文字、书籍正文或脚本源码。
 
+### MCP 调试
+
+桌面端在「插件 → 本机插件调试」选择「开启 MCP 调试」，再选插件开发目录。把页面上的地址和令牌填进本机 MCP 客户端。停止接口、关闭开发者调试或退出应用时，令牌失效。
+
+| 工具 | 作用 |
+| --- | --- |
+| `modu_plugin_list` | 查看调试会话中的临时插件和授权 |
+| `modu_plugin_pack` | 打包选定目录内的插件，返回摘要 |
+| `modu_plugin_install` | 安装或替换临时插件。变更过的包需要重新授权 |
+| `modu_plugin_uninstall` | 卸载临时插件 |
+| `modu_plugin_run` | 用提供的文本运行插件动作，返回结果和脚本日志 |
+| `modu_plugin_logs` | 查看调试会话的执行状态 |
+
+文件路径可以相对于所选目录。自动动作和私密书库插件请在插件调试页管理。MCP 运行时可查询授权和访问插件自己的临时存储。
+
+```json
+{
+  "mcpServers": {
+    "modu-plugin-debug": {
+      "type": "http",
+      "url": "http://127.0.0.1:<端口>/mcp",
+      "headers": {"Authorization": "Bearer <令牌>"}
+    }
+  }
+}
+```
+
 ## 私密数据
 
 私密书籍、笔记、划线、进度及关联资料只保存在本机。同步隔离依据私密标记，不依据当前是否解锁或是否正在显示。同步预览、失败重试、文件传输和数据库合并都要遵守同一规则。

@@ -6,6 +6,7 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
+import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/service/plugins/plugin_paths.dart';
@@ -405,6 +406,122 @@ void main() {
     expect(PrivateLibrary.instance.active, true);
     expect(official.byId('official.example.private')!.status,
         PluginStatus.enabled);
+  });
+
+  test(
+      'the agent bridge opens only by explicit opt-in and closes with the session',
+      () async {
+    expect(session.bridge, isNull);
+    await session.setEnabled(true);
+    expect(session.bridge, isNull);
+    await session.openAgent(temp);
+    final bridge = session.bridge!;
+    expect(bridge.isRunning, true);
+    expect(
+        bridge.endpointUrl, matches(RegExp(r'^http://127\.0\.0\.1:\d+/mcp$')));
+    await session.setEnabled(false);
+    expect(session.bridge, isNull);
+    expect(bridge.isRunning, false);
+    // A stopped server must not hold the port open for the next session.
+    await session.setEnabled(true);
+    expect(session.bridge, isNull);
+    await session.openAgent(temp);
+    expect(session.bridge!.secret, isNot(bridge.secret));
+  });
+
+  test('a bridge session installs from a directory in one operation', () async {
+    await session.setEnabled(true);
+    final source = Directory('${temp.path}/agent-source')
+      ..createSync(recursive: true);
+    File('${source.path}/manifest.json')
+        .writeAsStringSync(manifestJson(id: id, capabilities: [
+      'script:run'
+    ], contributes: [
+      {
+        'kind': 'scriptAction',
+        'schema': 1,
+        'id': 'echo',
+        'name': 'Echo',
+        'entry': 'main.js',
+        'surface': 'library'
+      }
+    ]));
+    File('${source.path}/main.js').writeAsStringSync('return {text:"agent"};');
+    final result = await session.installFrom(source);
+    expect(result.record.id, id);
+    expect(session.host!.plugins, hasLength(1));
+    expect(PluginScriptActionRegistry.instance.forPlugin(id), hasLength(1));
+    // Installing the same tree again is a same-version replacement, not a
+    // second package.
+    await session.installFrom(source);
+    expect(session.host!.plugins, hasLength(1));
+  });
+
+  test('the agent bridge never reaches the official plugin list', () async {
+    await official.install(await package(packageId: 'official.example.echo'));
+    await session.setEnabled(true);
+    final host = DeveloperSessionAgentHost(
+        session, Directory(await temp.resolveSymbolicLinks()));
+    addTearDown(host.close);
+    expect(host.agentPlugins(), isEmpty);
+    await install(await package());
+    expect(host.agentPlugins().single['id'], id);
+    expect(host.agentPlugins().single['granted'], isEmpty);
+    expect(official.byId('official.example.echo'), isNotNull);
+  });
+
+  test('agent reload clears grants and checks the selected workspace',
+      () async {
+    await session.setEnabled(true);
+    final workspace = await Directory('${temp.path}/workspace').create();
+    final host = DeveloperSessionAgentHost(
+        session, Directory(await workspace.resolveSymbolicLinks()));
+    addTearDown(host.close);
+    final file = await package(capabilities: ['script:run', 'clipboard:write']);
+    final bundled = await file.copy('${workspace.path}/plugin.moduplugin');
+    await host.agentInstall('plugin.moduplugin');
+    await session.host!.setPermission(id, 'clipboard:write', true);
+    expect(session.host!.grantedPermissions(id), contains('clipboard:write'));
+    await host.agentInstall('plugin.moduplugin');
+    expect(session.host!.grantedPermissions(id), contains('clipboard:write'));
+    final changed = await package(
+        source: 'return {text:"changed"};',
+        capabilities: ['script:run', 'clipboard:write']);
+    await changed.copy(bundled.path);
+    await host.agentInstall('plugin.moduplugin');
+    expect(session.host!.grantedPermissions(id), isEmpty);
+    await expectLater(
+        host.agentInstall('../plugin.moduplugin'), throwsA(isA<Exception>()));
+    if (!Platform.isWindows) {
+      await Link('${workspace.path}/outside').create(temp.path);
+      await expectLater(host.agentPack('outside'), throwsA(isA<Exception>()));
+    }
+  });
+
+  test('agent install and uninstall leave private-library state alone',
+      () async {
+    await session.setEnabled(true);
+    final workspace = await Directory('${temp.path}/workspace').create();
+    final host = DeveloperSessionAgentHost(
+        session, Directory(await workspace.resolveSymbolicLinks()));
+    addTearDown(host.close);
+    final privatePackage =
+        await package(capabilities: ['script:run', 'library:private']);
+    await privatePackage.copy('${workspace.path}/private.moduplugin');
+
+    await expectLater(
+        host.agentInstall('private.moduplugin'), throwsA(isA<Exception>()));
+    expect(session.host!.plugins, isEmpty);
+
+    await install(privatePackage);
+    final ordinaryPackage = await package();
+    await ordinaryPackage.copy('${workspace.path}/ordinary.moduplugin');
+    await expectLater(
+        host.agentInstall('ordinary.moduplugin'), throwsA(isA<Exception>()));
+    await expectLater(host.agentUninstall(id), throwsA(isA<Exception>()));
+    expect(session.host!.manifestFor(id)!.capabilities,
+        contains('library:private'));
+    expect(PrivateLibrary.instance.active, isTrue);
   });
 
   test('disposing while startup awaits cache cannot revive a developer session',

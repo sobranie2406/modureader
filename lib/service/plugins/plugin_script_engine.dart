@@ -25,7 +25,9 @@ abstract class PluginScriptEngine {
 /// worker, with no DOM, native bridge or direct network access.
 class WebViewPluginScriptEngine implements PluginScriptEngine {
   WebViewPluginScriptEngine(
-      {this.maxMessageBytes = 64 * 1024, this.maxStartBytes}) {
+      {this.maxMessageBytes = 64 * 1024,
+      this.maxStartBytes,
+      this.captureDiagnostics = false}) {
     if (maxMessageBytes != 64 * 1024 && maxMessageBytes != 4 * 1024 * 1024) {
       throw ArgumentError.value(maxMessageBytes, 'maxMessageBytes');
     }
@@ -33,6 +35,7 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
   }
   final int maxMessageBytes;
   final int? maxStartBytes;
+  final bool captureDiagnostics;
   Future<void>? _disposing;
   AnxHeadlessWebView? _view;
   InAppWebViewController? _controller;
@@ -46,6 +49,21 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
   final _pendingJs = <Future<void>>{};
   String _diagnosticStage = 'idle';
   String get diagnosticStage => _diagnosticStage;
+
+  /// Package console output, oldest first. Developer diagnostics only.
+  final _console = <(String, String)>[];
+  int _consoleLines = 0;
+  static const int maxConsoleLines = 100;
+  static const Set<String> _consoleLevels = {
+    'log',
+    'info',
+    'warn',
+    'error',
+    'debug'
+  };
+
+  /// Console lines the package wrote, for the developer page and the agent.
+  List<(String, String)> get consoleLines => List.unmodifiable(_console);
 
   /// Codes a worker may report back. Anything else becomes 'execution', so a
   /// compromised or buggy script cannot invent a failure the UI would trust.
@@ -162,8 +180,7 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
             handlerName: handler,
             callback: (args) async {
               if (_disposed || _result.isCompleted) return null;
-              if (++_messages > 40 ||
-                  args.length != 1 ||
+              if (args.length != 1 ||
                   args.single is! String ||
                   (args.single as String).length > maxMessageBytes ||
                   utf8.encode(args.single as String).length > maxMessageBytes) {
@@ -174,6 +191,25 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
                 final message = jsonDecode(args.single as String);
                 if (message is! Map<String, dynamic>) {
                   throw const FormatException();
+                }
+                if (message['kind'] == 'log') {
+                  final level = message['level'], line = message['text'];
+                  if (captureDiagnostics &&
+                      _consoleLines < maxConsoleLines &&
+                      level is String &&
+                      _consoleLevels.contains(level) &&
+                      line is String) {
+                    _consoleLines++;
+                    _console.add((
+                      level,
+                      line.length > 2000 ? line.substring(0, 2000) : line
+                    ));
+                  }
+                  return null;
+                }
+                if (++_messages > 40) {
+                  _fail('invalid_message');
+                  return null;
                 }
                 if (message['kind'] == 'result') {
                   final value = message['value'];
@@ -216,13 +252,22 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
                 if (message['kind'] == 'error') {
                   // The worker names the code it was given; anything else is a
                   // script bug. Typed here so the runtime can log and report the
-                  // real cause instead of a blanket 'execution'.
-                  final code = message['code'];
+                  // real cause instead of a blanket 'execution'. The optional
+                  // detail is what makes a failure actionable for its author.
+                  final code = message['code'], detail = message['detail'];
+                  _diagnosticStage = 'worker_error';
                   _result.completeError(PluginScriptFailure(
                       code is String && _workerCodes.contains(code)
                           ? code
-                          : 'execution'));
-                  _diagnosticStage = 'worker_error';
+                          : 'execution',
+                      detail: captureDiagnostics &&
+                              detail is String &&
+                              detail.trim().isNotEmpty
+                          ? (detail.length > 400
+                              ? detail.substring(0, 400)
+                              : detail)
+                          : null,
+                      stage: 'worker'));
                   return null;
                 }
                 _fail('invalid_message');
@@ -240,7 +285,8 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
           'source': source,
           'input': input,
           'handler': handler,
-          'maxMessageBytes': maxMessageBytes
+          'maxMessageBytes': maxMessageBytes,
+          'captureDiagnostics': captureDiagnostics,
         }).replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
         if (maxStartBytes != null &&
             utf8.encode(payload).length > maxStartBytes!) {

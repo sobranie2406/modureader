@@ -348,7 +348,9 @@ class _PreviewHost extends PluginHost {
 
   @override
   Future<PluginInstallResult> install(File file,
-      {bool allowSameVersion = false, String? expectedSha256}) async {
+      {bool allowSameVersion = false,
+      String? expectedSha256,
+      bool resetDevelopmentPermissions = false}) async {
     expect(expectedSha256, previewResult.sha256);
     installs++;
     return PluginInstallResult(

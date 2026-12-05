@@ -933,9 +933,13 @@ class PluginHost extends ChangeNotifier {
   }
 
   Future<PluginInstallResult> install(File package,
-          {bool allowSameVersion = false, String? expectedSha256}) =>
+          {bool allowSameVersion = false,
+          String? expectedSha256,
+          bool resetDevelopmentPermissions = false}) =>
       _exclusive(() => _install(package,
-          allowSameVersion: allowSameVersion, expectedSha256: expectedSha256));
+          allowSameVersion: allowSameVersion,
+          expectedSha256: expectedSha256,
+          resetDevelopmentPermissions: resetDevelopmentPermissions));
 
   void _ensureSupportedCapabilities(PluginManifest manifest) {
     if (development &&
@@ -958,7 +962,9 @@ class PluginHost extends ChangeNotifier {
   }
 
   Future<PluginInstallResult> _install(File package,
-      {bool allowSameVersion = false, String? expectedSha256}) async {
+      {bool allowSameVersion = false,
+      String? expectedSha256,
+      bool resetDevelopmentPermissions = false}) async {
     _ensureUsable();
     if (!_initialized) await _initialize();
     final pkg = await _reader.read(package);
@@ -1013,7 +1019,10 @@ class PluginHost extends ChangeNotifier {
         final grants = development
             ? _developmentPermissionGrants
             : prefs.pluginPermissions;
-        final nextGrants = existing == null
+        final nextGrants = existing == null ||
+                (development &&
+                    resetDevelopmentPermissions &&
+                    existing.sha256 != pkg.sha256)
             ? (Map<String, Set<String>>.of(grants)..remove(manifest.id))
             : PluginPermissions.prune(grants, manifest);
         if (!development &&

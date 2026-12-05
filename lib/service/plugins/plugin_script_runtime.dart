@@ -137,8 +137,29 @@ const Map<String, String> kPluginMethodCapabilities = {
 };
 
 class PluginScriptFailure implements Exception {
-  const PluginScriptFailure(this.code);
+  const PluginScriptFailure(this.code,
+      {this.detail, this.stage, this.console = const []});
+
   final String code;
+
+  /// A short, developer-facing explanation, never shown in normal UI.
+  ///
+  /// Fixed codes are right for the user-facing snackbar, but a plugin author
+  /// staring at 'execution' has nothing to act on. The developer page and the
+  /// agent bridge read this; [PluginDeveloperLog] deliberately does not, so
+  /// script text never lands in the diagnostics list.
+  final String? detail;
+
+  /// Where the engine stopped, when the failure came from the engine.
+  final String? stage;
+
+  /// Package console output collected during this invocation, oldest first.
+  ///
+  /// Developer diagnostics only, and bounded by the engine. Carried on the
+  /// failure because the run is already over by the time an author wants to
+  /// know why.
+  final List<(String, String)> console;
+
   @override
   String toString() => 'PluginScriptFailure($code)';
 }
@@ -222,6 +243,7 @@ class PluginScriptRuntime with WidgetsBindingObserver {
     PluginHostApi? hostApi,
     bool Function()? isContextValid,
     PluginCancelToken? cancel,
+    void Function(List<(String, String)> lines)? onConsole,
   }) {
     final manifest = host.manifestFor(pluginId);
     final record = host.byId(pluginId);
@@ -259,7 +281,8 @@ class PluginScriptRuntime with WidgetsBindingObserver {
             WebViewPluginScriptEngine(
                 maxMessageBytes:
                     article ? maxArticleResultBytes : maxResultBytes,
-                maxStartBytes: article ? maxArticleInputBytes : null),
+                maxStartBytes: article ? maxArticleInputBytes : null,
+                captureDiagnostics: host.development && onConsole != null),
         pluginId,
         record.version,
         action.id,
@@ -279,8 +302,8 @@ class PluginScriptRuntime with WidgetsBindingObserver {
         _abort(job, 'cancelled');
       }
     });
-    unawaited(
-        _execute(pluginId, manifest, action, input, hostCall, hostApi, job));
+    unawaited(_execute(
+        pluginId, manifest, action, input, hostCall, hostApi, job, onConsole));
     return job.result.future;
   }
 
@@ -301,7 +324,8 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       Map<String, Object?> input,
       PluginHostCall? hostCall,
       PluginHostApi? hostApi,
-      _ScriptJob job) async {
+      _ScriptJob job,
+      void Function(List<(String, String)> lines)? onConsole) async {
     try {
       _check(id, job);
       final directory = host.paths.pluginDir(id);
@@ -372,8 +396,17 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       _bounded(payload, article ? maxArticleInputBytes : maxInputBytes);
       job.stage = 'execute';
       final readerOpen = action.surface == PluginScriptSurface.readerOpen;
+      final agentDebugging = host.development && onConsole != null;
       final result = await job.engine.execute(utf8.decode(bytes), payload,
-          onCall: (method, args) => (readerOpen &&
+          onCall: (method, args) => (agentDebugging &&
+                      !const {
+                        'permissions.status',
+                        'storage.list',
+                        'storage.read',
+                        'storage.write',
+                        'storage.remove'
+                      }.contains(method)) ||
+                  (readerOpen &&
                       !(const {
                             'reading.position',
                             'reading.applyPosition',
@@ -416,6 +449,13 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       }
       _diagnostic(id, action.id, 'result', 'completed',
           job.elapsed.elapsedMilliseconds);
+      // A successful run still needs its console output: a plugin author who
+      // logs a value to check it must not have to make the run fail to see it.
+      if (agentDebugging &&
+          job.engine is WebViewPluginScriptEngine &&
+          (job.engine as WebViewPluginScriptEngine).consoleLines.isNotEmpty) {
+        onConsole((job.engine as WebViewPluginScriptEngine).consoleLines);
+      }
       job.result.complete(result);
     } on PluginScriptFailure catch (error) {
       _completeFailure(job, error);
@@ -754,11 +794,23 @@ class PluginScriptRuntime with WidgetsBindingObserver {
 
   void _completeFailure(_ScriptJob job, PluginScriptFailure failure) {
     if (job.result.isCompleted) return;
-    job.result.completeError(failure);
     final engine = job.engine;
     final stage = job.stage == 'execute' && engine is WebViewPluginScriptEngine
         ? engine.diagnosticStage
         : job.stage;
+    // Carry the package's own console output across, so a developer sees what
+    // the script logged right up to the failure. The log list still records
+    // only the fixed code and stage.
+    if (engine is WebViewPluginScriptEngine &&
+        engine.captureDiagnostics &&
+        engine.consoleLines.isNotEmpty &&
+        failure.console.isEmpty) {
+      failure = PluginScriptFailure(failure.code,
+          detail: failure.detail,
+          stage: failure.stage,
+          console: engine.consoleLines);
+    }
+    job.result.completeError(failure);
     _logFailure(job.pluginId, job.version, job.actionId, failure.code, stage,
         job.elapsed.elapsedMilliseconds);
   }
