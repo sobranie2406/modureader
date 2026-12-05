@@ -99,6 +99,31 @@ void main() {
     expect(prefs.customCssSelection('C').index, 0);
   });
 
+  test('book style carries CSS through on, off and re-enable', () async {
+    await init();
+    final book = Prefs.forReading('A');
+    await prefs.saveCustomCssSelection(
+        const CustomCssSelection(index: 8, enabled: true, indices: [8, 9]));
+    await book.setUseBookReadingStyle(true);
+    expect(prefs.customCssSelection('A').activeIndices, [8, 9]);
+
+    await prefs.saveCustomCssSelection(
+        const CustomCssSelection(index: 10, enabled: false));
+    expect(prefs.customCssSelection('A').enabled, isTrue);
+    expect(prefs.customCssSelection('B').activeIndices, [10]);
+
+    await book.setUseBookReadingStyle(false);
+    expect(prefs.customCssScope('A'), isNull);
+    expect(prefs.customCssSelection('A').enabled, isFalse);
+    expect(prefs.customCssSelection('A').activeIndices, [10]);
+
+    await prefs.disableCustomCssSlots({9});
+    await prefs.initPrefs();
+    await Prefs.forReading('A').setUseBookReadingStyle(true);
+    expect(prefs.customCssSelection('A').activeIndices, [8]);
+    expect(prefs.customCssSelection('A').enabled, isTrue);
+  });
+
   test('default and follow-default do not overwrite explicit book settings',
       () async {
     await init();

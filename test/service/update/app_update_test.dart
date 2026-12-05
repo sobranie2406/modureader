@@ -99,9 +99,7 @@ void main() {
         () => isNewerRelease('1.0.9', 'not-a-version'), throwsFormatException);
   });
 
-  test(
-      'all nine release assets match process ABI; unsupported ABIs are refused',
-      () {
+  test('release assets match process ABI; unsupported ABIs are refused', () {
     for (final platform in ['android', 'windows', 'macos', 'linux']) {
       for (final arch in ['arm64', 'x64']) {
         expect(updateAssetName('1.0.9', platform, '${platform}_$arch'),
@@ -111,7 +109,29 @@ void main() {
     expect(updateAssetName('1.0.9', 'ios', 'ios_arm64'),
         'Modu-1.0.9-ios-arm64.ipa');
     expect(updateAssetName('1.0.9', 'ios', 'ios_x64'), isNull);
-    expect(updateAssetName('1.0.9', 'android', 'android_arm'), isNull);
+    expect(updateAssetName('1.0.9', 'android', 'android_arm'),
+        'Modu-1.0.9-android-armv7.apk');
+    final arm64 = releaseJson()['assets'][0] as Map<String, dynamic>;
+    final armv7 = {
+      ...arm64,
+      'name': 'Modu-1.0.9-android-armv7.apk',
+      'browser_download_url': (arm64['browser_download_url'] as String)
+          .replaceFirst('android-arm64', 'android-armv7'),
+    };
+    final both = {
+      ...releaseJson(),
+      'assets': [arm64, armv7]
+    };
+    expect(
+        UpdateRelease.parse(both, platform: 'android', abi: 'android_arm')
+            .asset
+            ?.name,
+        armv7['name']);
+    expect(
+        UpdateRelease.parse(both, platform: 'android', abi: 'android_arm64')
+            .asset
+            ?.name,
+        arm64['name']);
     expect(updateAssetName('1.0.9', 'linux', 'linux_riscv64'), isNull);
   });
 

@@ -200,8 +200,8 @@ class StyleWidgetState extends State<StyleWidget> {
               title: ModuStrings.text(context, '本书独立样式', 'Book-specific style'),
               description: ModuStrings.text(
                   context,
-                  '在本机单独保存这本书的字体、排版、翻页方式和配色背景。关闭后跟随全局样式，再次开启可恢复。',
-                  'Save fonts, layout, page turning and colours for this book on this device. Turn off to use the shared style, or turn on again to restore this one.'),
+                  '在本机单独保存这本书的字体、排版、翻页方式、配色背景和 CSS 模板选择。关闭后跟随全局样式，再次开启可恢复。',
+                  'Save fonts, layout, page turning, colours and CSS template selection for this book on this device. Turn off to use the shared style, or turn on again to restore this one.'),
             ),
             value: _stylePrefs.usesBookReadingStyle,
             onChanged: _switchingStyle ? null : _switchStyleScope,
@@ -752,7 +752,7 @@ class StyleWidgetState extends State<StyleWidget> {
   }
 
   Row fontSizeSlider() {
-    bool enabled = _enabled;
+    final enabled = !_document || !widget.documentSaving;
     return Row(
       children: [
         IconAndText(

@@ -333,6 +333,10 @@ class Prefs extends ChangeNotifier {
           for (final field in _styleKeys)
             if (prefs.containsKey(field)) field: prefs.get(field),
         };
+    final bookKey = key.substring(bookReadingStylePrefix.length);
+    if (_decodeBookCssSelection(_bookCustomCssSelections[bookKey]) == null) {
+      await saveCustomCssSelection(customCssSelection(), bookKey: bookKey);
+    }
     if (!await _saveBookStyleProfile({...profile, 'enabled': value})) {
       throw StateError('Could not save book reading style');
     }
@@ -3240,27 +3244,41 @@ class Prefs extends ChangeNotifier {
   bool hasBookCustomCssSelection(String bookKey) =>
       _bookCustomCssSelections[bookKey] is Map;
 
+  /// Books that have switched back to the shared style use its CSS too.
+  String? customCssScope(String? bookKey) =>
+      Prefs.forReading(bookKey)._bookStyleProfile?['enabled'] == false
+          ? null
+          : bookKey;
+
+  CustomCssSelection? _decodeBookCssSelection(Object? value) {
+    if (value is! Map || value['index'] is! int || value['enabled'] is! bool) {
+      return null;
+    }
+    final index = value['index'] as int;
+    if (index < 0 || index >= customCssProfileCount) return null;
+    return CustomCssSelection(
+        index: index,
+        enabled: value['enabled'] as bool,
+        indices: _validCssIndices(value['indices']));
+  }
+
   CustomCssSelection customCssSelection([String? bookKey]) {
+    final scope = customCssScope(bookKey);
+    if (scope != null) {
+      final local = _decodeBookCssSelection(_bookCustomCssSelections[scope]);
+      if (local != null) return local;
+    }
     final defaultIndex = prefs.getInt('customCssDefaultIndex') ?? 0;
-    var index = defaultIndex >= 0 && defaultIndex < customCssProfileCount
+    final index = defaultIndex >= 0 && defaultIndex < customCssProfileCount
         ? defaultIndex
         : 0;
-    var enabled = customCSSEnabled;
     List<int>? indices;
     try {
       final raw = prefs.getString('customCssDefaultIndices');
       if (raw != null) indices = _validCssIndices(jsonDecode(raw));
     } on FormatException {/* Use the legacy single selection. */}
-    final local = bookKey == null ? null : _bookCustomCssSelections[bookKey];
-    if (local is Map && local['index'] is int && local['enabled'] is bool) {
-      final candidate = local['index'] as int;
-      if (candidate >= 0 && candidate < customCssProfileCount) {
-        index = candidate;
-        enabled = local['enabled'] as bool;
-        indices = _validCssIndices(local['indices']);
-      }
-    }
-    return CustomCssSelection(index: index, enabled: enabled, indices: indices);
+    return CustomCssSelection(
+        index: index, enabled: customCSSEnabled, indices: indices);
   }
 
   List<int>? _validCssIndices(Object? value) {
@@ -3321,7 +3339,8 @@ class Prefs extends ChangeNotifier {
             selection.activeIndices.where((i) => !slots.contains(i)).toList()));
     final selections = _bookCustomCssSelections;
     for (final key in selections.keys.toList()) {
-      final local = customCssSelection(key);
+      final local = _decodeBookCssSelection(selections[key]);
+      if (local == null) continue;
       selections[key] = CustomCssSelection(
               index: local.index,
               enabled: local.enabled,
@@ -3349,7 +3368,10 @@ class Prefs extends ChangeNotifier {
               enabled: selection.enabled,
               indices: indices)
           .toJson();
-      await prefs.setString('bookCustomCssSelections', jsonEncode(selections));
+      if (!await prefs.setString(
+          'bookCustomCssSelections', jsonEncode(selections))) {
+        throw StateError('Could not save book CSS selection');
+      }
     }
     notifyListeners();
   }

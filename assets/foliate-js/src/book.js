@@ -428,6 +428,7 @@ const getCSS = ({ fontSize,
   writingMode,
   verticalRedFrame,
   ignoreBlankParagraphs,
+  publisherFontScale,
   backgroundImage,
   flow,
   customCSS,
@@ -494,6 +495,7 @@ const getCSS = ({ fontSize,
 
     html {
         --modu-align-pages: ${useBookStyles || customCSSEnabled || isPdf ? 0 : 1};
+        ${publisherFontScale ? `--modu-publisher-font-scale: ${publisherFontScale};` : ''}
         ${writingModeCSS}
         color: var(--modu-reader-font-color, ${fontColor}) !important;
         ${backgroundImageCSS}
@@ -1794,7 +1796,12 @@ const setStyle = (oldStyle) => {
   reader.view.renderer.setAttribute('bgimg-opacity', style.bgimgOpacity ?? 1)
   reader.view.renderer.setAttribute('bgimg-fit', style.bgimgFit ?? 'cover')
 
+  const fontSize = Number(style.fontSize)
   const newStyle = {
+    // Keep the default slider position at the publisher's original size.
+    publisherFontScale: style.useBookStyles && !isPdf && !reader.view.isFixedLayout &&
+      !reader.view.scannedImageDocument && Number.isFinite(fontSize)
+      ? Math.min(3, Math.max(.5, fontSize)) / 1.4 : null,
     ignoreBlankParagraphs: style.ignoreBlankParagraphs === true && !isPdf && !reader.view.isFixedLayout,
     verticalRedFrame: style.verticalRedFrame === true && !!style.verticalPageInsets,
     eInkMode: style.eInkMode,

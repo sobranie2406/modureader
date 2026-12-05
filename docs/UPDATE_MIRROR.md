@@ -2,7 +2,7 @@
 
 ## Release procedure
 
-For Modu 1.3.11 and later, verify all ten packages and their checksums before updating the mirror manifest.
+Verify all packages and their checksums before updating the mirror manifest. The full release contains eleven packages from 1.3.14. Versions 1.3.11–1.3.13 have ten.
 
 A single Update Source option controls both checking and downloading. Each fresh app launch starts with GitHub preferred. A GitHub check that fails because of connection, timeout, TLS/certificate or HTTP request errors falls back to the fixed HTTPS Gitee manifest and switches the source for the whole workflow:
 
@@ -12,11 +12,11 @@ https://gitee.com/sobranie2406/modureader/raw/master/updates/latest.json
 
 Successful GitHub checks use GitHub metadata and downloads. A check resolved through Gitee uses Gitee downloads. Changing the source clears pending release/download information and requires a fresh check; downloads never silently switch sources or combine responses from two sources.
 
-### Ten-package release matrix
+### Release package matrix
 
 | Platform | Architectures | Package |
 | --- | --- | --- |
-| Android | ARM64 only | APK |
+| Android | ARM64 and ARMv7 (32-bit, from 1.3.14) | APK |
 | iOS | ARM64 | IPA (unsigned; user signing required) |
 | macOS | ARM64, x64 | DMG |
 | Windows | ARM64, x64 | setup EXE |
@@ -24,7 +24,7 @@ Successful GitHub checks use GitHub metadata and downloads. A check resolved thr
 | Arch Linux, Ubuntu 24.04 and 26.04 (Ubuntu from 1.3.12) | x64 | AppImage |
 | HarmonyOS | ARM64 | Unsigned HAP; manual signing/installation |
 
-The update manifest lists nine packages. Download the HarmonyOS HAP from the release page. GitHub provides its digest in the release asset metadata. Android releases are ARM64 only.
+The update manifest lists ten packages from 1.3.14. Android uses the running app’s ABI to select the APK. Download the HarmonyOS HAP from the release page and verify it against the GitHub release asset digest.
 
 ### macOS browser downloads
 
@@ -42,8 +42,8 @@ Gitee synchronization is a required part of every requested stable Modu release,
 
 The mirror repository contains explanations, update manifests and release assets, not imported application source. The existing release policy allows cleanup of old Gitee application releases within the previously agreed scope; it still requires target checks, backups and integrity verification. Any tool-enforced approval or expansion of scope is handled separately. This guide does not itself perform those actions.
 
-1. Finish the stable GitHub release with all ten verified installers and corresponding source. Publish only installers as attachments.
-2. Delete the old Gitee application releases and assets before creating/uploading the new one. First confirm the ten new GitHub packages are complete, the old version remains downloadable from GitHub, and local originals for uploading are retained. Check each old release's repository, tag and assets, then confirm the release list is empty. Preserve Git tags, source, branches and the separate `modu-models` repository.
+1. Finish the stable GitHub release with all verified installers and corresponding source. Publish only installers as attachments.
+2. Delete the old Gitee application releases and assets before creating/uploading the new one. First confirm the new GitHub packages are complete, the old version remains downloadable from GitHub, and local originals for uploading are retained. Check each old release's repository, tag and assets, then confirm the release list is empty. Preserve Git tags, source, branches and the separate `modu-models` repository.
 3. Upload only the same-version, same-name, byte-identical installers to Gitee. Use the original packages verified in GitHub Actions.
 4. Verify every public, anonymous Gitee download, redirect, byte length and SHA-256 against GitHub's asset `digest`. Mirror installer URLs follow `https://gitee.com/sobranie2406/modureader/releases/download/v<version>/<installer-name>`.
 5. Generate the manifest from the GitHub Release API JSON: `python3 scripts/release/update_manifest.py github-release.json`. The script prints JSON; it neither uploads nor modifies the repository.
@@ -75,4 +75,4 @@ After a release, the following opt-in check verifies public metadata redirects a
 flutter test test/service/update/app_update_mirror_live_test.dart --dart-define=MODU_VERIFY_UPDATE_MIRROR=true
 ```
 
-Verify the SHA-256 of all ten public installers separately.
+Verify the SHA-256 of each public installer.

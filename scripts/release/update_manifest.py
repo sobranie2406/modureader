@@ -24,6 +24,8 @@ def create_manifest(release):
         if platform != "android" or arch == "arm64"
     } | {f"Modu-{version}-ios-arm64.ipa"}
     appimage = f"Modu-{version}-linux-x64.AppImage"
+    if tuple(map(int, version.split("."))) >= (1, 3, 14):
+        names.add(f"Modu-{version}-android-armv7.apk")
     assets = []
     seen = set()
     for asset in release.get("assets", []):
@@ -43,7 +45,7 @@ def create_manifest(release):
         assets.append(dict(name=name, state="uploaded", size=size,
                            digest=digest.lower(), browser_download_url=url))
     if not names <= seen:
-        raise ValueError("All eight verified platform installers are required")
+        raise ValueError("Missing required verified platform installers")
     return dict(modu_update_schema=1, tag_name=tag, draft=False,
                 prerelease=False,
                 body=release.get("body") if isinstance(release.get("body"), str) else "",

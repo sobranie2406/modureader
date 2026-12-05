@@ -16,14 +16,15 @@ def validate(directory, tag, include_harmony=False, targets='all'):
             if platform == 'android' and arch == 'x64':
                 continue
             key = 'android' if platform == 'android' else f'{platform}-{arch}'
-            packages[key] = f'Modu-{version}-{platform}-{arch}{extension}'
-    packages['ios'] = f'Modu-{version}-ios-arm64.ipa'
+            packages[key] = {f'Modu-{version}-{platform}-{arch}{extension}'}
+    packages['android'].add(f'Modu-{version}-android-armv7.apk')
+    packages['ios'] = {f'Modu-{version}-ios-arm64.ipa'}
     if include_harmony:
-        packages['harmony'] = f'Modu-{version}-harmony-arm64.hap'
+        packages['harmony'] = {f'Modu-{version}-harmony-arm64.hap'}
     selected = list(packages) if targets == 'all' else [t.strip() for t in targets.split(',')]
     if not selected or any(t not in packages for t in selected) or len(set(selected)) != len(selected):
         raise ValueError('Invalid release targets')
-    expected = {packages[t] for t in selected}
+    expected = set().union(*(packages[t] for t in selected))
     if 'linux-x64' in selected:
         expected.add(f'Modu-{version}-linux-x64.AppImage')
     files = {p.name for p in Path(directory).iterdir() if p.is_file()}

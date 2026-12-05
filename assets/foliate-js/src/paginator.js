@@ -2,7 +2,7 @@ import { fitMobileImages, fitStandaloneCover } from './mobile-image-fit.js'
 import { measureVerticalPages } from './vertical-pagination.js'
 import { touchPageDirection } from './touch-paging.js'
 import { createPageCurl } from './page-curl.js'
-import { waitForReaderFonts, clearReaderFontFallback } from './reader-font-ready.js'
+import { waitForReaderFonts, clearReaderFontFallback, applyPublisherFontScale } from './reader-font-ready.js'
 import { captureBookFontFamilies } from './reader-fonts.js'
 import { prepareReaderFontWeight } from './reader-font-weight.js'
 import { SectionWindowCache } from './section-window-cache.js'
@@ -344,11 +344,10 @@ class View {
           const preparing = Date.now()
           this.#coverImage = doc.body.hasAttribute?.('data-modu-standalone-cover')
             ? doc.body.querySelector('img, svg') : null
-          afterLoad?.(doc)
-
-          // it needs to be visible for Firefox to get computed style
+          // The reader applies styles before measuring the frame.
           this.#iframe.style.visibility = 'hidden'
           this.#iframe.style.display = 'block'
+          afterLoad?.(doc)
           const { vertical, rtl, writingMode } = getDirection(doc)
           this.#iframe.style.display = 'none'
 
@@ -2383,13 +2382,7 @@ export class Paginator extends HTMLElement {
       if (oldView) oldView.element.inert = true
       const view = this.#createView()
       const afterLoad = doc => {
-        if (doc.head) {
-          const $styleBefore = doc.createElement('style')
-          doc.head.prepend($styleBefore)
-          const $style = doc.createElement('style')
-          doc.head.append($style)
-          this.#styleMap.set(doc, [$styleBefore, $style])
-        }
+        this.#styleDocument(doc)
         onLoad?.({ doc, index })
       }
       const beforeRender = this.#beforeRender.bind(this)
@@ -2458,6 +2451,7 @@ export class Paginator extends HTMLElement {
       prepareVerticalRuledProse(doc, this.#styles)
       if (pair[0].textContent !== before) pair[0].textContent = before
       if (pair[1].textContent !== after) pair[1].textContent = after
+      applyPublisherFontScale(doc, this.#styles)
       return true
     }
     return false
@@ -2804,6 +2798,7 @@ export class Paginator extends HTMLElement {
       prepareVerticalRuledProse(this.#view.document, styles)
       if ($beforeStyle.textContent !== before) $beforeStyle.textContent = before
       if ($style.textContent !== after) $style.textContent = after
+      applyPublisherFontScale(this.#view.document, styles)
     }
 
     this.#applyBackground()

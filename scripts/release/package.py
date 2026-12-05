@@ -7,7 +7,7 @@ import shutil
 import struct
 import subprocess
 import zipfile
-from verify_mobile import verify_android_apk, verify_apple_bundle
+from verify_mobile import ANDROID_ABIS, verify_android_apk, verify_apple_bundle
 from bundle_models import verify_archive, verify_directory
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,8 +79,17 @@ def notices(folder, platform, appimage=False):
 
 
 def package(platform, arch, version, appimage=False):
-    if platform == 'android' and arch != 'arm64':
+    if platform == 'android' and arch == 'x64':
         raise ValueError('Android x64 is an internal test target, not a release artifact')
+    allowed = {
+        'android': ('arm64', 'armv7'),
+        'ios': ('arm64',),
+        'linux': ('x64', 'arm64'),
+        'macos': ('x64', 'arm64'),
+        'windows': ('x64', 'arm64'),
+    }
+    if arch not in allowed[platform]:
+        raise ValueError(f'Unsupported release architecture: {platform} {arch}')
     runtime = wpe_prefix = None
     if appimage:
         if (platform, arch) != ('linux', 'x64'):
@@ -97,7 +106,7 @@ def package(platform, arch, version, appimage=False):
         raise RuntimeError(f"Refusing to overwrite existing staging folder: {stage}")
     stage.mkdir(parents=True)
     if platform == "android":
-        abi = {"arm64": "arm64-v8a", "x64": "x86_64"}[arch]
+        abi, _ = ANDROID_ABIS[arch]
         apk = ROOT / f"build/app/outputs/flutter-apk/app-{abi}-release.apk"
         verify_android_apk(apk, arch)
         with zipfile.ZipFile(apk) as archive:
@@ -112,7 +121,7 @@ def package(platform, arch, version, appimage=False):
         # Gradle must have signed the APK; verify it, do not silently ship debug.
         sdk = Path(os.environ["ANDROID_HOME"])
         apksigner = sorted((sdk / "build-tools").glob("*/apksigner"))[-1]
-        run(str(apksigner.parent / 'zipalign'), '-c', '-P', '16', '4', str(apk))
+        run(str(apksigner.parent / 'zipalign'), '-c', '-P', '4' if arch == 'armv7' else '16', '4', str(apk))
         result = run(str(apksigner), "verify", "--verbose", "--print-certs", str(apk))
         expected = (ROOT / "docs/android-signing-certificate.sha256").read_text().strip()
         fingerprints = [line.rsplit(":", 1)[1].strip().lower() for line in result.splitlines()
@@ -178,7 +187,7 @@ def package(platform, arch, version, appimage=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=["macos", "windows", "linux", "android", "ios"])
-    parser.add_argument("arch", choices=["x64", "arm64"])
+    parser.add_argument("arch", choices=["x64", "arm64", "armv7"])
     parser.add_argument('--appimage', action='store_true', help='Package a Linux x64 AppImage build')
     args = parser.parse_args()
     version = next(line.split(":", 1)[1].strip().split("+")[0] for line in (ROOT / "pubspec.yaml").read_text().splitlines() if line.startswith("version:"))
