@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
@@ -118,11 +120,18 @@ class SaveImg {
       'x-icon' || 'vnd.microsoft.icon' => 'ico',
       final value => value,
     };
-    final safeName = String.fromCharCodes(name
-        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f\x7f]'), '_')
-        .runes
-        .take(55));
-    final fileName = '$safeName.$type';
+    final safeName = StringBuffer();
+    var nameBytes = 0;
+    final sanitized =
+        name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f\x7f]'), '_');
+    for (final rune in sanitized.runes.take(55)) {
+      final character = String.fromCharCode(rune);
+      nameBytes += utf8.encode(character).length;
+      if (nameBytes > 104) break;
+      safeName.write(character);
+    }
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final fileName = '${safeName}_$timestamp.$type';
     try {
       final sdkInt = (await DeviceInfoPlugin().androidInfo).version.sdkInt;
       if (sdkInt < 29 && !await requestStoragePer()) return false;
@@ -179,7 +188,7 @@ class SaveImg {
         "Modu_${name}_${DateTime.now().toString().replaceAll(RegExp(r'[- :]'), '').split('.').first}";
     switch (AnxPlatform.type) {
       case AnxPlatformEnum.android:
-        return await androidImgSaver(img, extension, picName);
+        return await androidImgSaver(img, extension, 'Modu_$name');
       case AnxPlatformEnum.linux:
       case AnxPlatformEnum.windows:
       case AnxPlatformEnum.macos:

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/utils/save_img.dart';
@@ -62,10 +64,33 @@ void main() {
     });
     messenger.setMockMethodCallHandler(album, (call) async {
       expect(call.method, 'save');
-      expect(call.arguments, {'fileName': '书_卷_一.webp', 'image': bytes});
+      expect(call.arguments['fileName'], matches(r'^书_卷_一_\d+\.webp$'));
+      expect(call.arguments['image'], bytes);
       return true;
     });
     expect(await SaveImg.androidImgSaver(bytes, 'WEBP', '书:卷/一'), isTrue);
+  });
+
+  test('Android preserves the timestamp when truncating a long book title',
+      () async {
+    androidVersion(37);
+    final names = <String>[];
+    messenger.setMockMethodCallHandler(album, (call) async {
+      names.add(call.arguments['fileName'] as String);
+      return true;
+    });
+    final bytes = Uint8List.fromList([1]);
+    final title = List.filled(60, '📖').join();
+
+    expect(await SaveImg.androidImgSaver(bytes, 'png', 'Modu_$title'), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+    expect(await SaveImg.androidImgSaver(bytes, 'png', 'Modu_$title'), isTrue);
+
+    expect(names.toSet(), hasLength(2));
+    for (final name in names) {
+      expect(name, matches(RegExp(r'^Modu_📖+_\d+\.png$', unicode: true)));
+      expect(utf8.encode(name).length, lessThanOrEqualTo(128));
+    }
   });
 
   test('Android reports a gallery exception as a failed save and can retry',

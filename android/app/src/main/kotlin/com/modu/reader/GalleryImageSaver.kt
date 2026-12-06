@@ -58,7 +58,13 @@ internal object GalleryImageSaver {
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: throw IOException("Cannot create image")
+        val uri = try {
+            resolver.insert(collection, values)
+        } catch (_: IllegalArgumentException) {
+            // Let MediaStore pick its default image directory if it rejects our album path.
+            values.remove(MediaStore.Images.Media.RELATIVE_PATH)
+            resolver.insert(collection, values)
+        } ?: throw IOException("Cannot create image")
         try {
             val stream = resolver.openOutputStream(uri) ?: throw IOException("Cannot open image")
             stream.use { it.write(image) }
