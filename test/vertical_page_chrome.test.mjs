@@ -155,3 +155,49 @@ test('optional blank paragraph handling keeps text, anchors and intentional sing
   assert.equal(doc.body.lastChild, source);
   dom.window.close();
 });
+
+test('blank blocks collapse after headings and paragraphs in both writing directions', async () => {
+  const {prepareVerticalRuledProse} = await import(`data:text/javascript;base64,${Buffer.from(rulesCode).toString('base64')}`);
+  const {createRequire} = await import('node:module');
+  const {JSDOM} = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+  const attr = 'data-modu-blank-paragraph';
+  const style = '[data-modu-blank-paragraph] { display: none !important; }';
+  for (const writingMode of ['horizontal-tb', 'vertical-rl']) {
+    const blocks = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(tag =>
+      `<section><${tag}>章題</${tag}><br/>　<!-- --> <span>&#160;</span><br />　　彈指通神<br /> <br/>老門子<br/>高翔</section>`).join('');
+    const dom = new JSDOM(`<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml">
+      <head><style>body { writing-mode: ${writingMode}; }</style></head><body>
+      ${blocks}<p class="blank"><br /><br /></p><div class="blank">&#160;　</div>
+      <div class="blank"><p>　</p><div><br/></div></div>
+      <div class="ornament"></div><div><span id="target">　</span></div>
+      <div><img src="plate.jpg" alt="插圖"/></div><div class="stanza">甲<br/><br/>乙</div>
+      </body></html>`, {contentType: 'application/xhtml+xml'});
+    const {document: doc} = dom.window;
+    const original = doc.body.textContent;
+    prepareVerticalRuledProse(doc, '');
+    assert.equal(doc.querySelectorAll(`[${attr}]`).length, 0);
+
+    prepareVerticalRuledProse(doc, style);
+    const sheet = doc.querySelector('style');
+    const before = sheet.textContent;
+    sheet.textContent += style;
+    for (const section of doc.querySelectorAll('section')) {
+      const breaks = [...section.querySelectorAll('br')];
+      assert.deepEqual(breaks.map(br => br.hasAttribute(attr)), [true, true, false, true, false]);
+    }
+    for (const block of doc.querySelectorAll('.blank')) {
+      assert.equal(dom.window.getComputedStyle(block).display, 'none');
+    }
+    assert.equal(doc.querySelectorAll(`.ornament[${attr}], .stanza [${attr}], div:has(> #target)[${attr}], div:has(> img)[${attr}]`).length, 0);
+    assert.equal(doc.body.textContent, original);
+
+    // Restoring the publisher spacing only removes the reader CSS.
+    sheet.textContent = before;
+    prepareVerticalRuledProse(doc, '');
+    assert.notEqual(dom.window.getComputedStyle(doc.querySelector('.blank')).display, 'none');
+    doc.querySelector('.blank').textContent = '重新加入正文';
+    prepareVerticalRuledProse(doc, style);
+    assert.equal(doc.querySelector('.blank').hasAttribute(attr), false);
+    dom.window.close();
+  }
+});

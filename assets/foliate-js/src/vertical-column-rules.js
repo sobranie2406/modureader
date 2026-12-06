@@ -1,5 +1,5 @@
 // Classify publisher paragraph spacing without moving chapter nodes or anchors.
-// CSS consumes the markers only in reader-styled, vertically ruled chapters.
+// The reader styles consume these markers without deleting publisher markup.
 export function prepareVerticalRuledProse(doc, styles) {
   if (!doc?.body) return;
   const ruled = String(styles).includes('--modu-ruled-margin');
@@ -9,21 +9,40 @@ export function prepareVerticalRuledProse(doc, styles) {
     '[role="separator"],[role="doc-footnote"],[epub\\:type~="verse"],[epub\\:type~="poem"],' +
     '.poem,.poetry,.verse,.stanza';
   if (collapseBlanks) {
-    const protectedContent = protectedLayout + ',code,ruby,svg,math,a,[role],.translated-text';
-    for (const el of doc.body.querySelectorAll('p,br')) {
+    const marker = 'data-modu-blank-paragraph';
+    const protectedContent = protectedLayout +
+      ',code,ruby,svg,math,a,[role],[aria-label],[aria-labelledby],[title],.translated-text';
+    const emptyText = node => node.nodeType === 8 ||
+      (node.nodeType === 3 && !node.textContent.trim());
+    const inlineSpacer = node => node.nodeType === 1 &&
+      !node.matches('[id],[class],[style],[role],[title],[aria-label],[aria-labelledby]') &&
+      (node.localName === 'br' ||
+        (node.localName === 'span' && [...node.childNodes].every(child =>
+          emptyText(child) || inlineSpacer(child))));
+    // Classify children first so enclosing spacer divs collapse with their contents.
+    for (const block of [...doc.body.querySelectorAll('p,div')].reverse()) {
+      const blank = !block.id && !block.closest(protectedContent) &&
+        (block.localName === 'p' || block.hasChildNodes() || !block.matches('[class],[style]')) &&
+        [...block.childNodes].every(node => emptyText(node) || inlineSpacer(node) ||
+          (node.nodeType === 1 && node.matches(`p[${marker}],div[${marker}]`)));
+      block.toggleAttribute(marker, blank);
+    }
+    const blockBoundary = 'p,div,h1,h2,h3,h4,h5,h6,section,article,blockquote,figure,hr,ul,ol,table';
+    const adjacent = (br, direction) => {
+      let node = br[direction];
+      while (node && (emptyText(node) || (node.localName === 'span' && inlineSpacer(node) &&
+          !node.querySelector('br')))) node = node[direction];
+      return node;
+    };
+    for (const br of doc.body.querySelectorAll('br')) {
       let blank = false;
-      if (!el.id && !el.closest(protectedContent)) {
-        if (el.localName === 'p') {
-          blank = !el.textContent.trim() &&
-            !el.querySelector(':not(br):not(span),[id],[role],[style],[class]');
-        } else {
-          let prev = el.previousSibling;
-          while (prev && (prev.nodeType === 8 ||
-              (prev.nodeType === 3 && !prev.textContent.trim()))) prev = prev.previousSibling;
-          blank = prev?.localName === 'br';
-        }
+      if (!br.id && !br.closest(protectedContent) && !br.closest(`[${marker}]:not(br)`)) {
+        const prev = adjacent(br, 'previousSibling');
+        // An inline run needs one break. At a block boundary both breaks are empty lines.
+        blank = prev?.localName === 'br' ||
+          ((!prev || prev.matches?.(blockBoundary)) && adjacent(br, 'nextSibling')?.localName === 'br');
       }
-      el.toggleAttribute('data-modu-blank-paragraph', !!blank);
+      br.toggleAttribute(marker, !!blank);
     }
   }
   if (!ruled) return;
