@@ -5,6 +5,7 @@ import './transient-scrollbar.js'
 import { attachPdfZoomInput } from './pdf-zoom-input.js'
 
 const GAP = 16, MAX_FRAMES = 7, MAX_BASE_PIXELS = 8388608
+const SCAN_PREVIEW_DPR = 1.5
 
 // Sliding, bounded DOM window. Prepending/removing pages compensates scrollTop;
 // an iframe is inserted at its final position before its src is assigned.
@@ -116,9 +117,9 @@ export class PdfScrollReader {
         this.baseController.abort()
         this.scrollbars?.forEach(bar => bar.update())
         clearTimeout(this.timer)
-        this.detailGeneration++
+        this.cancelDetail()
     }
-    async load({ page, panel }, before = null) {
+    async load({ page, panel }, before = null, preload = false) {
         const started = performance.now(), signal = this.baseController.signal
         const available = () => !this.destroyed && !signal.aborted
         const section = this.book.sections[page]
@@ -127,6 +128,8 @@ export class PdfScrollReader {
         const e = await this.createFrame(page, src, this.element, before)
         try {
             if (!available()) throw new DOMException('Reader closed', 'AbortError')
+            // A hidden iframe still contributes overflow until its preview is ready.
+            Object.assign(e.element.style, { width: '0px', height: '0px', overflow: 'hidden' })
             Object.assign(e.iframe.style, { display: 'block', width: `${e.width}px`, height: `${e.height}px` })
             if (!section.loadFrame) {
                 const doc = e.iframe.contentDocument
@@ -141,22 +144,27 @@ export class PdfScrollReader {
                     {hideWatermarks: this.view.display?.hideWatermarks, active: available, signal})
             e.crop = e.regions[e.panel]
             if (!e.crop) throw new Error('Invalid PDF panel')
-            await this.prepareBase(e, signal)
+            await this.prepareBase(e, signal, preload)
             if (!available()) throw new DOMException('Reader closed', 'AbortError')
             this.budget.record(performance.now() - started)
             return e
         } catch (error) { this.dispose(e); throw error }
     }
-    async prepareBase(e, signal = this.baseController.signal) {
+    async prepareBase(e, signal = this.baseController.signal, preload = false) {
         if (e.nativeText || !this.book.sections[e.index].loadFrame) return
-        const key = JSON.stringify([e.crop, this.view.enhancement, this.view.display?.hideWatermarks])
+        const doc = e.iframe.contentDocument
+        const scanPreview = preload && this.book.scrollRegionRenderer &&
+            doc.querySelector('.textLayer')?.textContent.trim() === ''
+        const density = devicePixelRatio || 1
+        const dpr = scanPreview ? Math.min(SCAN_PREVIEW_DPR, density) : density
+        const view = preload ? { ...this.view, zoom: 1 } : this.view
+        const key = JSON.stringify([e.crop, view.enhancement, view.display?.hideWatermarks, dpr, view.zoom])
         if (e.baseKey === key) return
         const bounds = this.bounds()
         const plan = scrollPagePlan({ pageWidth: e.width, pageHeight: e.height,
             width: Math.max(1, (this.element.clientWidth || bounds.width) - 12),
-            height: Math.max(1, bounds.height), crop: e.crop, view: this.view })
-        const dpr = devicePixelRatio || 1
-        // Backing pixels stay bounded at 8MP even at high zoom; detail uses visible regions.
+            height: Math.max(1, bounds.height), crop: e.crop, view })
+        // A prefetched page needs a screen-sized base; sharpen visible regions at rest.
         const result = await (this.book.scrollRegionRenderer ?? this.book.readingRegionRenderer).render({
             page: e.index, region: e.crop, enhancement: this.view.enhancement,
             hideWatermarks: this.view.display?.hideWatermarks,
@@ -166,7 +174,7 @@ export class PdfScrollReader {
         if (this.destroyed || signal.aborted) throw new DOMException('Reader closed', 'AbortError')
         let url = URL.createObjectURL(result.blob)
         try {
-            const img = e.iframe.contentDocument.querySelector('[data-document-base]') ?? e.iframe.contentDocument.querySelector('img')
+            const img = doc.querySelector('[data-document-base]') ?? doc.querySelector('img')
             img.src = url
             Object.assign(img.style, {position: 'absolute', left: `${e.crop.x * e.width}px`,
                 top: `${e.crop.y * e.height}px`, width: `${e.crop.width * e.width}px`, height: `${e.crop.height * e.height}px`})
@@ -257,6 +265,9 @@ export class PdfScrollReader {
         if (!this.active || this.destroyed || ![dx, dy].every(Number.isFinite)) return false
         this.element.scrollLeft += dx
         this.element.scrollTop += dy
+        // The DOM scroll event will report this same movement again.
+        this.programmaticLeft = this.element.scrollLeft
+        this.programmaticTop = this.element.scrollTop
         this.changed(true)
         return true
     }
@@ -392,7 +403,7 @@ export class PdfScrollReader {
         if (!target || this.blocked.has(direction) || !this.trim(direction)) return false
         let e
         try {
-            e = await this.load(target, direction < 0 ? this.entries[0].element : null)
+            e = await this.load(target, direction < 0 ? this.entries[0].element : null, true)
             if (!this.active || this.destroyed) return false
             const current = this.current, oldTop = current?.element.getBoundingClientRect().top
             direction > 0 ? this.entries.push(e) : this.entries.unshift(e)
@@ -413,22 +424,28 @@ export class PdfScrollReader {
         if (this.neighborTask) return this.neighborTask
         if (!this.active || this.destroyed || !this.canPrepare()) return Promise.resolve()
         this.extending = true
+        const travel = this.direction
         this.neighborTask = Promise.resolve().then(async () => {
             // Prepare the direction of travel first, including tall pages whose
             // next page lies outside the old two-screen loading threshold.
-            for (const direction of [this.direction, -this.direction]) {
-                for (let n = 0; n < MAX_FRAMES && this.active && !this.destroyed && this.canPrepare(); n++) {
+            for (const direction of [travel, -travel]) {
+                for (let n = 0; n < MAX_FRAMES && this.active && !this.destroyed &&
+                    this.canPrepare() && this.direction === travel; n++) {
                     const current = this.entries.indexOf(this.current), edge = direction > 0 ? this.entries.at(-1) : this.entries[0]
                     if (!edge || current < 0) break
                     const count = direction > 0 ? this.entries.length - current - 1 : current
-                    const wanted = direction === this.direction ? this.budget.ahead : 1
+                    const wanted = direction === travel ? this.budget.ahead : 1
                     const covered = direction > 0 ? edge.element.offsetTop + edge.plan.height >= this.element.scrollTop + this.bounds().height * 2
                         : edge.element.offsetTop <= this.element.scrollTop - this.bounds().height
                     if (count >= wanted && covered) break
                     if (!await this.extend(direction)) break
                 }
             }
-        }).finally(() => { this.extending = false; this.neighborTask = null })
+        }).finally(() => {
+            this.extending = false
+            this.neighborTask = null
+            if (this.direction !== travel) return this.ensureNeighbors()
+        })
         return this.neighborTask
     }
     async retry() {
@@ -457,8 +474,9 @@ export class PdfScrollReader {
         this.recordPending ||= record
         // Load neighbours during a gesture; only expensive raster refinement
         // and persistence wait for the short idle window.
+        this.cancelDetail()
         void this.ensureNeighbors()
-        this.detailGeneration++
+        const generation = this.detailGeneration
         clearTimeout(this.timer)
         this.timer = setTimeout(() => {
             const record = this.recordPending
@@ -469,13 +487,21 @@ export class PdfScrollReader {
                 this.onRelocate(record ? 'viewport' : 'layout')
                 this.reportedLocation = location
             }
-            void this.refreshDetail()
-            void this.ensureNeighbors()
+            void this.ensureNeighbors().then(() => {
+                if (generation === this.detailGeneration) return this.refreshDetail()
+            })
         }, 100)
     }
+    cancelDetail() {
+        this.detailGeneration++
+        this.detailController?.abort()
+        this.detailController = null
+    }
     async refreshDetail() {
-        const generation = ++this.detailGeneration
-        const active = () => this.active && !this.destroyed && this.canPrepare() && generation === this.detailGeneration
+        this.cancelDetail()
+        this.detailController = new AbortController()
+        const { signal } = this.detailController
+        const active = () => this.active && !this.destroyed && this.canPrepare() && !signal.aborted
         for (const e of this.entries) {
             if (!active()) return
             if (e.nativeText) continue
@@ -495,7 +521,7 @@ export class PdfScrollReader {
                     height: region.height * e.height * e.plan.scale * dpr }
                 const key = JSON.stringify(request)
                 if (e.detailKey === key) continue
-                const result = await this.book.readingRegionRenderer.render(request)
+                const result = await this.book.readingRegionRenderer.render(request, { signal })
                 if (!active() || !this.entries.includes(e)) return
                 url = URL.createObjectURL(result.blob)
                 const img = e.iframe.contentDocument.createElement('img')

@@ -262,6 +262,9 @@ test('PDF scroll decodes the backing raster after it replaces the empty image', 
         const frame = await create(...args);
         frame.iframe.contentDocument.querySelector('img').decode = async function () {
             if (!this.src.startsWith('blob:')) throw new DOMException('Loading error', 'EncodingError');
+            assert.equal(frame.element.style.width, '0px');
+            assert.equal(frame.element.style.height, '0px');
+            assert.equal(frame.element.style.overflow, 'hidden');
             decoded.push(this.src);
         };
         return frame;
@@ -269,6 +272,100 @@ test('PDF scroll decodes the backing raster after it replaces the empty image', 
     try {
         assert.equal(await h.flow.open(0, 0), true);
         assert.deepEqual(decoded, [h.flow.entries[0].baseUrl]);
+        assert.equal(h.flow.entries[0].element.style.width, `${h.flow.entries[0].plan.width}px`);
+    } finally { h.close(); }
+});
+
+test('scan prefetch uses a smaller fit-sized base and sharpens only its visible region', async () => {
+    const h = harness();
+    h.bounds.width = 390;
+    const { rendered } = nativePdf(h);
+    const oldDpr = globalThis.devicePixelRatio;
+    globalThis.devicePixelRatio = 3;
+    const create = h.flow.createFrame, details = [];
+    h.flow.createFrame = async (...args) => {
+        const frame = await create(...args);
+        frame.iframe.contentDocument.querySelector('.textLayer').replaceChildren();
+        return frame;
+    };
+    h.book.readingRegionRenderer.render = async request => {
+        details.push(request);
+        return { blob: new Blob(['detail']) };
+    };
+    try {
+        h.flow.view.zoom = 2;
+        await h.flow.open(5, 0);
+        h.flow.activate();
+        await h.flow.ensureNeighbors();
+        const current = h.flow.current;
+        const next = h.flow.entries.find(e => e.index === 6);
+        assert.ok(next.baseRaster.width < current.baseRaster.width / 2);
+        near(rendered.find(request => request.page === 6).width, (h.bounds.width - 12) * 1.5);
+        assert.equal(next.zoom, 2);
+        h.flow.pan(0, next.element.offsetTop - h.flow.element.scrollTop);
+        await h.flow.refreshDetail();
+        const detail = details.find(request => request.page === 6);
+        assert.ok(detail);
+        assert.ok(detail.region.width < next.crop.width);
+        assert.ok(detail.region.height < next.crop.height);
+        assert.ok(next.detail);
+    } finally { h.close(); globalThis.devicePixelRatio = oldDpr; }
+});
+
+test('reversing direction puts the newly approaching page first after the in-flight preview', async () => {
+    const h = harness();
+    const { frames } = nativePdf(h);
+    const render = h.book.scrollRegionRenderer.render;
+    let started, finish;
+    const pending = new Promise(resolve => { started = resolve; });
+    h.book.scrollRegionRenderer.render = async (request, options) => {
+        if (request.page === 21) {
+            await new Promise(resolve => { finish = resolve; started(); });
+        }
+        return render(request, options);
+    };
+    try {
+        await h.flow.open(20, 0);
+        h.flow.budget = new PdfRenderBudget({ hardwareConcurrency: 8, deviceMemory: 8 });
+        for (let i = 0; i < 3; i++) h.flow.budget.record(20);
+        h.flow.activate();
+        const prefetch = h.flow.ensureNeighbors();
+        await pending;
+        h.flow.pan(0, -40);
+        finish();
+        await prefetch;
+        assert.equal(h.flow.direction, -1);
+        assert.deepEqual(frames.slice(0, 3), [20, 21, 19]);
+    } finally { h.close(); }
+});
+
+test('moving cancels an in-flight refinement and does not process the DOM scroll event twice', async () => {
+    const h = harness();
+    nativePdf(h);
+    h.flow.ensureNeighbors = async () => {};
+    let complete, signal;
+    h.book.readingRegionRenderer.render = (_, options) => {
+        signal = options.signal;
+        return new Promise(resolve => { complete = resolve; });
+    };
+    try {
+        await h.flow.open(0, 0);
+        h.flow.activate();
+        h.flow.resize({...h.flow.view, zoom: 2});
+        const page = h.flow.current;
+        const pending = h.flow.refreshDetail();
+        assert.equal(signal.aborted, false);
+        let changes = 0;
+        const changed = h.flow.changed.bind(h.flow);
+        h.flow.changed = record => { changes++; changed(record); };
+        h.flow.pan(0, 50);
+        h.flow.element.dispatchEvent(new dom.window.Event('scroll'));
+        assert.equal(changes, 1);
+        assert.equal(signal.aborted, true);
+        complete({ blob: new Blob(['late']) });
+        await pending;
+        assert.equal(page.detail, undefined);
+        assert.ok(page.baseUrl);
     } finally { h.close(); }
 });
 
