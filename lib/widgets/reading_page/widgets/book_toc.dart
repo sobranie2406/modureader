@@ -1,4 +1,5 @@
 import 'package:modu_reader/models/toc_item.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/page/book_player/epub_player.dart';
 import 'package:modu_reader/providers/book_toc.dart';
 import 'package:flutter/material.dart';
@@ -244,9 +245,11 @@ class _BookTocState extends ConsumerState<BookToc> {
 
     final selectedKeys = currentPath.map(_keyForItem).toSet();
     final currentState = widget.epubPlayerKey.currentState;
+    final numbering = currentState?.isPdfDocument == true ? currentState!.pdfNumbering.value : null;
     final currentProgress = currentState == null
         ? ''
-        : '${currentState.chapterCurrentPage} / ${currentState.chapterTotalPages}';
+        : currentState.currentPdfPageLabel ??
+            '${currentState.chapterCurrentPage} / ${currentState.chapterTotalPages}';
 
     var locatingButton = IconButton(
       icon: const Icon(Icons.my_location),
@@ -273,6 +276,11 @@ class _BookTocState extends ConsumerState<BookToc> {
             return TocItemWidget(
               tocItem: tocItem,
               depth: entry.depth,
+              label: tocItem.href.startsWith('pdf-page:') && numbering != null
+                  ? ModuStrings.text(context, '第 ${numbering.labelAt(tocItem.startPage)} 页',
+                      'Page ${numbering.labelAt(tocItem.startPage)}') : tocItem.label,
+              pageLabel: numbering?.hasLabels == true && tocItem.startPage > 0
+                  ? numbering!.labelAt(tocItem.startPage) : null,
               isExpanded: entry.isExpanded,
               isSelected: isSelected,
               showProgress: isCurrentLeaf,
@@ -297,6 +305,8 @@ class TocItemWidget extends StatelessWidget {
   const TocItemWidget({
     super.key,
     required this.tocItem,
+    this.label,
+    this.pageLabel,
     required this.depth,
     required this.isExpanded,
     required this.isSelected,
@@ -307,6 +317,7 @@ class TocItemWidget extends StatelessWidget {
   });
 
   final TocItem tocItem;
+  final String? label, pageLabel;
   final int depth;
   final bool isExpanded;
   final bool isSelected;
@@ -369,7 +380,7 @@ class TocItemWidget extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                tocItem.label.trim(),
+                                (label ?? tocItem.label).trim(),
                                 style: labelStyle,
                               ),
                               if (showProgress)
@@ -389,7 +400,7 @@ class TocItemWidget extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          tocItem.percentage,
+                          pageLabel ?? tocItem.percentage,
                           style: percentageStyle,
                         ),
                       ],

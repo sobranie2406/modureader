@@ -150,4 +150,25 @@ void main() {
     });
     expect(store.read('a')['enabled'], true);
   });
+
+  test('per-book page breaks survive concurrent viewport writes and reset',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = PdfReadingStateStore(prefs);
+    final breaks = [
+      {'page': 23, 'style': 'decimal', 'start': 1}
+    ];
+    await Future.wait([
+      store.savePageBreaks('book', breaks),
+      store.saveView('book', const PdfReadingView(zoom: 2)),
+    ]);
+    final reopened = PdfReadingStateStore(prefs);
+    expect(reopened.readPageBreaks('book'), breaks);
+    expect(reopened.readView('book').zoom, 2);
+    expect(reopened.readPageBreaks('other'), isNull);
+    await reopened.savePageBreaks('book', []);
+    expect(reopened.readPageBreaks('book'), isEmpty);
+    await reopened.savePageBreaks('book', null);
+    expect(reopened.readPageBreaks('book'), isNull);
+  });
 }

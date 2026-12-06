@@ -53,6 +53,8 @@ import 'document_saved_text_actions.dart';
 import '../common/app_scroll_behavior.dart';
 import 'document_reader_surface.dart';
 import 'progress_widget.dart';
+import 'pdf_page_dialogs.dart';
+import 'package:modu_reader/models/pdf_page_numbering.dart';
 import 'reader_settings_scroll_view.dart';
 import 'package:modu_reader/models/reader_progress.dart';
 
@@ -427,8 +429,10 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
   void openToolsMenu() => _openMenu('tools');
   Future<void> readerAction(String action) => _action(action);
   Widget progressPanel() => ListenableBuilder(
-      listenable: _panels,
+      listenable: Listenable.merge([_panels, _pdfNumbering]),
       builder: (context, _) => ReadingProgressControls(
+          currentPageLabel: _pdfNumbering?.value.hasLabels == true
+              ? _pdfNumbering?.value.labelAt((_navigationPage ?? 0) + 1) : null,
           progress: ReaderProgress(
               chapterTitle: chapter,
               currentChapter: 1,
@@ -1474,7 +1478,19 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
         : _readingController.text;
   }
 
+  ValueNotifier<PdfPageNumbering>? get _pdfNumbering {
+    final player = epubPlayerKey.currentState;
+    return player?.isPdfDocument == true ? player!.pdfNumbering : null;
+  }
+
   Future<void> _jumpToPage() async {
+    final numbering = _pdfNumbering?.value;
+    if (numbering != null) {
+      final target = await showPdfPageJump(context,
+          numbering: numbering, page: (_navigationPage ?? 0) + 1, total: _total);
+      if (mounted && target != null) await goToPage(target - 1);
+      return;
+    }
     final input = TextEditingController(text: '${(_navigationPage ?? 0) + 1}');
     final target = await showReaderDialog<int>(
         context: context,
@@ -2453,7 +2469,15 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
                 message: t('跳转原书页码', 'Go to original page'),
                 child: TextButton(
                     onPressed: _busy || _total == 0 ? null : _jumpToPage,
-                    child: Text('${(_navigationPage ?? 0) + 1} / $_total'))),
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_pdfNumbering]),
+                      builder: (context, _) {
+                        final page = (_navigationPage ?? 0) + 1;
+                        final numbering = _pdfNumbering?.value;
+                        return Text(numbering?.hasLabels == true
+                            ? numbering!.labelAt(page) : '$page / $_total');
+                      },
+                    ))),
             IconButton(
                 key: const ValueKey('reflow-next'),
                 iconSize: 36,

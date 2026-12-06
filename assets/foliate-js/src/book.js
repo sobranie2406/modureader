@@ -2030,18 +2030,24 @@ window.getDocumentReflowInfo = async (page, config, enabled, imageEpub, hideWate
   if (!active()) throw new DOMException('Document changed', 'AbortError')
   return {...info, region, hideWatermarks}
 }
+window.getPdfPageNumbering = async () => {
+  const book = reader?.view?.book
+  return await book?.detectPageNumbering?.() ?? {}
+}
 window.renderPdfRegion = async request => {
   const book = reader?.view?.book, session = pdfRegionSession
-  const source = request.source === 'epub' ? await getEpubImageSource() : book?.regionRenderer
+  const thumbnail = request.source === 'pdf-thumbnail'
+  const source = thumbnail ? book?.thumbnailRenderer
+    : request.source === 'epub' ? await getEpubImageSource() : book?.regionRenderer
   if (!source) throw new Error('PDF region preview unavailable')
-  const result = await source.render(request)
+  const result = await source.render(thumbnail ? { page: request.page, width: 160, height: 220 } : request)
   const dataUrl = await new Promise((resolve, reject) => {
     const fileReader = new FileReader()
     fileReader.onload = () => resolve(fileReader.result)
     fileReader.onerror = () => reject(fileReader.error)
     fileReader.readAsDataURL(result.blob)
   })
-  if (session !== pdfRegionSession || book !== reader?.view?.book)
+  if ((!thumbnail && session !== pdfRegionSession) || book !== reader?.view?.book)
     throw new DOMException('PDF preview closed', 'AbortError')
   return { dataUrl, page: result.page, width: result.width, height: result.height,
     ...(result.cropDetection ? {cropDetection:result.cropDetection} : {}) }

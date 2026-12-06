@@ -3,6 +3,7 @@ import { createPdfAnalysis } from './document-analysis.js'
 import { PageResourceCache, boundedRenderScale } from './page-resource-cache.js'
 import { createPdfRegionRenderer, createDocumentCanvas, encodeDocumentCanvas } from './pdf-region-renderer.js'
 import { extractPdfText } from './document-text-extraction.js'
+import { detectPdfPageNumbering } from './pdf-page-numbering.js'
 
 const compatiblePDFCSS = css => globalThis.CSS?.supports?.('selector(:is(*))')
   ? css : css.replace(/:is\(/g, ':-webkit-any(')
@@ -605,6 +606,7 @@ export const makePDF = async file => {
         highResolution: true,
     })
     book.cropRegionRenderer = createPdfRegionRenderer(pdf)
+    book.thumbnailRenderer = createPdfRegionRenderer(pdf)
 
     const info = (await pdf.getMetadata())?.info
     book.metadata = {
@@ -649,6 +651,7 @@ export const makePDF = async file => {
         book.readingRegionRenderer.clear()
         book.scrollRegionRenderer.clear()
         book.cropRegionRenderer.clear()
+        book.thumbnailRenderer.clear()
     }
     book.sections = Array.from({ length: pdf.numPages }).map((_, i) => ({
         id: i,
@@ -714,5 +717,11 @@ export const makePDF = async file => {
         }
     }
     await locateTOC(book.toc)
+    let numbering
+    book.detectPageNumbering = () => {
+        const generation = resourceGeneration
+        return numbering ??= detectPdfPageNumbering(pdf,
+            outline?.length ? book.toc : [], () => generation === resourceGeneration)
+    }
     return book
 }

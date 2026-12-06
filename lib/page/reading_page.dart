@@ -2427,6 +2427,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                   ),
                   child: SafeArea(
                     child: TocWidget(
+                      isPdf: _book.filePath.toLowerCase().endsWith('.pdf'),
                       epubPlayerKey: epubPlayerKey,
                       hideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
                       closeDrawer: () {

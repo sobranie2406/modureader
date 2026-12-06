@@ -58,6 +58,7 @@ import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/models/reading_rules.dart';
 import 'package:modu_reader/models/search_result_model.dart';
 import 'package:modu_reader/models/toc_item.dart';
+import 'package:modu_reader/models/pdf_page_numbering.dart';
 import 'package:modu_reader/models/reader_progress.dart';
 import 'package:modu_reader/page/book_player/image_viewer.dart';
 import 'package:modu_reader/page/home_page.dart';
@@ -496,6 +497,59 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
   bool get isPdfDocument => widget.book.filePath.toLowerCase().endsWith('.pdf');
   final documentReadingMode = ValueNotifier(DocumentReadingMode.standard);
+  final pdfNumbering = ValueNotifier(const PdfPageNumbering());
+  final pdfAutomaticNumbering = ValueNotifier<PdfPageNumbering?>(null);
+  List<PdfPageBreak>? pdfPageBreaks;
+  bool _pdfNumberingLoaded = false;
+
+  String? get currentPdfPageLabel =>
+      isPdfDocument && currentChapter > 0 && pdfNumbering.value.hasLabels
+          ? pdfNumbering.value.labelAt(currentChapter)
+          : null;
+
+  String get displayChapterTitle {
+    final label = currentPdfPageLabel;
+    if (label != null && chapterHref.startsWith('pdf-page:')) {
+      return ModuStrings.text(context, '第 $label 页', 'Page $label');
+    }
+    return chapterTitle;
+  }
+
+
+  void _updatePdfNumbering() {
+    pdfNumbering.value = pdfPageBreaks == null
+        ? pdfAutomaticNumbering.value ?? const PdfPageNumbering()
+        : PdfPageNumbering(breaks: pdfPageBreaks!);
+    setState(() {});
+  }
+
+  Future<void> _loadPdfNumbering() async {
+    if (_pdfNumberingLoaded || !_readerReady || totalChapters < 1) return;
+    _pdfNumberingLoaded = true;
+    final store = PdfReadingStateStore(Prefs().prefs);
+    pdfPageBreaks =
+        PdfPageBreak.read(store.readPageBreaks(cssBookKey), totalChapters);
+    _updatePdfNumbering();
+    Map<String, dynamic> data;
+    try {
+      data = await _pdfPreviewCall(
+          'return await window.getPdfPageNumbering();', {});
+    } catch (_) {
+      data = {};
+    }
+    if (!mounted) return;
+    pdfAutomaticNumbering.value = PdfPageNumbering.automatic(data, totalChapters);
+    if (pdfPageBreaks == null) _updatePdfNumbering();
+  }
+
+  Future<void> savePdfPageBreaks(List<PdfPageBreak>? breaks) async {
+    await PdfReadingStateStore(Prefs().prefs).savePageBreaks(
+        cssBookKey, breaks?.map((entry) => entry.toJson()).toList());
+    if (!mounted) return;
+    pdfPageBreaks = breaks;
+    _updatePdfNumbering();
+  }
+
   final pdfZoom = ValueNotifier<double>(1);
 
   void _updatePdfZoom(double value) {
@@ -2548,6 +2602,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             _readerReady = true;
             _readerLoadFailed = false;
           });
+          if (isPdfDocument) unawaited(_loadPdfNumbering());
           _configureEinkPreferences();
           _configureOcrPrecache();
           readingPageKey.currentState?.refreshDocumentReaderActivity();
@@ -2637,6 +2692,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           chapterTotalPages = location['chapterTotalPages'] ?? 0;
           currentChapter = location['currentChapter'] ?? 0;
           totalChapters = location['totalChapters'] ?? 0;
+          if (isPdfDocument) unawaited(_loadPdfNumbering());
           bookCurrentPage = location['bookCurrentPage'] ?? 0;
           bookTotalPages = location['bookTotalPages'] ?? 0;
           bookmarkExists = location['bookmark']['exists'] ?? false;
@@ -3337,6 +3393,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     pdfZoom.dispose();
     _translationModes.dispose();
     readingProgress.dispose();
+    pdfNumbering.dispose();
+    pdfAutomaticNumbering.dispose();
     _batteryLevel.dispose();
     _syncRefreshRetry?.cancel();
     _scrollDebounceTimer?.cancel();
@@ -3471,16 +3529,16 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
     Widget getWidget(ReadingInfoEnum readingInfoEnum, TextStyle textStyle) {
       final chapterTitleWidget = Text(
-        chapterTitle.isEmpty ? widget.book.title : chapterTitle,
+        chapterTitle.isEmpty ? widget.book.title : displayChapterTitle,
         style: textStyle,
       );
 
       final chapterProgressWidget = Text(
-        readingProgress.value.chapterProgress,
+        currentPdfPageLabel ?? readingProgress.value.chapterProgress,
         style: textStyle,
       );
       final chapterPageProgressWidget = Text(
-        readingProgress.value.chapterPageProgress,
+        currentPdfPageLabel ?? readingProgress.value.chapterPageProgress,
         style: textStyle,
       );
 
@@ -3521,9 +3579,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           return bookProgressWidget;
         case ReadingInfoEnum.bookPageProgress:
           return Text(
-              bookTotalPages > 0
+              currentPdfPageLabel ?? (bookTotalPages > 0
                   ? '${(bookCurrentPage + 1).clamp(1, bookTotalPages)}/$bookTotalPages'
-                  : '—',
+                  : '—'),
               style: textStyle);
         case ReadingInfoEnum.battery:
           return batteryWidget();

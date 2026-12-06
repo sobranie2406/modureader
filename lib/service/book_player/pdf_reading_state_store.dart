@@ -31,6 +31,11 @@ class PdfReadingStateStore {
   Future<void> setEnabled(String bookKey, bool enabled) =>
       _update(bookKey, {'enabled': enabled, 'position': null, 'cfi': null});
 
+  Object? readPageBreaks(String bookKey) => read(bookKey)['pageBreaks'];
+
+  Future<void> savePageBreaks(String bookKey, List<Map<String, dynamic>>? breaks) =>
+      _update(bookKey, {'pageBreaks': breaks});
+
   PdfReadingView readView(String bookKey) {
     try {
       return PdfReadingView.fromJson(read(bookKey)['view']);

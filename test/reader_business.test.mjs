@@ -277,3 +277,49 @@ test('an imported percentage resumes through the same section mapping as a reade
   for (const malformed of ['1.3', '-0.1', 'Infinity', '0.5x', ''])
     assert.equal(view.resolveNavigation('modu-fraction:' + malformed), undefined)
 })
+
+test('PDF page numbering uses embedded labels, then outline destinations', async () => {
+  const { detectPdfPageNumbering } = await loadSource('pdf-page-numbering.js')
+  const embedded = ['a', 'i', 'ii', '1', '2']
+  assert.deepEqual(await detectPdfPageNumbering({
+    numPages: 5, getPageLabels: async () => embedded,
+  }), { labels: embedded })
+  assert.deepEqual(await detectPdfPageNumbering({
+    numPages: 40, getPageLabels: async () => null,
+  }, [
+    { label: '目　录', startPage: 17 },
+    { label: '序言', startPage: 21 },
+    { label: '第一章', startPage: 23 },
+  ]), { contentsStart: 17, bodyStart: 23 })
+})
+
+test('printed PDF contents can span pages before the first real chapter', async () => {
+  const { detectPdfPageNumbering } = await loadSource('pdf-page-numbering.js')
+  const source = pages => ({
+    numPages: pages.length,
+    getPage: async page => ({
+      getTextContent: async () => ({
+        items: pages[page - 1].map(str => ({ str, hasEOL: true })),
+      }),
+    }),
+  })
+  assert.deepEqual(await detectPdfPageNumbering(source([
+    ['Foreword'],
+    ['Table of Contents', 'Chapter 1 Introduction ........ 1', 'Chapter 2 ........ 19'],
+    ['Chapter 3 ........ 41', 'Chapter 4 ........ 63'],
+    [],
+    ['Chapter 1', 'Introduction'],
+  ])), { contentsStart: 2, bodyStart: 5 })
+  assert.deepEqual(await detectPdfPageNumbering(source([
+    ['Foreword'],
+    ['目 錄', '开篇 1', '小镇 13', '远方 36'],
+    ['旧事 29', '后记 80'],
+    ['开篇', '这是目录里的第一个章节'],
+  ])), { contentsStart: 2, bodyStart: 4 })
+  assert.deepEqual(await detectPdfPageNumbering(source([
+    [], ['Chapter 1'], ['There is no printed table of contents'],
+  ])), {})
+  assert.deepEqual(await detectPdfPageNumbering(source([
+    ['Contents'], ['Chapter 1 ........ 1', 'Chapter 2 ........ 41'],
+  ])), {})
+})
