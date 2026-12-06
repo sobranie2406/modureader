@@ -21,6 +21,31 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
   });
+  test(
+      'gallery bridge accepts integer-valued numbers and rejects invalid indices',
+      () {
+    for (final count in [127, 127.0]) {
+      final index =
+          ImageGalleryIndex.fromBridge({'count': count, 'initialIndex': 10.0});
+      expect([index.count, index.initialIndex], [127, 10]);
+    }
+    for (final payload in [
+      null,
+      {'count': 0, 'initialIndex': 0},
+      {'count': 127, 'initialIndex': 127},
+      {'count': 127, 'initialIndex': -1},
+      {'count': 127, 'initialIndex': 10.5},
+      {'count': 127.5, 'initialIndex': 10},
+      {'count': 127, 'initialIndex': '10'},
+      {'count': double.infinity, 'initialIndex': 10},
+      {'count': 127, 'initialIndex': double.nan},
+      {'count': 9007199254740992, 'initialIndex': 10},
+    ]) {
+      expect(
+          () => ImageGalleryIndex.fromBridge(payload), throwsFormatException);
+    }
+  });
+
   testWidgets('starts at sixth image and swipes to both neighbors',
       (tester) async {
     final loaded = <int>[];
@@ -28,7 +53,8 @@ void main() {
         home: ImageViewer(
       image: pixel,
       bookName: 'Test',
-      loadIndex: () async => const ImageGalleryIndex(10, 5),
+      loadIndex: () async =>
+          ImageGalleryIndex.fromBridge({'count': 10.0, 'initialIndex': 5.0}),
       loadImage: (index) async {
         loaded.add(index);
         return pixel;

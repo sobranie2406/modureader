@@ -16,6 +16,24 @@ class ImageGalleryIndex {
   final int count;
   final int initialIndex;
   const ImageGalleryIndex(this.count, this.initialIndex);
+
+  factory ImageGalleryIndex.fromBridge(Object? value) {
+    if (value is Map) {
+      final count = value['count'], index = value['initialIndex'];
+      // WKWebView can return integer-valued JavaScript numbers as doubles.
+      if (count is num &&
+          index is num &&
+          count >= 1 &&
+          count <= 9007199254740991 &&
+          count == count.truncateToDouble() &&
+          index >= 0 &&
+          index < count &&
+          index == index.truncateToDouble()) {
+        return ImageGalleryIndex(count.toInt(), index.toInt());
+      }
+    }
+    throw const FormatException('Invalid gallery index');
+  }
 }
 
 class ImageViewer extends StatefulWidget {

@@ -2967,12 +2967,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
                           'return await window.bookImageGalleryIndex(token);',
                       arguments: {'token': token},
                     );
-                    final value = result?.value;
-                    if (result?.error != null || value is! Map) {
+                    if (result == null || result.error != null) {
                       throw StateError('Image index unavailable');
                     }
-                    return ImageGalleryIndex(
-                        value['count'] as int, value['initialIndex'] as int);
+                    return ImageGalleryIndex.fromBridge(result.value);
                   },
             loadImage: (index) async {
               final result = await controller.callAsyncJavaScript(
