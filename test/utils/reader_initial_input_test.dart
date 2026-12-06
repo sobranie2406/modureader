@@ -46,6 +46,7 @@ void main() {
         .queryParameters['style']!);
     expect(initial('A'), containsPair('fontPath', 'device:First book'));
     expect(initial('A'), containsPair('fontSize', titleSize));
+    expect(initial('A'), containsPair('hyphenate', true));
     expect(initial('A')['scrollPagePercent'], 95);
     expect(initial('A')['verticalRedFrame'], isTrue);
     expect(initial('A')['englishFontPath'], isNull);

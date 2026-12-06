@@ -5,10 +5,75 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 const { JSDOM } = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
 const source = await readFile(new URL('../assets/foliate-js/src/text-page-layout.js', import.meta.url), 'utf8');
-const { pageLineOffsets, preparePageRuns, alignPaginatedText, resetPageAlignment, fitTextLineSpacing, fittedLineHeight, safeScrollOffset, settledScrollOffset, lineAlignedOffset, prepareScrollLines, invalidateScrollLines } =
+const { pageLineOffsets, preparePageRuns, prepareEnglishHyphenation, alignPaginatedText, resetPageAlignment, fitTextLineSpacing, fittedLineHeight, safeScrollOffset, settledScrollOffset, lineAlignedOffset, prepareScrollLines, invalidateScrollLines } =
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const cfiSource = await readFile(new URL('../assets/foliate-js/src/epubcfi.js', import.meta.url), 'utf8');
 const CFI = await import(`data:text/javascript;base64,${Buffer.from(cfiSource).toString('base64')}`);
+
+test('hyphenation measures whole-word lines before justifying and skips short or nearly full lines', () => {
+  const dom = new JSDOM(`<html lang="en" style="--modu-english-hyphens:1"><body>
+    <p id="room" lang="en" data-end="91" style="text-align:justify!important">economic interdependence</p>
+    <p id="boundary" lang="en" data-end="92" style="text-align:justify!important">economic interdependence</p>
+    <p id="full" lang="en" data-end="93" style="text-align:justify!important">economic interdependence</p>
+    <p id="short" lang="en" data-end="70" style="text-align:justify!important">economic waited</p>
+    <p id="short-half" lang="en" data-end="70" style="text-align:justify!important">economic interdependence</p>
+    <p id="link" lang="en" data-end="70" style="text-align:justify!important">economic <a>interdependence</a></p>
+    <p id="foreign" lang="fr" data-end="70" style="text-align:justify!important">economic interdependence</p>
+  </body></html>`);
+  const { document:doc } = dom.window;
+  const rect = (left, right, top, bottom) => ({left, right, top, bottom,
+    width:right-left, height:bottom-top});
+  dom.window.Element.prototype.getClientRects = function() {
+    if (this.localName === 'p') return [rect(0,100,0,80)];
+    if (!this.__moduPageRun) return [];
+    const block = this.closest('p');
+    const end = Number(block.dataset.end);
+    if (this.textContent === 'economic') return [rect(0,end,0,15)];
+    if (this.hasAttribute('data-modu-hyphen'))
+      return [rect(end+1,100,0,15),rect(0,50,25,40)];
+    return [rect(0,88,25,40)];
+  };
+  dom.window.Range.prototype.getClientRects = function() {
+    return this.startContainer.parentElement.closest('p').id === 'short-half'
+      ? [rect(90,100,0,15),rect(0,12,25,40)] : [rect(0,10,0,15)];
+  };
+  const original = doc.body.textContent;
+  prepareEnglishHyphenation(doc);
+  assert.deepEqual([...doc.querySelectorAll('[data-modu-hyphen]')].map(run => run.closest('p').id),
+    ['room','boundary']);
+  assert.equal(doc.querySelector('#room').style.getPropertyValue('text-align'), 'justify');
+  assert.equal(doc.querySelector('#room').style.getPropertyPriority('text-align'), 'important');
+  assert.equal(doc.body.textContent, original);
+  resetPageAlignment(doc);
+  doc.querySelector('#room').dataset.end = '95';
+  prepareEnglishHyphenation(doc);
+  assert.deepEqual([...doc.querySelectorAll('[data-modu-hyphen]')].map(run => run.closest('p').id),
+    ['boundary']);
+  dom.window.close();
+});
+
+test('a first break cannot cause an adjacent line to end with another automatic hyphen', () => {
+  const dom = new JSDOM('<html lang="en" style="--modu-english-hyphens:1"><p style="text-align:justify">economic interdependence example configuration resumes</p>');
+  const doc = dom.window.document;
+  const {runs} = preparePageRuns(doc);
+  const words = runs.filter(run => run.textContent.trim());
+  const marked = run => run.hasAttribute('data-modu-hyphen');
+  const rect = (left, right, top, height = 15) => ({left, right, top, bottom:top+height,
+    width:right-left, height});
+  doc.querySelector('p').getClientRects = () => [rect(0,100,0,150)];
+  for (const [i, run] of words.entries()) {
+    run.getClientRects = () => {
+      if (i === 1 && marked(run)) return [rect(61,100,0),rect(0,20,25)];
+      if (i === 2 && marked(words[1])) return [rect(25,55,25)];
+      if (i === 3 && marked(run)) return [rect(59,100,25),rect(0,40,50)];
+      return [rect(0,60,25*i)];
+    };
+  }
+  dom.window.Range.prototype.getClientRects = () => [rect(0,10,0)];
+  prepareEnglishHyphenation(doc);
+  assert.deepEqual(words.filter(marked).map(run => run.textContent), ['interdependence']);
+  dom.window.close();
+});
 
 test('full pages align both edges; final page keeps natural gaps', () => {
   for (const count of [10, 15, 25]) {

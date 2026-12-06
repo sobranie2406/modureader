@@ -7,6 +7,9 @@ const excluded = 'script, style, template, table, pre, ruby, math, svg, figure, 
 const noteSelector = 'sup, sub, [role="doc-noteref"], [epub\\:type~="noteref"], img[zy-footnote], img.epub-footnote, img.epub-footnote1'
 const isNote = el => el.closest(noteSelector)
 const runStyle = 'display:inline!important;position:relative!important;top:0px!important;padding:0!important;margin:0!important;border:0!important;font:inherit!important;'
+const hyphenAttribute = 'data-modu-hyphen'
+const hyphenProse = 'p, li, blockquote, dd, div'
+const hyphenThreshold = .08
 
 // Moving glyphs independently separates publisher decorations from their text.
 function publisherBlocks(doc) {
@@ -84,6 +87,8 @@ export function resetPageAlignment(doc) {
   spacingStyles.delete(doc)
   const state = documents.get(doc)
   if (!state) return
+  for (const run of state.hyphenated ?? []) run.removeAttribute(hyphenAttribute)
+  state.hyphenated = []
   for (const run of state.runs)
     if (run.style.top !== '0px' || run.style.getPropertyPriority('top') !== 'important')
       run.style.setProperty('top', '0px', 'important')
@@ -92,6 +97,132 @@ export function resetPageAlignment(doc) {
       if (value) el.style.setProperty(name, value, priority)
       else el.style.removeProperty(name)
     }
+}
+
+function naturalProseLines({ block, runs, endInset }) {
+  const fragments = [...block.getClientRects()]
+  const lines = []
+  for (const run of runs) {
+    const rects = [...run.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0)
+    for (const rect of rects) {
+      const middle = (rect.top + rect.bottom) / 2
+      const fragment = fragments.find(box => rect.left >= box.left - 1 && rect.left < box.right &&
+        middle >= box.top && middle <= box.bottom)
+      if (!fragment) return []
+      let line = lines.at(-1)
+      if (line?.fragment !== fragment || middle <= line.top || middle >= line.bottom) {
+        line = { fragment, top: rect.top, bottom: rect.bottom, left: rect.left,
+          end: fragment.right - endInset, parts: [] }
+        lines.push(line)
+      }
+      line.parts.push({ run, right: rect.right, fragments: rects.length })
+    }
+  }
+  return lines
+}
+
+const enoughUnusedWidth = (line, right) =>
+  line.end > line.left && (line.end - right) / (line.end - line.left) >= hyphenThreshold
+const longEnglishWord = run => /^\p{Script=Latin}{10,}$/u.test(run.textContent) &&
+  !run.closest('a, code, kbd, samp') && run.matches(':lang(en)')
+
+// Compare unexpanded line geometry, then let the platform dictionary pick the break.
+function hyphenCandidates(paragraph) {
+  const lines = naturalProseLines(paragraph)
+  const candidates = new Set()
+  let last = -2
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const line = lines[i]
+    const next = lines[i + 1].parts[0]
+    if (i === last + 1 || next.fragments !== 1 ||
+        !enoughUnusedWidth(line, line.parts.at(-1).right) ||
+        !longEnglishWord(next.run)) continue
+    candidates.add(next.run)
+    last = i
+  }
+  return candidates
+}
+
+function hasReadableHalves(run) {
+  const text = run.firstChild
+  if (text?.nodeType !== 3 || text.nextSibling) return false
+  const range = run.ownerDocument.createRange()
+  const letters = [...text.data]
+  const onOneLine = (start, end) => {
+    range.setStart(text, start)
+    range.setEnd(text, end)
+    return [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0).length === 1
+  }
+  return onOneLine(0, letters.slice(0, 4).join('').length) &&
+    onOneLine(text.length - letters.slice(-4).join('').length, text.length)
+}
+
+function actualHyphens(paragraph, candidates) {
+  const lines = naturalProseLines(paragraph)
+  const retained = new Set()
+  let last = -2
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const line = lines[i], tail = line.parts.at(-1), before = line.parts.at(-2)
+    if (!before || i === last + 1 || tail.fragments !== 2 ||
+        !candidates.has(tail.run) || lines[i + 1].parts[0].run !== tail.run ||
+        !enoughUnusedWidth(line, before.right) || !hasReadableHalves(tail.run)) continue
+    retained.add(tail.run)
+    last = i
+  }
+  return retained
+}
+
+export function prepareEnglishHyphenation(doc) {
+  const view = doc.defaultView
+  if (!doc.body || view.getComputedStyle(doc.documentElement)
+    .getPropertyValue('--modu-english-hyphens').trim() !== '1' || !doc.querySelector(':lang(en)')) return
+  const state = preparePageRuns(doc)
+  if (!state) return
+  const groups = new Map()
+  for (const run of state.runs) {
+    if (!run.textContent.trim()) continue
+    const block = run.closest(hyphenProse)
+    if (!block) continue
+    if (!groups.has(block)) groups.set(block, [])
+    groups.get(block).push(run)
+  }
+
+  const paragraphs = []
+  for (const [block, runs] of groups) {
+    if (!block.matches(':lang(en)') || !runs.some(longEnglishWord) || block.querySelector(
+      `${hyphenProse}, br, img, svg, ruby, math, sup, sub, [data-modu-text-filter], .translated-text`)) continue
+    const style = view.getComputedStyle(block)
+    if (style.textAlign !== 'justify' || style.direction === 'rtl' || runs.length < 2) continue
+    const endInset = (parseFloat(style.paddingRight) || 0) + (parseFloat(style.borderRightWidth) || 0)
+    paragraphs.push({ block, runs, endInset, alignment: block.style.getPropertyValue('text-align'),
+      priority: block.style.getPropertyPriority('text-align') })
+  }
+
+  try {
+    for (const { block } of paragraphs) block.style.setProperty('text-align', 'start', 'important')
+    const prepared = paragraphs.map(paragraph => ({ paragraph, candidates: hyphenCandidates(paragraph) }))
+      .filter(({ candidates }) => candidates.size)
+    for (const { candidates } of prepared)
+      for (const run of candidates) run.setAttribute(hyphenAttribute, '')
+    for (const item of prepared) item.retained = actualHyphens(item.paragraph, item.candidates)
+    for (const { candidates, retained } of prepared)
+      for (const run of candidates)
+        if (!retained.has(run)) run.removeAttribute(hyphenAttribute)
+
+    // Dropping an earlier break can shift later lines. Fall back to whole words
+    // in a paragraph if the remaining breaks no longer meet the same rules.
+    const unstable = prepared.filter(({ paragraph, candidates, retained }) =>
+      retained.size && retained.size !== candidates.size &&
+      actualHyphens(paragraph, retained).size !== retained.size)
+    for (const { retained } of unstable) {
+      for (const run of retained) run.removeAttribute(hyphenAttribute)
+      retained.clear()
+    }
+    state.hyphenated = prepared.flatMap(({ retained }) => [...retained])
+  } finally {
+    for (const { block, alignment, priority } of paragraphs)
+      block.style.setProperty('text-align', alignment, priority)
+  }
 }
 
 export function fittedLineHeight(requested, glyphHeight, viewport) {

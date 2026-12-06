@@ -112,7 +112,7 @@ String generateUrl(
     'bottomMargin': bookStyle.bottomMargin,
     'sideMargin': bookStyle.sideMargin,
     'justify': true,
-    'hyphenate': false,
+    'hyphenate': true,
     'pageTurnStyle': stylePrefs.pageTurnStyle.name,
     'pageCurl': stylePrefs.pageCurl,
     'maxColumnCount': bookStyle.maxColumnCount,

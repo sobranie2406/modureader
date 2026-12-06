@@ -7,6 +7,26 @@ const start = source.indexOf('  setStyles(styles,');
 const setStyles = source.slice(start, source.indexOf('  get writingMode()', start));
 const styleDocument = source.slice(source.indexOf('  #styleDocument(doc)'), source.indexOf('  #ensureContinuous()'));
 
+test('automatic hyphenation defaults to horizontal English prose', async () => {
+  const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
+  const generator = book.slice(book.indexOf('const getCSS ='), book.indexOf('const fixHeadingColor ='));
+  const cssFor = (options, isPdf = false) => vm.runInNewContext(generator + '\ngetCSS', {
+    isPdf, CSS: {supports: () => true},
+    readerFontCSS: () => ({faces:'',family:''}), readerSelectionCSS: () => '',
+    readerFontWeightCSS: () => '', reducedReaderMotionCSS: '',
+  })({hyphenate:true, writingMode:'auto', justify:true, textAlign:'auto', ...options});
+  const css = cssFor({});
+  assert.match(css, /--modu-english-hyphens: 1;/);
+  assert.match(css, /modu-page-run\[data-modu-hyphen\]\s*\{\s*-webkit-hyphens: auto;/);
+  assert.match(css, /hyphenate-limit-chars: 10 4 4;/);
+  assert.doesNotMatch(cssFor({hyphenate:false}), /hyphens: auto/);
+  assert.doesNotMatch(cssFor({writingMode:'vertical-rl'}), /hyphens: auto/);
+  assert.doesNotMatch(cssFor({textAlign:'left'}), /hyphens: auto/);
+  assert.doesNotMatch(cssFor({useBookStyles:true}), /hyphens: auto/);
+  assert.doesNotMatch(cssFor({customCSSEnabled:true}), /hyphens: auto/);
+  assert.doesNotMatch(cssFor({}, true), /hyphens: auto/);
+});
+
 test('reader line-height has a safe minimum and controls nested publisher text', async () => {
   const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
   const getCSS = vm.runInNewContext(

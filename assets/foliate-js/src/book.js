@@ -438,7 +438,7 @@ const getCSS = ({ fontSize,
   codeHighlightTheme,
   eInkMode,
   eInkDisableAnimations
-}) => {
+}, { nativeHyphens = false } = {}) => {
 
   const { faces: fontFaces, family: fontFamily } = readerFontCSS({
     fontName, fontPath, englishFontName, englishFontPath,
@@ -446,13 +446,20 @@ const getCSS = ({ fontSize,
   const requestedLineHeight = Number(spacing)
   const lineHeight = Number.isFinite(requestedLineHeight)
     ? Math.max(1, requestedLineHeight) : 1.8
-
+  const prose = ['p', 'li', 'blockquote', 'dd',
+    (globalThis.CSS?.supports?.('selector(:has(*))') ?? true)
+      ? 'div:not(:has(*:not(b, a, em, i, strong, u, span, modu-page-run)))'
+      : 'div[data-modu-paragraph]', 'font']
   const writingModeCSS = writingMode === 'auto' ? '' : `writing-mode: ${writingMode} !important;`
   const ruled = verticalRedFrame && !useBookStyles && !isPdf
   const margin = `${paragraphSpacing / 2}em`
   const paragraphMargin = ruled ? `var(--modu-ruled-margin, ${margin})` : margin
   const defaultAlign = justify ? 'justify' : 'start'
   const autoAlign = ruled ? `var(--modu-ruled-align, ${defaultAlign})` : defaultAlign
+  const readerLayout = !useBookStyles && !customCSSEnabled && !isPdf
+  const alignment = textAlign === 'auto' ? defaultAlign : textAlign
+  const autoHyphenate = hyphenate && readerLayout && !writingMode?.startsWith('vertical') &&
+    alignment === 'justify'
 
   // Background images are rendered by the paginator layer so blur/opacity
   // controls apply consistently across the whole reading surface.
@@ -494,7 +501,8 @@ const getCSS = ({ fontSize,
     ` : ''}
 
     html {
-        --modu-align-pages: ${useBookStyles || customCSSEnabled || isPdf ? 0 : 1};
+        --modu-align-pages: ${readerLayout ? 1 : 0};
+        --modu-english-hyphens: ${autoHyphenate ? 1 : 0};
         ${publisherFontScale ? `--modu-publisher-font-scale: ${publisherFontScale};` : ''}
         ${writingModeCSS}
         color: var(--modu-reader-font-color, ${fontColor}) !important;
@@ -577,21 +585,33 @@ const getCSS = ({ fontSize,
     }
     `}
 
-    p, li, blockquote, dd, ${(globalThis.CSS?.supports?.('selector(:has(*))') ?? true) ? 'div:not(:has(*:not(b, a, em, i, strong, u, span, modu-page-run)))' : 'div[data-modu-paragraph]'}, font {
+    ${prose.join(', ')} {
         color: var(--modu-reader-font-color, ${fontColor}) !important;
         ${useBookStyles ? '' : `line-height: ${lineHeight} !important;`}
         ${useBookStyles ? '' : `text-align: ${textAlign === 'auto' ? autoAlign : textAlign};`}
         ${useBookStyles || textIndent < 0 ? '' : 'text-indent: ' + textIndent + 'em !important;'}
-        -webkit-hyphens: ${hyphenate ? 'auto' : 'manual'};
-        hyphens: ${hyphenate ? 'auto' : 'manual'};
+        ${nativeHyphens ? `
+        -webkit-hyphens: auto;
+        hyphens: auto;
         -webkit-hyphenate-limit-before: 3;
         -webkit-hyphenate-limit-after: 2;
         -webkit-hyphenate-limit-lines: 2;
+        ` : useBookStyles ? '' : '-webkit-hyphens: manual; hyphens: manual;'}
         hanging-punctuation: allow-end last;
         ${useBookStyles ? '' : 'widows: 1; orphans: 1;'}
         ${useBookStyles ? '' : `margin-block-start: ${paragraphMargin} !important;`}
         ${useBookStyles ? '' : `margin-block-end: ${paragraphMargin} !important;`}
     }
+
+    ${autoHyphenate ? `
+    modu-page-run[data-modu-hyphen] {
+        -webkit-hyphens: auto;
+        hyphens: auto;
+        hyphenate-limit-chars: 10 4 4;
+        -webkit-hyphenate-limit-before: 4;
+        -webkit-hyphenate-limit-after: 4;
+    }
+    ` : ''}
 
     ${useBookStyles || isPdf ? '' : `
     ${(globalThis.CSS?.supports?.('selector(:where(*))') ?? true) ? 'body :is(span, b, strong, em, i, u, small, cite, q, font):not(:where(table *, pre *, code *, ruby *, math *, svg *, sup *, sub *))' : 'body [data-modu-reader-line-height]'} {
@@ -850,7 +870,6 @@ const replaceFootnote = (view, sourceFontSize) => {
     backgroundColor: 'transparent',
     justify: true,
     textAlign: style.textAlign,
-    hyphenate: true,
     customCSS: style.customCSS,
     customCSSEnabled: style.customCSSEnabled,
     writingMode: style.writingMode,
@@ -861,7 +880,7 @@ const replaceFootnote = (view, sourceFontSize) => {
   // only a fallback for a reference without a measurable source document.
   const noteSizePx = sourceFontSize > 0
     ? sourceFontSize * .8 : footNoteStyle.fontSize * 16
-  const css = getCSS(footNoteStyle) + `
+  const css = getCSS(footNoteStyle, { nativeHyphens: true }) + `
     html { font-size: ${noteSizePx}px !important; }
   `
   renderer.setStyles(css + footnoteLayoutCSS)
