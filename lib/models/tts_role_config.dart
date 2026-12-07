@@ -67,6 +67,7 @@ class TtsRoleConfig {
     this.narrationRate = 1.0,
     this.dialogueRate = 1.0,
     this.characters = const [],
+    this.aiPreprocess = false,
   });
 
   static const TtsRoleConfig disabled = TtsRoleConfig();
@@ -86,6 +87,12 @@ class TtsRoleConfig {
   final double narrationRate;
   final double dialogueRate;
   final List<TtsCharacterRole> characters;
+
+  /// Optional AI pre-pass that labels each passage as dialogue or narration
+  /// before synthesis. Off by default; when it fails the reader silently falls
+  /// back to the built-in quote-stack splitter. Requires a configured AI
+  /// provider key and is only meaningful while [enabled] is true.
+  final bool aiPreprocess;
 
   /// Multiplier for [role]; characters follow the dialogue voice.
   double rateFor(TtsSpeakerRole role) => switch (role) {
@@ -125,6 +132,7 @@ class TtsRoleConfig {
     double? narrationRate,
     double? dialogueRate,
     List<TtsCharacterRole>? characters,
+    bool? aiPreprocess,
   }) {
     return TtsRoleConfig(
       enabled: enabled ?? this.enabled,
@@ -133,6 +141,7 @@ class TtsRoleConfig {
       narrationRate: clampRate(narrationRate ?? this.narrationRate),
       dialogueRate: clampRate(dialogueRate ?? this.dialogueRate),
       characters: characters ?? this.characters,
+      aiPreprocess: aiPreprocess ?? this.aiPreprocess,
     );
   }
 
@@ -144,6 +153,7 @@ class TtsRoleConfig {
         if (dialogueRate != 1.0) 'dialogueRate': dialogueRate,
         if (characters.isNotEmpty)
           'characters': [for (final character in characters) character.toMap()],
+        if (aiPreprocess) 'aiPreprocess': true,
       };
 
   static TtsRoleConfig fromMap(Object? value) {
@@ -163,6 +173,7 @@ class TtsRoleConfig {
       narrationRate: clampRate(value['narrationRate']),
       dialogueRate: clampRate(value['dialogueRate']),
       characters: List.unmodifiable(characters),
+      aiPreprocess: value['aiPreprocess'] == true,
     );
   }
 
@@ -177,6 +188,7 @@ class TtsRoleConfig {
           other.dialogueVoice == dialogueVoice &&
           other.narrationRate == narrationRate &&
           other.dialogueRate == dialogueRate &&
+          other.aiPreprocess == aiPreprocess &&
           listEquals(other.characters, characters);
 
   @override
@@ -186,6 +198,7 @@ class TtsRoleConfig {
         dialogueVoice,
         narrationRate,
         dialogueRate,
+        aiPreprocess,
         Object.hashAll(characters),
       );
 }

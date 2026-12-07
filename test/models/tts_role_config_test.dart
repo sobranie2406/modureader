@@ -28,6 +28,15 @@ void main() {
     expect(decoded, config);
   });
 
+  test('AI preprocess switch is off by default and survives a round trip', () {
+    expect(const TtsRoleConfig().aiPreprocess, isFalse);
+    const config = TtsRoleConfig(enabled: true, aiPreprocess: true);
+    final decoded = TtsRoleConfig.fromMap(jsonDecode(jsonEncode(config.toMap())));
+    expect(decoded.aiPreprocess, isTrue);
+    expect(TtsRoleConfig.fromMap({'aiPreprocess': 'yes'}).aiPreprocess, isFalse);
+    expect(config.copyWith(aiPreprocess: false).aiPreprocess, isFalse);
+  });
+
   test('per-role speeds clamp and default to the global speed', () {
     final decoded =
         TtsRoleConfig.fromMap({'narrationRate': 9.0, 'dialogueRate': 0.0});

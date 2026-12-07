@@ -366,6 +366,22 @@ class _TtsRoleSettingsSectionState
                     apply: (rate) => config.copyWith(dialogueRate: rate),
                   ),
                 ),
+              if (enabled)
+                SettingsTile.switchTile(
+                  key: const ValueKey('tts-role-ai-preprocess'),
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: Text(ModuStrings.text(
+                      context, '预处理文章数据', 'Preprocess text with AI')),
+                  description: Text(ModuStrings.text(
+                    context,
+                    "朗读前用 AI 分析当前章节，逐句标注对话与旁白，跨段落的对话也能保持对话音色。需要在「AI 设置」中配置默认供应商的 API key；开启后开始朗读会稍慢，失败时自动回退到引号识别。",
+                    "Analyze the current chapter with AI before reading and label each sentence as dialogue or narration, so dialogue keeps its voice even across paragraphs. Requires a default AI provider key in AI settings; reading starts a bit slower, and it falls back to quote detection on failure.",
+                  )),
+                  initialValue: config.aiPreprocess,
+                  onToggle: (value) async {
+                    await _save(config.copyWith(aiPreprocess: value));
+                  },
+                ),
             ],
           ),
           if (enabled && _bookId != null) _buildBookSection(),

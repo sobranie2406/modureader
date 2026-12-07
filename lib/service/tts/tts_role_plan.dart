@@ -1,4 +1,5 @@
 import 'package:modu_reader/models/tts_role_config.dart';
+import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:modu_reader/service/tts/models/tts_sentence.dart';
 
 /// One speech run with a single voice: either narration or quoted dialogue.
@@ -74,10 +75,12 @@ class TtsRoleSplitter {
     }
     // A dangling open quote keeps the dialogue role on purpose.
     flush();
-    return _bounded(_merged(runs));
+    return bound(_merged(runs));
   }
 
   /// Adjacent runs of the same speaker would be two requests for one voice.
+  List<TtsRoleRun> merge(List<TtsRoleRun> runs) => _merged(runs);
+
   List<TtsRoleRun> _merged(List<TtsRoleRun> runs) {
     final merged = <TtsRoleRun>[];
     for (final run in runs) {
@@ -97,7 +100,8 @@ class TtsRoleSplitter {
   }
 
   /// Keeps every request within the provider limit, preferring clause marks.
-  List<TtsRoleRun> _bounded(List<TtsRoleRun> runs) {
+  /// Public so the AI-labelled path can apply the same request-size cap.
+  List<TtsRoleRun> bound(List<TtsRoleRun> runs) {
     final bounded = <TtsRoleRun>[];
     for (final run in runs) {
       var rest = run.text;
@@ -152,7 +156,16 @@ class TtsRolePlan {
 
   /// Returns one or more sentences. The input itself is returned untouched when
   /// splitting cannot change the voice or speed.
-  List<TtsSentence> expand(TtsSentence sentence) {
+  ///
+  /// [aiRoles], when supplied, maps a normalized sentence to its AI-labelled
+  /// role. Alignment is at sentence granularity so a quote opened in one
+  /// passage and closed in the next keeps the dialogue voice in both. Any
+  /// fragment without a label falls back to the built-in quote-stack splitter
+  /// for that passage, so the two strategies are never mixed mid-paragraph.
+  List<TtsSentence> expand(
+    TtsSentence sentence, {
+    Map<String, TtsSpeakerRole>? aiRoles,
+  }) {
     if (!config.enabled) return [sentence];
     if (!active) {
       if ((narrationVoice.isEmpty || narrationVoice == fallbackVoice) &&
@@ -169,6 +182,31 @@ class TtsRolePlan {
             advanceCursor: sentence.advanceCursor)
       ];
     }
+    if (aiRoles != null && aiRoles.isNotEmpty) {
+      final labelled = _expandWithAiRoles(sentence, aiRoles);
+      if (labelled != null) return labelled;
+    }
+    return _expandWithQuoteStack(sentence);
+  }
+
+  List<TtsSentence>? _expandWithAiRoles(
+    TtsSentence sentence,
+    Map<String, TtsSpeakerRole> aiRoles,
+  ) {
+    final fragments = AiRolePreprocessor.splitSentences(sentence.text);
+    if (fragments.isEmpty) return null;
+    final runs = <TtsRoleRun>[];
+    for (final fragment in fragments) {
+      final role = aiRoles[AiRolePreprocessor.normalize(fragment)];
+      if (role == null || role == TtsSpeakerRole.character) return null;
+      runs.add(TtsRoleRun(text: fragment, role: role));
+    }
+    final bounded = _splitter.bound(_splitter.merge(runs));
+    if (bounded.isEmpty) return null;
+    return _toSentences(sentence, bounded);
+  }
+
+  List<TtsSentence> _expandWithQuoteStack(TtsSentence sentence) {
     final runs = _splitter.split(sentence.text);
     if (runs.length <= 1) {
       final only = runs.isEmpty ? null : runs.first;
@@ -186,6 +224,10 @@ class TtsRolePlan {
         ),
       ];
     }
+    return _toSentences(sentence, runs);
+  }
+
+  List<TtsSentence> _toSentences(TtsSentence sentence, List<TtsRoleRun> runs) {
     final expanded = <TtsSentence>[];
     for (var index = 0; index < runs.length; index++) {
       final run = runs[index];

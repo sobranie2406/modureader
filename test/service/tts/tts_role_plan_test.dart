@@ -1,4 +1,5 @@
 import 'package:modu_reader/models/tts_role_config.dart';
+import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:modu_reader/service/tts/models/tts_sentence.dart';
 import 'package:modu_reader/service/tts/tts_role_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,6 +147,77 @@ void main() {
       expect(runs.single.voice, 'dialogue');
       expect(runs.single.role, TtsSpeakerRole.dialogue);
       expect(runs.single.advanceCursor, isTrue);
+    });
+  });
+
+  group('TtsRolePlan with AI labels', () {
+    // Reuse the same normalization the production path uses, so the map keys
+    // match exactly what expand() looks up.
+    String key(String text) => AiRolePreprocessor.normalize(text);
+
+    test('AI labels assign voices even without any quote marks', () {
+      final runs = TtsRolePlan(
+        config: const TtsRoleConfig(
+          enabled: true,
+          narrationVoice: 'narrator',
+          dialogueVoice: 'dialogue',
+        ),
+        fallbackVoice: 'fallback',
+      ).expand(
+        const TtsSentence(text: '甲句。乙句。'),
+        aiRoles: {
+          key('甲句。'): TtsSpeakerRole.narration,
+          key('乙句。'): TtsSpeakerRole.dialogue,
+        },
+      );
+      expect(runs.map((run) => run.voice).toList(), ['narrator', 'dialogue']);
+      expect(runs.map((run) => run.role).toList(),
+          [TtsSpeakerRole.narration, TtsSpeakerRole.dialogue]);
+      expect(runs.map((run) => run.advanceCursor).toList(), [false, true]);
+    });
+
+    test('a passage and the next both use the dialogue voice', () {
+      // The two passages carry no quotes; the quote-stack splitter would call
+      // both narration. The AI map is what keeps them in the dialogue voice.
+      final rolePlan = TtsRolePlan(
+        config: const TtsRoleConfig(
+          enabled: true,
+          narrationVoice: 'narrator',
+          dialogueVoice: 'dialogue',
+        ),
+        fallbackVoice: 'fallback',
+      );
+      final aiRoles = {
+        key('第一段话。'): TtsSpeakerRole.dialogue,
+        key('第二段话。'): TtsSpeakerRole.dialogue,
+      };
+      final first = rolePlan.expand(const TtsSentence(text: '第一段话。'),
+          aiRoles: aiRoles);
+      final second = rolePlan.expand(const TtsSentence(text: '第二段话。'),
+          aiRoles: aiRoles);
+      expect(first.single.role, TtsSpeakerRole.dialogue);
+      expect(second.single.role, TtsSpeakerRole.dialogue);
+      expect(first.single.voice, 'dialogue');
+      expect(second.single.voice, 'dialogue');
+    });
+
+    test('a missing label falls back to the quote-stack splitter', () {
+      final runs = TtsRolePlan(
+        config: const TtsRoleConfig(
+          enabled: true,
+          narrationVoice: 'narrator',
+          dialogueVoice: 'dialogue',
+        ),
+        fallbackVoice: 'fallback',
+      ).expand(
+        const TtsSentence(text: '甲句。乙句。'),
+        aiRoles: {key('甲句。'): TtsSpeakerRole.dialogue},
+      );
+      // 乙句 has no label, so the whole passage falls back: no quotes means
+      // a single narration run rather than a half-AI/half-quote-stack mix.
+      expect(runs, hasLength(1));
+      expect(runs.single.role, TtsSpeakerRole.narration);
+      expect(runs.single.voice, 'narrator');
     });
   });
 }

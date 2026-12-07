@@ -17,6 +17,7 @@ import 'package:modu_reader/service/tts/tts_service_provider.dart';
 import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
 import 'package:modu_reader/service/tts/tts_provider.dart';
 import 'package:modu_reader/service/tts/tts_text_filter.dart';
+import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:modu_reader/service/tts/tts_role_plan.dart';
 import 'package:modu_reader/service/tts/audio_mime_type.dart';
 import 'package:modu_reader/service/tts/models/tts_segment.dart';
@@ -118,6 +119,12 @@ class OnlineTts extends BaseTts {
   // ============ Prefetcher State ============
   bool _isPrefetcherRunning = false;
   Completer<void>? _prefetcherCompleter;
+
+  // AI role pre-pass cache. Keyed by book + chapter so a chapter is labelled
+  // once and reused across the many prefetch iterations it takes to read it.
+  String? _aiRolesCacheKey;
+  Map<String, TtsSpeakerRole>? _aiRolesCache;
+  Future<Map<String, TtsSpeakerRole>?>? _aiRolesInFlight;
 
   // ============ Player State ============
   bool _isPlayerRunning = false;
@@ -498,6 +505,68 @@ class OnlineTts extends BaseTts {
     return TtsRolePlan(config: config, fallbackVoice: fallback);
   }
 
+  /// Labels the current chapter's sentences with the reader's default AI
+  /// provider, so a quote spanning two passages keeps the dialogue voice in
+  /// both. Only runs when the AI pre-pass is enabled and the two voices differ.
+  ///
+  /// Failures are swallowed and return `null`, which makes [TtsRolePlan] fall
+  /// back to the built-in quote-stack splitter — the reader never sees an
+  /// error. Results are cached per chapter for the whole prefetch session.
+  Future<Map<String, TtsSpeakerRole>?> _prepareAiRoles(
+    TtsRolePlan plan,
+  ) async {
+    if (!plan.config.aiPreprocess || !plan.active) return null;
+
+    final state = epubPlayerKey.currentState;
+    if (state == null || !state.mounted) return null;
+
+    final bookId = state.book.id;
+    final chapterKey = state.chapterHref.isNotEmpty
+        ? state.chapterHref
+        : '#offset-$_cursorRevision';
+    final cacheKey = '$bookId|$chapterKey';
+
+    if (_aiRolesCacheKey == cacheKey) return _aiRolesCache;
+    final inFlight = _aiRolesInFlight;
+    if (inFlight != null) return inFlight;
+
+    final task = _fetchAiRoles(state, bookId, chapterKey, cacheKey);
+    _aiRolesInFlight = task;
+    try {
+      return await task;
+    } finally {
+      _aiRolesInFlight = null;
+    }
+  }
+
+  Future<Map<String, TtsSpeakerRole>?> _fetchAiRoles(
+    dynamic state,
+    int bookId,
+    String chapterKey,
+    String cacheKey,
+  ) async {
+    try {
+      // Fetch the whole section the current leaf TOC item belongs to. The
+      // reader's JS bridge resolves a leaf href to its section and returns the
+      // full body text, which is exactly the "chapter" the user described.
+      final chapterText = await state.getCurrentChapterContent();
+      if (chapterText.trim().isEmpty) return null;
+      final roles = await const AiRolePreprocessor().preprocess(
+        bookKey: bookId.toString(),
+        chapterKey: chapterKey,
+        chapterText: chapterText,
+      );
+      _aiRolesCacheKey = cacheKey;
+      _aiRolesCache = roles;
+      return roles;
+    } catch (error) {
+      AnxLog.warning('AI role preprocess skipped: $error');
+      _aiRolesCacheKey = cacheKey;
+      _aiRolesCache = null;
+      return null;
+    }
+  }
+
   Future<void> _startPrefetcher() async {
     if (_isPrefetcherRunning) return;
     _isPrefetcherRunning = true;
@@ -548,10 +617,19 @@ class OnlineTts extends BaseTts {
 
         // Create placeholder segments in ORDER first
         final plan = _rolePlan();
+        // Optional AI pre-pass: label the whole chapter once so a quote opened
+        // in one passage and closed in the next keeps the dialogue voice in
+        // both. Disabled (or any failure) returns null and silently falls back
+        // to the built-in quote-stack splitter.
+        final Map<String, TtsSpeakerRole>? aiRoles =
+            plan.config.aiPreprocess && plan.active
+                ? await _prepareAiRoles(plan)
+                : null;
+        if (_shouldStop) break;
         final newSegments = <TtsSegment>[];
         for (final sentence in sentences) {
           if (_shouldStop) break;
-          for (final run in plan.expand(sentence)) {
+          for (final run in plan.expand(sentence, aiRoles: aiRoles)) {
             final segment = TtsSegment(
               sentence: run,
               roleRate: plan.config.enabled && run.role != null
