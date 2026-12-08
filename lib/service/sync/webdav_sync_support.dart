@@ -188,7 +188,16 @@ extension _WebdavSyncSupport on WebdavClient {
     } on DioException catch (e) {
       // Even a matching token may be rejected by a broken implementation.
       // This isolated random object has no legitimate competing writers.
-      if ([405, 412, 501].contains(e.response?.statusCode)) return false;
+      final status = e.response?.statusCode;
+      if ([405, 412, 501].contains(status)) return false;
+      // A redirected probe GET cannot verify database writes. The journal
+      // still reads back and verifies each real upload on the original server.
+      if (e.requestOptions.method == 'GET' &&
+          [301, 302, 303, 307, 308].contains(status)) {
+        AnxLog.info(
+            'WebDAV atomic probe read redirected (HTTP $status), using record log');
+        return false;
+      }
       // Authentication, transient network/server failures are not a capability.
       rethrow;
     } finally {

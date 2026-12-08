@@ -1,6 +1,7 @@
 import 'matched_reading_transport_check.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
@@ -88,6 +89,13 @@ void main() {
                 .set('etag', '${mode == 'weak' ? 'W/' : ''}${etag(path)}');
           }
         case 'GET':
+          if (mode == 'all-gets-redirect' ||
+              (mode == 'probe-redirect' && path.contains('/.sync-probes/'))) {
+            response.statusCode = HttpStatus.found;
+            response.headers
+                .set(HttpHeaders.locationHeader, '/redirect-target');
+            break;
+          }
           if (mode == 'slow') {
             await Future<void>.delayed(const Duration(milliseconds: 550));
           }
@@ -275,7 +283,7 @@ void main() {
     await expectLater(
         client.readSyncDirectory('modu/record-log-v1'), throwsFormatException);
   });
-  for (final value in ['none', 'ignored', 'strong']) {
+  for (final value in ['none', 'ignored', 'probe-redirect', 'strong']) {
     test('real WebDAV engine round trip: $value', () async {
       mode = value;
       final temp = await Directory.systemTemp.createTemp('modu-http-sync-');
@@ -296,6 +304,14 @@ void main() {
             files.containsKey('/library/modu/database8.db'), value == 'strong');
         expect(files.keys.any((p) => p.contains('/record-log-v1/')),
             value != 'strong');
+        if (value == 'probe-redirect') {
+          expect(
+              calls.any((call) =>
+                  call.startsWith('GET ') && call.contains('/.sync-probes/')),
+              isTrue);
+          expect(calls, isNot(contains('GET /redirect-target')));
+          expect(files.keys.any((p) => p.contains('/.sync-probes/')), isFalse);
+        }
       } finally {
         await a.close();
         await b.close();
@@ -303,6 +319,24 @@ void main() {
       }
     });
   }
+
+  test('a redirect on journal read-back still fails synchronization', () async {
+    mode = 'all-gets-redirect';
+    final temp = await Directory.systemTemp.createTemp('modu-http-sync-');
+    addTearDown(() => temp.delete(recursive: true));
+    final db = await fixture();
+    addTearDown(db.close);
+    await db.insert('tb_notes', noteRow(1, 'desktop'));
+
+    await expectLater(
+        RowSyncEngine(store: RowSyncStore(db), client: client, cache: temp)
+            .synchronize(),
+        throwsA(isA<DioException>()
+            .having((error) => error.response?.statusCode, 'status', 302)
+            .having((error) => error.requestOptions.uri.path, 'path',
+                contains('/record-log-v1/'))));
+    expect(calls, isNot(contains('GET /redirect-target')));
+  });
 
   for (final value in ['none', 'weak', 'ignored', 'strong']) {
     test(
