@@ -7,6 +7,7 @@ import 'package:modu_reader/models/tts_role_config.dart';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/page/reading_page.dart';
+import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/service/tts/base_tts.dart';
 import 'package:modu_reader/service/tts/deepseek_tts_backend.dart';
 import 'package:modu_reader/service/tts/edge_tts_backend.dart';
@@ -17,6 +18,7 @@ import 'package:modu_reader/service/tts/tts_service_provider.dart';
 import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
 import 'package:modu_reader/service/tts/tts_provider.dart';
 import 'package:modu_reader/service/tts/tts_text_filter.dart';
+import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:modu_reader/service/tts/tts_role_plan.dart';
 import 'package:modu_reader/service/tts/audio_mime_type.dart';
 import 'package:modu_reader/service/tts/models/tts_segment.dart';
@@ -118,6 +120,8 @@ class OnlineTts extends BaseTts {
   // ============ Prefetcher State ============
   bool _isPrefetcherRunning = false;
   Completer<void>? _prefetcherCompleter;
+
+  CancelableLangchainRunner? _roleRequest;
 
   // ============ Player State ============
   bool _isPlayerRunning = false;
@@ -498,10 +502,42 @@ class OnlineTts extends BaseTts {
     return TtsRolePlan(config: config, fallbackVoice: fallback);
   }
 
+  Future<Map<String, TtsSpeakerRole>?> _prepareAiRoles(
+    TtsRolePlan plan, {
+    required int bookId,
+    required String chapter,
+    required String text,
+  }) async {
+    final request = CancelableLangchainRunner();
+    _roleRequest = request;
+    try {
+      return await AiRolePreprocessor(
+        maxChunkCharacters: plan.config.aiPreprocessMaxChars,
+      )
+          .preprocess(
+        bookKey: bookId.toString(),
+        chapterKey: chapter,
+        chapterText: text,
+        request: request,
+      )
+          .timeout(const Duration(seconds: 15), onTimeout: () {
+        unawaited(request.cancel().catchError((Object _) {}));
+        return null;
+      });
+    } catch (error) {
+      AnxLog.warning('AI role preprocessing failed: ${error.runtimeType}');
+      return null;
+    } finally {
+      _roleRequest = null;
+    }
+  }
+
   Future<void> _startPrefetcher() async {
     if (_isPrefetcherRunning) return;
     _isPrefetcherRunning = true;
     _prefetcherCompleter = Completer<void>();
+    (int, String)? contextChapter;
+    List<String> contextSentences = const [];
 
     try {
       while (!_shouldStop) {
@@ -548,10 +584,43 @@ class OnlineTts extends BaseTts {
 
         // Create placeholder segments in ORDER first
         final plan = _rolePlan();
+        Map<String, TtsSpeakerRole>? aiRoles;
+        final reader = epubPlayerKey.currentState;
+        if (plan.config.aiPreprocess &&
+            plan.active &&
+            pageSource == null &&
+            reader != null &&
+            reader.mounted) {
+          final chapter = (reader.book.id, reader.chapterHref);
+          final text = [
+            if (chapter == contextChapter) ...contextSentences,
+            ...sentences.map((sentence) => sentence.text),
+          ].join('\n');
+          aiRoles = await _prepareAiRoles(plan,
+              bookId: chapter.$1, chapter: chapter.$2, text: text);
+          if (_shouldStop) break;
+          if (_advancingCursor ||
+              revision != _cursorRevision ||
+              !reader.mounted ||
+              reader != epubPlayerKey.currentState ||
+              chapter != (reader.book.id, reader.chapterHref)) {
+            continue;
+          }
+          contextChapter = chapter;
+          contextSentences = AiRolePreprocessor.splitSentences(text)
+              .reversed
+              .take(AiRolePreprocessor.overlapSentences)
+              .toList()
+              .reversed
+              .toList();
+        } else {
+          contextChapter = null;
+          contextSentences = const [];
+        }
         final newSegments = <TtsSegment>[];
         for (final sentence in sentences) {
           if (_shouldStop) break;
-          for (final run in plan.expand(sentence)) {
+          for (final run in plan.expand(sentence, aiRoles: aiRoles)) {
             final segment = TtsSegment(
               sentence: run,
               roleRate: plan.config.enabled && run.role != null
@@ -1007,6 +1076,10 @@ class OnlineTts extends BaseTts {
     _shouldStop = true;
     _playbackError = null;
     clearBuffering();
+    final roleRequest = _roleRequest;
+    if (roleRequest != null) {
+      unawaited(roleRequest.cancel().catchError((Object _) {}));
+    }
     for (final cancellation in _fetchCancellations.toList()) {
       if (!cancellation.isCompleted) cancellation.complete();
     }

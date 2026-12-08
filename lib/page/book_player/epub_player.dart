@@ -503,7 +503,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   bool _pdfNumberingLoaded = false;
 
   String? get currentPdfPageLabel =>
-      isPdfDocument && currentChapter > 0 && pdfNumbering.value.hasLabels
+      currentChapter > 0 && pdfNumbering.value.hasLabels
           ? pdfNumbering.value.labelAt(currentChapter)
           : null;
 

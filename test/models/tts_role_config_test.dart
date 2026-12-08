@@ -28,6 +28,37 @@ void main() {
     expect(decoded, config);
   });
 
+  test('AI preprocess switch is off by default and survives a round trip', () {
+    expect(const TtsRoleConfig().aiPreprocess, isFalse);
+    const config = TtsRoleConfig(enabled: true, aiPreprocess: true);
+    final decoded = TtsRoleConfig.fromMap(jsonDecode(jsonEncode(config.toMap())));
+    expect(decoded.aiPreprocess, isTrue);
+    expect(TtsRoleConfig.fromMap({'aiPreprocess': 'yes'}).aiPreprocess, isFalse);
+    expect(config.copyWith(aiPreprocess: false).aiPreprocess, isFalse);
+  });
+
+  test('AI preprocess character cap defaults and round trips', () {
+    expect(const TtsRoleConfig().aiPreprocessMaxChars, 6000);
+    const config = TtsRoleConfig(
+        enabled: true, aiPreprocess: true, aiPreprocessMaxChars: 12000);
+    final decoded = TtsRoleConfig.fromMap(jsonDecode(jsonEncode(config.toMap())));
+    expect(decoded.aiPreprocessMaxChars, 12000);
+    expect(config.copyWith(aiPreprocessMaxChars: 800).aiPreprocessMaxChars, 800);
+    // Out-of-range and malformed values clamp to the documented range.
+    expect(
+        TtsRoleConfig.fromMap({'aiPreprocessMaxChars': 1}).aiPreprocessMaxChars,
+        TtsRoleConfig.minAiPreprocessMaxChars);
+    expect(
+        TtsRoleConfig.fromMap({'aiPreprocessMaxChars': 999999})
+            .aiPreprocessMaxChars,
+        TtsRoleConfig.maxAiPreprocessMaxChars);
+    expect(
+        TtsRoleConfig.fromMap({'aiPreprocessMaxChars': 'bad'})
+            .aiPreprocessMaxChars,
+        6000);
+    expect(const TtsRoleConfig().toMap(), isNot(contains('aiPreprocessMaxChars')));
+  });
+
   test('per-role speeds clamp and default to the global speed', () {
     final decoded =
         TtsRoleConfig.fromMap({'narrationRate': 9.0, 'dialogueRate': 0.0});

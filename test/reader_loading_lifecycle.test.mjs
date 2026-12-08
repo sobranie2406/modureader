@@ -77,6 +77,7 @@ test('layout phase diagnostics preserve one synchronous render and are optional 
     resetPageAlignment: () => calls.push('reset'),
     setStylesImportant() {},
     fitTextLineSpacing: () => calls.push('spacing'),
+    prepareEnglishHyphenation() {},
     alignPaginatedText: (_doc, _layout, _vertical, timing) => {
       calls.push('align');
       for (const stage of ['layout_runs', 'layout_geometry', 'layout_offsets']) timing?.(stage, Date.now());

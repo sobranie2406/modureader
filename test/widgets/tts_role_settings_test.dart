@@ -176,6 +176,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the AI preprocess character textbox shows only when enabled and persists',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Prefs().ttsService = 'edge';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(
+      enabled: true,
+      narrationVoice: 'narrator',
+      dialogueVoice: 'dialogue',
+    ));
+
+    await tester.pumpWidget(app('zh'));
+    await tester.pumpAndSettle();
+    final fieldKey = const ValueKey('tts-role-ai-preprocess-max-chars');
+    // Toggle is off: no textbox.
+    expect(find.byKey(fieldKey), findsNothing);
+
+    final toggleTile = find.byKey(const ValueKey('tts-role-ai-preprocess'));
+    await tester.ensureVisible(toggleTile);
+    final toggle = find.descendant(
+        of: toggleTile, matching: find.byType(Switch));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    // Toggle on: textbox appears, seeded with the 6000 default.
+    expect(find.byKey(fieldKey), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byKey(fieldKey)).controller!.text,
+      '6000',
+    );
+
+    // Edit and commit with the keyboard, then verify persistence + clamping.
+    await tester.enterText(find.byKey(fieldKey), '15000');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.aiPreprocessMaxChars, 15000);
+
+    // Turning the switch off hides the textbox again.
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(fieldKey), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('role speed dialog fits landscape and cancel keeps the rate',
       (tester) async {
     tester.view.physicalSize = const Size(800, 320);

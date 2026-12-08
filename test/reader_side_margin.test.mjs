@@ -102,6 +102,7 @@ test('scrolled view applies the calculated width to the body, not an additional 
     vertical = false; document = {documentElement: {}, body: {}};
     setImageSize() {} expand() {} ${method}
   }; View`, {setStylesImportant: (element, styles) => Object.assign(element, styles),
+    prepareEnglishHyphenation() {},
     fitTextLineSpacing: (_,height) => fittedHeights.push(height)});
   const reader = new Harness(1280, 800);
   const view = new View();

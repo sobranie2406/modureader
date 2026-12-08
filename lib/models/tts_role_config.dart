@@ -67,6 +67,8 @@ class TtsRoleConfig {
     this.narrationRate = 1.0,
     this.dialogueRate = 1.0,
     this.characters = const [],
+    this.aiPreprocess = false,
+    this.aiPreprocessMaxChars = defaultAiPreprocessMaxChars,
   });
 
   static const TtsRoleConfig disabled = TtsRoleConfig();
@@ -74,6 +76,20 @@ class TtsRoleConfig {
   /// Range accepted for the per-role speed multipliers.
   static const double minRate = 0.5;
   static const double maxRate = 2.0;
+
+  /// Default and bounds for the per-request AI preprocessing character cap.
+  /// A fresh install keeps the original 6000 behaviour; the value is exposed
+  /// in settings so readers on slower/expensive providers can lower it.
+  static const int defaultAiPreprocessMaxChars = 6000;
+  static const int minAiPreprocessMaxChars = 500;
+  static const int maxAiPreprocessMaxChars = 100000;
+
+  /// Clamps a stored/entered value into the accepted range. Anything invalid
+  /// falls back to the default so a corrupt preference never breaks playback.
+  static int clampAiPreprocessMaxChars(Object? value) {
+    if (value is! num || !value.isFinite) return defaultAiPreprocessMaxChars;
+    return value.round().clamp(minAiPreprocessMaxChars, maxAiPreprocessMaxChars);
+  }
 
   final bool enabled;
   final String narrationVoice;
@@ -86,6 +102,16 @@ class TtsRoleConfig {
   final double narrationRate;
   final double dialogueRate;
   final List<TtsCharacterRole> characters;
+
+  /// Optional AI pre-pass that labels each passage as dialogue or narration
+  /// before synthesis. Off by default; when it fails the reader silently falls
+  /// back to the built-in quote-stack splitter. Requires a configured AI
+  /// provider key and is only meaningful while [enabled] is true.
+  final bool aiPreprocess;
+
+  /// Upper bound on characters sent to the AI in one preprocessing request.
+  /// Only read while [aiPreprocess] is on; persisted in the same config map.
+  final int aiPreprocessMaxChars;
 
   /// Multiplier for [role]; characters follow the dialogue voice.
   double rateFor(TtsSpeakerRole role) => switch (role) {
@@ -125,6 +151,8 @@ class TtsRoleConfig {
     double? narrationRate,
     double? dialogueRate,
     List<TtsCharacterRole>? characters,
+    bool? aiPreprocess,
+    int? aiPreprocessMaxChars,
   }) {
     return TtsRoleConfig(
       enabled: enabled ?? this.enabled,
@@ -133,6 +161,9 @@ class TtsRoleConfig {
       narrationRate: clampRate(narrationRate ?? this.narrationRate),
       dialogueRate: clampRate(dialogueRate ?? this.dialogueRate),
       characters: characters ?? this.characters,
+      aiPreprocess: aiPreprocess ?? this.aiPreprocess,
+      aiPreprocessMaxChars: clampAiPreprocessMaxChars(
+          aiPreprocessMaxChars ?? this.aiPreprocessMaxChars),
     );
   }
 
@@ -144,6 +175,9 @@ class TtsRoleConfig {
         if (dialogueRate != 1.0) 'dialogueRate': dialogueRate,
         if (characters.isNotEmpty)
           'characters': [for (final character in characters) character.toMap()],
+        if (aiPreprocess) 'aiPreprocess': true,
+        if (aiPreprocess || aiPreprocessMaxChars != defaultAiPreprocessMaxChars)
+          'aiPreprocessMaxChars': aiPreprocessMaxChars,
       };
 
   static TtsRoleConfig fromMap(Object? value) {
@@ -163,6 +197,9 @@ class TtsRoleConfig {
       narrationRate: clampRate(value['narrationRate']),
       dialogueRate: clampRate(value['dialogueRate']),
       characters: List.unmodifiable(characters),
+      aiPreprocess: value['aiPreprocess'] == true,
+      aiPreprocessMaxChars:
+          clampAiPreprocessMaxChars(value['aiPreprocessMaxChars']),
     );
   }
 
@@ -177,6 +214,8 @@ class TtsRoleConfig {
           other.dialogueVoice == dialogueVoice &&
           other.narrationRate == narrationRate &&
           other.dialogueRate == dialogueRate &&
+          other.aiPreprocess == aiPreprocess &&
+          other.aiPreprocessMaxChars == aiPreprocessMaxChars &&
           listEquals(other.characters, characters);
 
   @override
@@ -186,6 +225,8 @@ class TtsRoleConfig {
         dialogueVoice,
         narrationRate,
         dialogueRate,
+        aiPreprocess,
+        aiPreprocessMaxChars,
         Object.hashAll(characters),
       );
 }
