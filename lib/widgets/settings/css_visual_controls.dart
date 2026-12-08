@@ -1,4 +1,5 @@
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -199,9 +200,10 @@ class CssVisualControls extends StatelessWidget {
           }),
           Row(children: [
             Expanded(
-                child: Text(style.values['fontFile']?.toString() ??
-                    ModuStrings.text(
-                        context, '自定义字体（未设置）', 'Custom font (not set)'))),
+                child: Text(installedFontDisplayName(
+                    style.values['fontFile']?.toString() ??
+                        ModuStrings.text(
+                            context, '自定义字体（未设置）', 'Custom font (not set)')))),
             TextButton(
                 onPressed: () async {
                   try {
@@ -237,9 +239,8 @@ class CssVisualControls extends StatelessWidget {
                                             f.path
                                                 .split(Platform.pathSeparator)
                                                 .last),
-                                        child: FontNamePreview(
-                                            f.uri.pathSegments.last,
-                                            filename: f.uri.pathSegments.last))
+                                        child: FontNamePreview.installed(
+                                            f.uri.pathSegments.last))
                                 ]));
                     if (selected != null && context.mounted) {
                       change('fontFile', selected);

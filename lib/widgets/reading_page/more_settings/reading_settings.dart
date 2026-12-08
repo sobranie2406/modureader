@@ -3,7 +3,6 @@ import 'package:modu_reader/widgets/common/color_picker_sheet.dart';
 import 'package:modu_reader/models/text_color.dart';
 import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
-import 'package:modu_reader/utils/font_parser.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import '../reader_menu_appearance.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -293,7 +292,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                 value: _stylePrefs.ignoreBlankParagraphs,
                 onChanged: (value) {
                   setState(() => _stylePrefs.ignoreBlankParagraphs = value);
-                  epubPlayerKey.currentState?.changeStyle(_stylePrefs.bookStyle);
+                  epubPlayerKey.currentState
+                      ?.changeStyle(_stylePrefs.bookStyle);
                 },
               ),
             ],
@@ -556,7 +556,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                           ? ModuStrings.text(context, '跟随正文', 'Follow body')
                           : section.font == 'system'
                               ? L10n.of(context).systemFont
-                              : section.font,
+                              : installedFontDisplayName(section.font),
                       filename: section.font),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
@@ -565,7 +565,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                       '': ModuStrings.text(context, '跟随正文', 'Follow body'),
                       'system': L10n.of(context).systemFont,
                       for (final file in fonts)
-                        file.uri.pathSegments.last: getFontNameFromFile(file),
+                        file.uri.pathSegments.last: installedFontDisplayName(
+                            file.uri.pathSegments.last),
                     };
                     Widget dialog(BuildContext dialogContext) => SimpleDialog(
                           title: Text(

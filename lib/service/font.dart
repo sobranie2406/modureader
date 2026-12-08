@@ -142,10 +142,7 @@ Future<FontImportResult> importFontFiles(
       await directory.create(recursive: true);
       staging = await directory.createTemp('.font-import-');
       final copied = await File(source).copy('${staging.path}/${file.name}');
-      final label = getFontNameFromFile(copied);
-      if (label == 'Invalid font file') {
-        throw const FormatException('Invalid font file');
-      }
+      final label = getFontNameFromFile(copied, requireNameTable: true);
       // A new family for changed bytes avoids reusing a previously loaded face
       // when the user replaces a font under the same filename.
       final hash = await sha256.bind(copied.openRead()).first;

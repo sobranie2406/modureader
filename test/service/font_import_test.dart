@@ -6,28 +6,42 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:modu_reader/service/font.dart';
 import 'package:modu_reader/service/book_player/book_player_server.dart';
+import 'package:modu_reader/utils/font_parser.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Minimal name-table fixture for import/selection tests. Actual font decoding
 // is covered separately by reader_font_response_test's private font fixture.
-Uint8List namedFont(String name) {
-  final data = ByteData(46 + name.length * 2);
+Uint8List namedFont(String name) => fontWithNames([(0x0804, 1, name)]);
+
+Uint8List fontWithNames(List<(int, int, String)> names) {
+  const tableStart = 28;
+  final stringsStart = 6 + names.length * 12;
+  final stringsLength =
+      names.fold(0, (length, entry) => length + entry.$3.length * 2);
+  final data = ByteData(tableStart + stringsStart + stringsLength);
   data.setUint32(0, 0x00010000);
   data.setUint16(4, 1);
   data.setUint32(12, 0x6e616d65);
-  data.setUint32(20, 28);
-  data.setUint32(24, 18 + name.length * 2);
-  data.setUint16(30, 1);
-  data.setUint16(32, 18);
-  data.setUint16(34, 3);
-  data.setUint16(36, 1);
-  data.setUint16(38, 0x804);
-  data.setUint16(40, 1);
-  data.setUint16(42, name.length * 2);
-  for (var i = 0; i < name.length; i++) {
-    data.setUint16(46 + i * 2, name.codeUnitAt(i));
+  data.setUint32(20, tableStart);
+  data.setUint32(24, stringsStart + stringsLength);
+  data.setUint16(30, names.length);
+  data.setUint16(32, stringsStart);
+  var recordOffset = tableStart + 6;
+  var stringOffset = 0;
+  for (final (language, kind, name) in names) {
+    data.setUint16(recordOffset, 3);
+    data.setUint16(recordOffset + 2, 1);
+    data.setUint16(recordOffset + 4, language);
+    data.setUint16(recordOffset + 6, kind);
+    data.setUint16(recordOffset + 8, name.length * 2);
+    data.setUint16(recordOffset + 10, stringOffset);
+    for (final unit in name.codeUnits) {
+      data.setUint16(tableStart + stringsStart + stringOffset, unit);
+      stringOffset += 2;
+    }
+    recordOffset += 12;
   }
   return data.buffer.asUint8List();
 }
@@ -52,6 +66,36 @@ void main() {
     final file = await File('${root.path}/$filename').writeAsBytes(bytes);
     return PlatformFile(name: filename, path: file.path, size: bytes.length);
   }
+
+  test('chooses a localized full name before a family or filename', () async {
+    final file = await File('${root.path}/book-font.ttf').writeAsBytes(
+      fontWithNames([
+        (0x0409, 4, 'Example Font Regular'),
+        (0x0804, 1, '示例字体'),
+        (0x0404, 4, '範例字體 標準'),
+        (0x0804, 4, '示例字体 常规'),
+      ]),
+    );
+    expect(getFontNameFromFile(file), '示例字体 常规');
+    await Prefs().saveLocaleToPrefs('zh-TW');
+    expect(getFontNameFromFile(file), '範例字體 標準');
+    await Prefs().saveLocaleToPrefs('en');
+    expect(getFontNameFromFile(file), 'Example Font Regular');
+  });
+
+  test('uses Chinese in English records and falls back to the font name',
+      () async {
+    final file = File('${root.path}/opaque.filename.otf');
+    await file.writeAsBytes(fontWithNames([
+      (0x0409, 1, '方正宋刻本秀楷粗'),
+      (0x0409, 4, 'Example Font Regular'),
+    ]));
+    expect(getFontNameFromFile(file), '方正宋刻本秀楷粗');
+    await file.writeAsBytes(fontWithNames([(0x0809, 1, 'British Serif')]));
+    expect(getFontNameFromFile(file), 'British Serif');
+    await file.writeAsString('invalid');
+    expect(getFontNameFromFile(file), 'opaque.filename.otf');
+  });
 
   test('applies after copying and saving; Chinese filename survives reopening',
       () async {

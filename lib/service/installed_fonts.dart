@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/utils/font_parser.dart';
+import 'package:modu_reader/utils/get_path/get_base_path.dart';
 
 const bundledFontFilename = 'SourceHanSerifSC-Regular.otf';
 final _removedFonts = StreamController<String>.broadcast(sync: true);
@@ -13,6 +15,17 @@ bool isLocalFontFilename(String name) =>
     !name.contains('\\') &&
     !name.contains('\x00') &&
     RegExp(r'\.(ttf|otf)$', caseSensitive: false).hasMatch(name);
+
+String installedFontDisplayName(String filename) {
+  if (!isLocalFontFilename(filename)) return filename;
+  if (filename == bundledFontFilename) {
+    final locale = Prefs().effectiveLocale;
+    if (locale.languageCode == 'zh') {
+      return locale.countryCode == 'CN' ? '思源宋体' : '思源宋體';
+    }
+  }
+  return getFontNameFromFile(File('${getFontDir().path}/$filename'));
+}
 
 List<File> installedFontFiles(Directory directory) {
   if (!directory.existsSync()) return [];

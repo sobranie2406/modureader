@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:modu_reader/models/font_model.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
 
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:crypto/crypto.dart';
@@ -26,8 +27,7 @@ final fontPreviewProvider =
 Widget fontPreviewBuilder(String? filename, Widget Function(String?) builder) {
   final device = FontModel.deviceFamily(filename);
   if (device != null) return builder(device);
-  if (filename == null ||
-      !RegExp(r'\.(ttf|otf)$', caseSensitive: false).hasMatch(filename)) {
+  if (filename == null || !isLocalFontFilename(filename)) {
     return builder(null);
   }
   return Consumer(
@@ -37,14 +37,18 @@ Widget fontPreviewBuilder(String? filename, Widget Function(String?) builder) {
 
 class FontNamePreview extends StatelessWidget {
   const FontNamePreview(this.label, {super.key, this.filename});
-  final String label;
+  const FontNamePreview.installed(String this.filename, {super.key})
+      : label = null;
+
+  final String? label;
   final String? filename;
 
   @override
   Widget build(BuildContext context) {
+    final displayName = label ?? installedFontDisplayName(filename!);
     return fontPreviewBuilder(
         filename,
-        (family) => Text(label,
+        (family) => Text(displayName,
             style: family == null ? null : TextStyle(fontFamily: family)));
   }
 }

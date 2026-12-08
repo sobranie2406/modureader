@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/translation_text_style.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
@@ -88,7 +89,7 @@ class _TranslationTextStyleSettingsState
       'serif': t('衬线字体', 'Serif'),
       'sans-serif': t('无衬线字体', 'Sans serif'),
       'monospace': t('等宽字体', 'Monospace'),
-      for (final font in fonts) font: font,
+      for (final font in fonts) font: installedFontDisplayName(font),
       if (style.imported && !fonts.contains(style.font))
         style.font: '${style.font} (${t('未安装', 'not installed')})'
     };

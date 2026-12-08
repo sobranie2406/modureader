@@ -33,7 +33,7 @@ class _InstalledFontsPageState extends ConsumerState<InstalledFontsPage> {
       builder: (context) => AlertDialog(
         title: Text(t('移除字体？', 'Remove font?')),
         content: Text(
-            '$filename\n\n${t("删除此字体？正在使用它的内容将改用默认字体。", "Delete this font? Text using it will switch to the default font.")}'),
+            '${installedFontDisplayName(filename)}\n\n${t("删除此字体？正在使用它的内容将改用默认字体。", "Delete this font? Text using it will switch to the default font.")}'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -121,8 +121,8 @@ class _InstalledFontsPageState extends ConsumerState<InstalledFontsPage> {
                       padding: EdgeInsets.zero,
                       child: ListTile(
                         leading: const Icon(Icons.font_download_outlined),
-                        title: FontNamePreview(file.uri.pathSegments.last,
-                            filename: file.uri.pathSegments.last),
+                        title: FontNamePreview.installed(
+                            file.uri.pathSegments.last),
                         subtitle:
                             file.uri.pathSegments.last == bundledFontFilename
                                 ? Text(t('应用内置', 'Bundled with the app'))

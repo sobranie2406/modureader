@@ -74,6 +74,20 @@ void main() {
         'preview-face');
   });
 
+  testWidgets('installed list displays font names for renamed files',
+      (tester) async {
+    await tester.runAsync(() async {
+      await Prefs().saveLocaleToPrefs('zh-CN');
+      await File('assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf')
+          .copy('${getFontDir().path}/import.ttf');
+    });
+    await show(tester);
+    expect(find.text('Atkinson Hyperlegible Next Regular'), findsOneWidget);
+    expect(find.text('思源宋体'), findsOneWidget);
+    expect(find.text('import.ttf'), findsNothing);
+    expect(File('${getFontDir().path}/import.ttf').existsSync(), isTrue);
+  });
+
   testWidgets('font management groups actions and opens installed fonts',
       (tester) async {
     await show(tester, page: const FontManagementPage());

@@ -23,7 +23,7 @@ import 'package:modu_reader/service/book_player/book_player_server.dart';
 import 'package:modu_reader/service/book_player/reader_font_response.dart';
 import 'package:modu_reader/service/book_player/reading_appearance.dart';
 import 'package:modu_reader/service/font.dart';
-import 'package:modu_reader/utils/font_parser.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/widgets/icon_and_text.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/more_settings.dart';
@@ -293,7 +293,7 @@ class StyleWidgetState extends State<StyleWidget> {
           final name = file.uri.pathSegments.last;
           if (RegExp(r'\.(ttf|otf)$', caseSensitive: false).hasMatch(name)) {
             choices.add(FontModel(
-                label: getFontNameFromFile(file), name: name, path: name));
+                label: installedFontDisplayName(name), name: name, path: name));
           }
         }
       } catch (_) {/* No imported fonts yet. */}
@@ -331,7 +331,7 @@ class StyleWidgetState extends State<StyleWidget> {
     for (int i = 0; i < files.length; i++) {
       final element = files[i];
       fontList.add(FontModel(
-        label: getFontNameFromFile(element),
+        label: installedFontDisplayName(element.uri.pathSegments.last),
         name: 'customFont$i',
         path: readerFontUrl(
             element.path.split(Platform.pathSeparator).last, Server().port),
