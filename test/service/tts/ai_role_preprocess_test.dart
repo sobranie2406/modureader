@@ -44,7 +44,7 @@ void main() {
       final processor = AiRolePreprocessor(ask: (text) async {
         sent = text;
         // The two input lines are echoed back with a mark each.
-        return '${kTtsRoleNarrationMark}甲句。\n${kTtsRoleDialogueMark}乙句。';
+        return '$kTtsRoleNarrationMark甲句。\n$kTtsRoleDialogueMark乙句。';
       });
       final roles = await processor.preprocess(
         bookKey: 'map-book',
@@ -55,8 +55,8 @@ void main() {
       expect(roles, isNotNull);
       expect(roles![AiRolePreprocessor.normalize('甲句。')],
           TtsSpeakerRole.narration);
-      expect(roles[AiRolePreprocessor.normalize('乙句。')],
-          TtsSpeakerRole.dialogue);
+      expect(
+          roles[AiRolePreprocessor.normalize('乙句。')], TtsSpeakerRole.dialogue);
     });
 
     test('a quoted dialogue spanning two sentences stays dialogue in both',
@@ -67,7 +67,7 @@ void main() {
       final processor = AiRolePreprocessor(ask: (text) async {
         return text
             .split('\n')
-            .map((line) => '${kTtsRoleDialogueMark}$line')
+            .map((line) => '$kTtsRoleDialogueMark$line')
             .join('\n');
       });
       final roles = await processor.preprocess(
@@ -78,8 +78,8 @@ void main() {
       expect(roles, isNotNull);
       expect(roles![AiRolePreprocessor.normalize('“我来了。')],
           TtsSpeakerRole.dialogue);
-      expect(roles[AiRolePreprocessor.normalize('别走。')],
-          TtsSpeakerRole.dialogue);
+      expect(
+          roles[AiRolePreprocessor.normalize('别走。')], TtsSpeakerRole.dialogue);
       expect(roles[AiRolePreprocessor.normalize('”')], TtsSpeakerRole.dialogue);
     });
 
@@ -120,6 +120,60 @@ void main() {
       expect(called, isFalse);
     });
 
+    test('short chunks advance and send each new sentence within the cap',
+        () async {
+      final requests = <String>[];
+      final processor = AiRolePreprocessor(
+        maxChunkCharacters: 5,
+        ask: (text) async {
+          requests.add(text);
+          return text
+              .split('\n')
+              .map((line) => '$kTtsRoleDialogueMark$line')
+              .join('\n');
+        },
+      );
+      final roles = await processor.preprocess(
+        bookKey: 'short-chunks-book',
+        chapterKey: 'short-chunks-chapter',
+        chapterText: '甲。乙。丙。丁。戊。',
+      );
+      expect(requests, ['甲。\n乙。', '乙。\n丙。', '丙。\n丁。', '丁。\n戊。']);
+      expect(roles?.length, 5);
+    });
+
+    test('rejects valid markers attached to reordered text', () async {
+      final processor = AiRolePreprocessor(
+        ask: (_) async => '$kTtsRoleDialogueMark乙句。\n$kTtsRoleNarrationMark甲句。',
+      );
+      expect(
+          await processor.preprocess(
+            bookKey: 'reordered-book',
+            chapterKey: 'chapter',
+            chapterText: '甲句。乙句。',
+          ),
+          isNull);
+    });
+
+    test('falls back without sending a sentence longer than its cap', () async {
+      var called = false;
+      final processor = AiRolePreprocessor(
+        maxChunkCharacters: 5,
+        ask: (_) async {
+          called = true;
+          return null;
+        },
+      );
+      expect(
+          await processor.preprocess(
+            bookKey: 'over-cap-book',
+            chapterKey: 'chapter',
+            chapterText: '这句话超过了上限。',
+          ),
+          isNull);
+      expect(called, isFalse);
+    });
+
     test('a custom maxChunkCharacters changes how text is chunked', () async {
       // 12 sentences of ~100 chars each: ~1200 chars total. With a 400-char
       // cap the preprocessor must issue several requests; with a very large
@@ -137,7 +191,7 @@ void main() {
           smallCapSizes.add(text.length);
           return text
               .split('\n')
-              .map((line) => '${kTtsRoleNarrationMark}$line')
+              .map((line) => '$kTtsRoleNarrationMark$line')
               .join('\n');
         },
       );
@@ -155,7 +209,7 @@ void main() {
           largeRequests++;
           return text
               .split('\n')
-              .map((line) => '${kTtsRoleNarrationMark}$line')
+              .map((line) => '$kTtsRoleNarrationMark$line')
               .join('\n');
         },
       );
@@ -187,9 +241,7 @@ void main() {
       final processor = AiRolePreprocessor(ask: (text) async {
         final lines = text.split('\n');
         requestSizes.add(lines.length);
-        return lines
-            .map((line) => '${kTtsRoleNarrationMark}$line')
-            .join('\n');
+        return lines.map((line) => '$kTtsRoleNarrationMark$line').join('\n');
       });
       final roles = await processor.preprocess(
         bookKey: 'chunk-book',

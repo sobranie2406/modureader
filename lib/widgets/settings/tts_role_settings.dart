@@ -50,7 +50,7 @@ class _TtsRoleSettingsSectionState
     if (value != _config.aiPreprocessMaxChars) {
       await _save(_config.copyWith(aiPreprocessMaxChars: value));
     }
-    _maxCharsController.text = '$value';
+    if (mounted) _maxCharsController.text = '$value';
   }
 
   @override
@@ -396,8 +396,8 @@ class _TtsRoleSettingsSectionState
                       context, '预处理文章数据', 'Preprocess text with AI')),
                   description: Text(ModuStrings.text(
                     context,
-                    "朗读前用 AI 分析当前章节，逐句标注对话与旁白，跨段落的对话也能保持对话音色。需要在「AI 设置」中配置默认供应商的 API key；开启后开始朗读会稍慢，失败时自动回退到引号识别。",
-                    "Analyze the current chapter with AI before reading and label each sentence as dialogue or narration, so dialogue keeps its voice even across paragraphs. Requires a default AI provider key in AI settings; reading starts a bit slower, and it falls back to quote detection on failure.",
+                    "将待朗读的段落发送给「AI 设置」中的默认供应商，标注对话和旁白。需要配置 API Key，开始朗读可能稍慢，失败时自动使用引号识别。",
+                    "Send upcoming passages to the default provider in AI settings to label dialogue and narration. Requires an API key. Playback may start more slowly, and quote detection is used if preprocessing fails.",
                   )),
                   initialValue: config.aiPreprocess,
                   onToggle: (value) async {
@@ -417,8 +417,8 @@ class _TtsRoleSettingsSectionState
                         FilteringTextInputFormatter.digitsOnly,
                       ],
                       decoration: InputDecoration(
-                        labelText: ModuStrings.text(
-                            context, '单次预处理最大字符数', 'Max characters per preprocess'),
+                        labelText: ModuStrings.text(context, '单次预处理最大字符数',
+                            'Max characters per preprocess'),
                         helperText: ModuStrings.text(
                           context,
                           '默认 6000，范围 500–100000。越小加载越快、消耗越少。',

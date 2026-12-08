@@ -7,6 +7,7 @@ import 'package:modu_reader/models/tts_role_config.dart';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/page/reading_page.dart';
+import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/service/tts/base_tts.dart';
 import 'package:modu_reader/service/tts/deepseek_tts_backend.dart';
 import 'package:modu_reader/service/tts/edge_tts_backend.dart';
@@ -120,11 +121,7 @@ class OnlineTts extends BaseTts {
   bool _isPrefetcherRunning = false;
   Completer<void>? _prefetcherCompleter;
 
-  // AI role pre-pass cache. Keyed by book + chapter so a chapter is labelled
-  // once and reused across the many prefetch iterations it takes to read it.
-  String? _aiRolesCacheKey;
-  Map<String, TtsSpeakerRole>? _aiRolesCache;
-  Future<Map<String, TtsSpeakerRole>?>? _aiRolesInFlight;
+  CancelableLangchainRunner? _roleRequest;
 
   // ============ Player State ============
   bool _isPlayerRunning = false;
@@ -505,82 +502,33 @@ class OnlineTts extends BaseTts {
     return TtsRolePlan(config: config, fallbackVoice: fallback);
   }
 
-  /// Labels the sentences from the current reading position with the reader's
-  /// default AI provider, so a quote spanning two passages keeps the dialogue
-  /// voice in both. Only runs when the AI pre-pass is enabled and the two
-  /// voices differ. Only the text from the current position (expanded back to
-  /// the paragraph start) is sent, capped by the configured character limit,
-  /// so a long chapter already partly read is not reprocessed in full.
-  ///
-  /// Failures are swallowed and return `null`, which makes [TtsRolePlan] fall
-  /// back to the built-in quote-stack splitter — the reader never sees an
-  /// error. Results are cached per reading window for the prefetch session.
   Future<Map<String, TtsSpeakerRole>?> _prepareAiRoles(
-    TtsRolePlan plan,
-  ) async {
-    if (!plan.config.aiPreprocess || !plan.active) return null;
-
-    final state = epubPlayerKey.currentState;
-    if (state == null || !state.mounted) return null;
-
-    final bookId = state.book.id;
-    final chapterKey = state.chapterHref.isNotEmpty
-        ? state.chapterHref
-        : '#offset-$_cursorRevision';
-    final maxChars = plan.config.aiPreprocessMaxChars;
-
-    // Fetch only from the current reading position (expanded back to the
-    // paragraph start) so a long chapter already partly read is not sent in
-    // full. The offset lets us reuse one AI pass per window of progress.
-    final position = await state.getContentFromCurrentPosition(
-      maxCharacters: maxChars,
-    );
-    if (!state.mounted || position.text.trim().isEmpty) return null;
-    final windowIndex = position.offset ~/ maxChars;
-    final cacheKey = '$bookId|$chapterKey|$maxChars|$windowIndex';
-
-    if (_aiRolesCacheKey == cacheKey) return _aiRolesCache;
-    final inFlight = _aiRolesInFlight;
-    if (inFlight != null) return inFlight;
-
-    final task = _fetchAiRoles(
-      position.text,
-      bookId,
-      chapterKey,
-      maxChars,
-      cacheKey,
-    );
-    _aiRolesInFlight = task;
+    TtsRolePlan plan, {
+    required int bookId,
+    required String chapter,
+    required String text,
+  }) async {
+    final request = CancelableLangchainRunner();
+    _roleRequest = request;
     try {
-      return await task;
-    } finally {
-      _aiRolesInFlight = null;
-    }
-  }
-
-  Future<Map<String, TtsSpeakerRole>?> _fetchAiRoles(
-    String chapterText,
-    int bookId,
-    String chapterKey,
-    int maxChars,
-    String cacheKey,
-  ) async {
-    try {
-      if (chapterText.trim().isEmpty) return null;
-      final roles = await AiRolePreprocessor(maxChunkCharacters: maxChars)
+      return await AiRolePreprocessor(
+        maxChunkCharacters: plan.config.aiPreprocessMaxChars,
+      )
           .preprocess(
         bookKey: bookId.toString(),
-        chapterKey: chapterKey,
-        chapterText: chapterText,
-      );
-      _aiRolesCacheKey = cacheKey;
-      _aiRolesCache = roles;
-      return roles;
+        chapterKey: chapter,
+        chapterText: text,
+        request: request,
+      )
+          .timeout(const Duration(seconds: 15), onTimeout: () {
+        unawaited(request.cancel().catchError((Object _) {}));
+        return null;
+      });
     } catch (error) {
-      AnxLog.warning('AI role preprocess skipped: $error');
-      _aiRolesCacheKey = cacheKey;
-      _aiRolesCache = null;
+      AnxLog.warning('AI role preprocessing failed: ${error.runtimeType}');
       return null;
+    } finally {
+      _roleRequest = null;
     }
   }
 
@@ -588,6 +536,8 @@ class OnlineTts extends BaseTts {
     if (_isPrefetcherRunning) return;
     _isPrefetcherRunning = true;
     _prefetcherCompleter = Completer<void>();
+    (int, String)? contextChapter;
+    List<String> contextSentences = const [];
 
     try {
       while (!_shouldStop) {
@@ -634,15 +584,39 @@ class OnlineTts extends BaseTts {
 
         // Create placeholder segments in ORDER first
         final plan = _rolePlan();
-        // Optional AI pre-pass: label the whole chapter once so a quote opened
-        // in one passage and closed in the next keeps the dialogue voice in
-        // both. Disabled (or any failure) returns null and silently falls back
-        // to the built-in quote-stack splitter.
-        final Map<String, TtsSpeakerRole>? aiRoles =
-            plan.config.aiPreprocess && plan.active
-                ? await _prepareAiRoles(plan)
-                : null;
-        if (_shouldStop) break;
+        Map<String, TtsSpeakerRole>? aiRoles;
+        final reader = epubPlayerKey.currentState;
+        if (plan.config.aiPreprocess &&
+            plan.active &&
+            pageSource == null &&
+            reader != null &&
+            reader.mounted) {
+          final chapter = (reader.book.id, reader.chapterHref);
+          final text = [
+            if (chapter == contextChapter) ...contextSentences,
+            ...sentences.map((sentence) => sentence.text),
+          ].join('\n');
+          aiRoles = await _prepareAiRoles(plan,
+              bookId: chapter.$1, chapter: chapter.$2, text: text);
+          if (_shouldStop) break;
+          if (_advancingCursor ||
+              revision != _cursorRevision ||
+              !reader.mounted ||
+              reader != epubPlayerKey.currentState ||
+              chapter != (reader.book.id, reader.chapterHref)) {
+            continue;
+          }
+          contextChapter = chapter;
+          contextSentences = AiRolePreprocessor.splitSentences(text)
+              .reversed
+              .take(AiRolePreprocessor.overlapSentences)
+              .toList()
+              .reversed
+              .toList();
+        } else {
+          contextChapter = null;
+          contextSentences = const [];
+        }
         final newSegments = <TtsSegment>[];
         for (final sentence in sentences) {
           if (_shouldStop) break;
@@ -1102,6 +1076,10 @@ class OnlineTts extends BaseTts {
     _shouldStop = true;
     _playbackError = null;
     clearBuffering();
+    final roleRequest = _roleRequest;
+    if (roleRequest != null) {
+      unawaited(roleRequest.cancel().catchError((Object _) {}));
+    }
     for (final cancellation in _fetchCancellations.toList()) {
       if (!cancellation.isCompleted) cancellation.complete();
     }

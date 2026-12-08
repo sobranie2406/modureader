@@ -193,7 +193,8 @@ class TtsRolePlan {
     TtsSentence sentence,
     Map<String, TtsSpeakerRole> aiRoles,
   ) {
-    final fragments = AiRolePreprocessor.splitSentences(sentence.text);
+    final fragments = AiRolePreprocessor.splitSentences(sentence.text,
+        preserveWhitespace: true);
     if (fragments.isEmpty) return null;
     final runs = <TtsRoleRun>[];
     for (final fragment in fragments) {

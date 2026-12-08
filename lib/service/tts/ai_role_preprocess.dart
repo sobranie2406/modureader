@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/ai/ai_cache.dart';
 import 'package:modu_reader/service/ai/index.dart';
+import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:langchain_core/chat_models.dart';
@@ -65,7 +69,8 @@ class AiRolePreprocessor {
   /// one-to-two sentence overlap so a quote spanning the boundary still has
   /// context on both sides. Readers can lower this in settings when their
   /// provider is slow or metered; callers pass the configured value in.
-  static const int defaultMaxChunkCharacters = 6000;
+  static const int defaultMaxChunkCharacters =
+      TtsRoleConfig.defaultAiPreprocessMaxChars;
   static const int overlapSentences = 2;
 
   /// The effective cap for this instance. Kept private so the static default
@@ -76,52 +81,63 @@ class AiRolePreprocessor {
     required String bookKey,
     required String chapterKey,
     required String chapterText,
+    CancelableLangchainRunner? request,
   }) async {
-    // Split the whole chapter into sentences first. Both the AI prompt and
+    // Split the collected passages into sentences first. Both the AI prompt and
     // TtsRolePlan use splitSentences, so every label lines up with the exact
     // fragment that will later be synthesised.
     final texts = splitSentences(chapterText)
         .map((text) => text.replaceAll(RegExp(r'\s+'), ' ').trim())
         .where((text) => text.isNotEmpty)
         .toList(growable: false);
-    if (texts.isEmpty) return null;
-
-    final identity = _identity(bookKey, chapterKey);
-    final hash = Object.hash(identity, texts.join('\n'));
-
-    final cached = await _readCache(hash);
-    if (cached != null && cached.isNotEmpty) {
-      final roles = _parseRoles(cached, texts.length);
-      if (roles != null) return _toMap(texts, roles);
-      // A stale entry that no longer matches this request is ignored; the
-      // fresh result below overwrites it under the same hash only if the input
-      // is identical, so a mismatch here means a hash collision and is safe
-      // to discard.
+    if (texts.isEmpty ||
+        texts.any((text) => text.length > _maxChunkCharacters)) {
+      return null;
     }
 
-    final rolesByIndex = List<TtsSpeakerRole?>.filled(texts.length, null);
+    final provider = _providerIdentity();
+    final identity = sha256
+        .convert(utf8.encode(jsonEncode([
+          'ttsRolePreprocess-v2',
+          bookKey,
+          chapterKey,
+          provider.id,
+          provider.model,
+          provider.url,
+          _maxChunkCharacters,
+          texts,
+        ])))
+        .toString();
+    final cacheKey = int.parse(identity.substring(0, 15), radix: 16);
+    final cached = await _readCache(cacheKey, identity);
+    if (request?.isCancelled == true) return null;
+    if (cached != null &&
+        cached.length == texts.length &&
+        !cached.contains(RegExp(r'[^DN]'))) {
+      return _toMap(texts, [
+        for (final marker in cached.split(''))
+          marker == 'D' ? TtsSpeakerRole.dialogue : TtsSpeakerRole.narration,
+      ]);
+    }
+
+    final roles = <TtsSpeakerRole>[];
     for (final chunk in _chunk(texts)) {
-      final answer = await _ask(chunk.texts.join('\n'));
-      if (answer == null || answer.isEmpty) return null;
-      final parsed = _parseRoles(answer, chunk.texts.length);
+      if (request?.isCancelled == true) return null;
+      final answer = await _ask(chunk.texts.join('\n'), provider.id, request);
+      if (answer == null || request?.isCancelled == true) return null;
+      final parsed = _parseRoles(answer, chunk.texts);
       if (parsed == null) return null;
-      for (var index = 0; index < parsed.length; index++) {
-        rolesByIndex[chunk.start + index] = parsed[index];
-      }
+      // Keep the first result for overlapping context. Each new sentence
+      // was classified with the preceding sentences in the same request.
+      roles.addAll(parsed.skip(roles.length - chunk.start));
     }
-
-    // A gap means a chunk failed to align. Conservatively fall back to the
-    // quote-stack splitter for the whole batch instead of mixing strategies.
-    if (rolesByIndex.any((role) => role == null)) return null;
-    final roles = rolesByIndex.cast<TtsSpeakerRole>();
-
+    if (roles.length != texts.length || request?.isCancelled == true) {
+      return null;
+    }
     await _writeCache(
-      hash,
-      roles.asMap().entries
-          .map((entry) => '${_mark(entry.value)}${texts[entry.key]}')
-          .join('\n'),
-      identity,
-    );
+        cacheKey,
+        roles.map((role) => role == TtsSpeakerRole.dialogue ? 'D' : 'N').join(),
+        identity);
     return _toMap(texts, roles);
   }
 
@@ -134,43 +150,55 @@ class AiRolePreprocessor {
       for (; end < texts.length; end++) {
         final line = texts[end];
         final required = buffer.isEmpty ? line.length : line.length + 1;
-        if (buffer.isNotEmpty && buffer.length + required > _maxChunkCharacters) {
+        if (buffer.isNotEmpty &&
+            buffer.length + required > _maxChunkCharacters) {
           break;
         }
         if (buffer.isNotEmpty) buffer.writeln();
         buffer.write(line);
       }
-      // A single passage longer than the cap still has to be sent, otherwise
-      // the loop would never advance.
-      if (end == cursor) end = math.min(cursor + 1, texts.length);
       chunks.add(_Chunk(
         start: cursor,
         texts: List.unmodifiable(texts.sublist(cursor, end)),
       ));
       if (end >= texts.length) break;
-      // Carry the last one or two passages into the next chunk. Those lines are
-      // answered twice; the later answer simply overwrites the earlier one.
-      cursor = math.max(0, end - overlapSentences);
+      var next = end;
+      var size = texts[end].length;
+      final earliest = math.max(cursor + 1, end - overlapSentences);
+      while (next > earliest &&
+          size + 1 + texts[next - 1].length <= _maxChunkCharacters) {
+        size += 1 + texts[--next].length;
+      }
+      cursor = next;
     }
     return chunks;
   }
 
-  List<TtsSpeakerRole>? _parseRoles(String answer, int expected) {
+  List<TtsSpeakerRole>? _parseRoles(String answer, List<String> texts) {
     final lines = answer
         .split('\n')
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty)
         .toList(growable: false);
-    if (lines.length != expected) return null;
+    if (lines.length != texts.length) return null;
     final roles = <TtsSpeakerRole>[];
-    for (final line in lines) {
+    for (var index = 0; index < lines.length; index++) {
+      final line = lines[index];
+      final TtsSpeakerRole role;
+      final String mark;
       if (line.startsWith(kTtsRoleDialogueMark)) {
-        roles.add(TtsSpeakerRole.dialogue);
+        role = TtsSpeakerRole.dialogue;
+        mark = kTtsRoleDialogueMark;
       } else if (line.startsWith(kTtsRoleNarrationMark)) {
-        roles.add(TtsSpeakerRole.narration);
+        role = TtsSpeakerRole.narration;
+        mark = kTtsRoleNarrationMark;
       } else {
         return null;
       }
+      if (normalize(line.substring(mark.length)) != normalize(texts[index])) {
+        return null;
+      }
+      roles.add(role);
     }
     return roles;
   }
@@ -180,21 +208,25 @@ class AiRolePreprocessor {
     List<TtsSpeakerRole> roles,
   ) {
     final map = <String, TtsSpeakerRole>{};
+    final ambiguous = <String>{};
     for (var index = 0; index < texts.length; index++) {
-      map[_normalize(texts[index])] = roles[index];
+      final key = normalize(texts[index]);
+      final previous = map[key];
+      if (previous != null && previous != roles[index]) ambiguous.add(key);
+      map[key] = roles[index];
     }
-    return map;
+    return map..removeWhere((key, _) => ambiguous.contains(key));
   }
 
   /// Matches [TtsRolePlan]'s normalization so a collected passage finds its
   /// role even when the model reflowed whitespace inside a line.
   static String normalize(String text) => text.replaceAll(RegExp(r'\s'), '');
-  String _normalize(String text) => normalize(text);
 
   /// Splits a passage into sentence units at Chinese sentence-ending marks and
   /// newlines. Both the AI input builder and [TtsRolePlan] use this so the
   /// labels line up with the fragments that are actually synthesised.
-  static List<String> splitSentences(String text) {
+  static List<String> splitSentences(String text,
+      {bool preserveWhitespace = false}) {
     if (text.trim().isEmpty) return const [];
     final result = <String>[];
     final buffer = StringBuffer();
@@ -202,41 +234,51 @@ class AiRolePreprocessor {
       final char = String.fromCharCode(rune);
       buffer.write(char);
       if (_kSentenceEnds.contains(char) || char == '\n') {
-        final unit = buffer.toString().trim();
-        if (unit.isNotEmpty) result.add(unit);
+        final unit = buffer.toString();
+        if (unit.trim().isNotEmpty) {
+          result.add(preserveWhitespace ? unit : unit.trim());
+        }
         buffer.clear();
       }
     }
-    final tail = buffer.toString().trim();
-    if (tail.isNotEmpty) result.add(tail);
+    final tail = buffer.toString();
+    if (tail.trim().isNotEmpty) {
+      result.add(preserveWhitespace ? tail : tail.trim());
+    }
     return result;
   }
 
-  String _mark(TtsSpeakerRole role) => role == TtsSpeakerRole.dialogue
-      ? kTtsRoleDialogueMark
-      : kTtsRoleNarrationMark;
-
-  /// Changing provider or model invalidates cached annotations.
-  String _identity(String bookKey, String chapterKey) {
-    var providerId = 'unknown';
-    var model = '';
+  ({String? id, String model, String url}) _providerIdentity() {
     try {
-      providerId = Prefs().selectedAiService;
-      for (final raw in Prefs().getAiProviders()) {
-        if (raw is! Map<String, dynamic>) continue;
-        final provider = AiProvider.fromJson(raw);
-        if (provider.id == providerId) {
-          model = provider.model;
-          break;
-        }
+      final prefs = Prefs();
+      final selected = prefs.selectedAiService;
+      final providers = prefs
+          .getAiProviders()
+          .whereType<Map<String, dynamic>>()
+          .map(AiProvider.fromJson)
+          .toList();
+      final provider =
+          providers.where((item) => item.id == selected).firstOrNull ??
+              providers.where((item) => item.enabled).firstOrNull;
+      if (provider != null) {
+        return (id: provider.id, model: provider.model, url: provider.url);
       }
+      final legacy = prefs.getAiConfig(selected);
+      return (
+        id: selected,
+        model: legacy['model'] ?? '',
+        url: legacy['url'] ?? ''
+      );
     } catch (_) {
-      // Preferences can be unavailable in early startup and in unit tests.
+      return (id: null, model: '', url: '');
     }
-    return 'ttsRolePreprocess|$bookKey|$chapterKey|$providerId|$model';
   }
 
-  Future<String?> _ask(String text) async {
+  Future<String?> _ask(
+    String text,
+    String? providerId,
+    CancelableLangchainRunner? request,
+  ) async {
     if (ask != null) {
       try {
         return await ask!(text);
@@ -250,7 +292,8 @@ class AiRolePreprocessor {
         HumanChatMessage(content: ChatMessageContent.text(text)),
       ];
       String? last;
-      await for (final emission in aiGenerateStream(messages)) {
+      await for (final emission in aiGenerateStream(messages,
+          identifier: providerId, requestRunner: request)) {
         last = emission;
       }
       if (last == null) return null;
@@ -260,15 +303,15 @@ class AiRolePreprocessor {
       }
       return answer;
     } catch (error) {
-      AnxLog.warning('AI role preprocess failed: $error');
+      AnxLog.warning('AI role preprocess failed: ${error.runtimeType}');
       return null;
     }
   }
 
-  Future<String?> _readCache(int hash) async {
+  Future<String?> _readCache(int hash, String identity) async {
     try {
       final entry = await AiCache.getAiCache(hash);
-      return entry?.data;
+      return entry?.identifier == identity ? entry!.data : null;
     } catch (_) {
       return null;
     }
