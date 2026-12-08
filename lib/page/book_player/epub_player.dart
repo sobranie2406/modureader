@@ -495,7 +495,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         .catchError((_) => null));
   }
 
-  bool get isPdfDocument => widget.book.filePath.toLowerCase().endsWith('.pdf');
+  // Guard with `mounted` so the reading-info bar can be built by widget tests
+  // that construct this state without mounting an EpubPlayer/WebView. A
+  // detached state has no `widget`, so treating it as a non-PDF document is
+  // both safe and matches the EPUB-only test fixtures. When mounted (all real
+  // builds) this is behaviorally identical to the unguarded check.
+  bool get isPdfDocument =>
+      mounted && widget.book.filePath.toLowerCase().endsWith('.pdf');
   final documentReadingMode = ValueNotifier(DocumentReadingMode.standard);
   final pdfNumbering = ValueNotifier(const PdfPageNumbering());
   final pdfAutomaticNumbering = ValueNotifier<PdfPageNumbering?>(null);
