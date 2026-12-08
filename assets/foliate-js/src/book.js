@@ -31,6 +31,17 @@ const { configure, ZipReader, BlobReader, TextWriter, BlobWriter } =
   await import('./vendor/zip.js')
 const { EPUB } = await import('./epub.js')
 
+// Block-level tags used to expand the current reading position back to the
+// start of its natural paragraph before AI preprocessing. Kept local so this
+// module does not depend on tts.js internals.
+const ttsBlockTags = new Set([
+  'article', 'aside', 'audio', 'blockquote', 'caption',
+  'details', 'dialog', 'div', 'dl', 'dt', 'dd',
+  'figure', 'footer', 'form', 'figcaption',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'li',
+  'main', 'math', 'nav', 'ol', 'p', 'pre', 'section', 'tr',
+])
+
 var isPdf = false;
 let quickMarkEnabled = false;
 let quickMarkShowMenu = false;
@@ -1460,6 +1471,63 @@ class Reader {
     return content
   }
 
+  // Returns the text from the current reading position to the end of the
+  // section, expanded back to the start of the enclosing natural paragraph.
+  // This keeps enough context for the AI to classify a quote opened in an
+  // earlier sentence while avoiding preprocessing chapters the reader has
+  // already passed (the whole-chapter text used to be sent every time).
+  getContentFromCurrentPosition = (maxChars) => {
+    // The visible reading range is the authoritative "current position" — it
+    // is also where read-aloud starts (see ttsHere). Fall back to the section
+    // document when the view has not reported a location yet.
+    const range = this.view.lastLocation?.range ?? null
+    const doc = range?.startContainer?.ownerDocument ?? this.#doc
+    if (!doc?.body) return { text: '', offset: 0 }
+
+    // Character offset of the reading position inside the section, used by the
+    // Dart caller to cache one AI pass per window of progress.
+    let offset = 0
+    try {
+      if (range?.startContainer) {
+        const prefix = doc.createRange()
+        prefix.selectNodeContents(doc.body)
+        prefix.setEnd(range.startContainer, range.startOffset)
+        offset = prefix.toString().length
+      }
+    } catch (_) {
+      offset = 0
+    }
+
+    let content = ''
+    try {
+      if (range?.startContainer) {
+        const node = range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? range.startContainer
+          : range.startContainer.parentElement
+        let block = node
+        while (block && block !== doc.body && !ttsBlockTags.has(block.tagName?.toLowerCase?.())) {
+          block = block.parentElement
+        }
+        const start = block && block !== doc.body ? block : doc.body
+        const rest = doc.createRange()
+        rest.setStart(start, 0)
+        rest.setEnd(doc.body, doc.body.childNodes.length)
+        content = rest.toString()
+      }
+    } catch (_) {
+      content = ''
+    }
+    if (!content) content = doc.body.textContent ?? ''
+
+    const rawMax = maxChars == null ? null : Number(maxChars)
+    const limit = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : null
+    if (limit != null && content.length > limit) {
+      content = content.slice(0, limit)
+    }
+
+    return { text: content, offset }
+  }
+
   getPreviousContent = (count = 2000) => {
     let currentContainer = this.view.lastLocation?.range?.endContainer?.parentElement;
     if (!currentContainer) return '';
@@ -2360,6 +2428,9 @@ window.renderAnnotations = (annotations) => reader.renderAnnotation(annotations)
 window.replaceReadingAnnotations = annotations => reader.replaceReadingAnnotations(annotations)
 
 window.theChapterContent = () => reader.getChapterContent()
+
+window.getContentFromCurrentPosition = (maxChars) =>
+  reader.getContentFromCurrentPosition(maxChars)
 
 window.previousContent = (count = 2000) => reader.getPreviousContent(count)
 

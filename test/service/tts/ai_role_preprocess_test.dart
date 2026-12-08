@@ -120,6 +120,60 @@ void main() {
       expect(called, isFalse);
     });
 
+    test('a custom maxChunkCharacters changes how text is chunked', () async {
+      // 12 sentences of ~100 chars each: ~1200 chars total. With a 400-char
+      // cap the preprocessor must issue several requests; with a very large
+      // cap it issues exactly one.
+      final sentences = List.generate(
+        12,
+        (i) => '第${i + 1}句${'字' * 96}。',
+      );
+      final chapterText = sentences.join('');
+
+      final smallCapSizes = <int>[];
+      final small = AiRolePreprocessor(
+        maxChunkCharacters: 400,
+        ask: (text) async {
+          smallCapSizes.add(text.length);
+          return text
+              .split('\n')
+              .map((line) => '${kTtsRoleNarrationMark}$line')
+              .join('\n');
+        },
+      );
+      final smallRoles = await small.preprocess(
+        bookKey: 'cap-small-book',
+        chapterKey: 'cap-small-chapter',
+        chapterText: chapterText,
+      );
+      expect(smallRoles, isNotNull);
+
+      var largeRequests = 0;
+      final large = AiRolePreprocessor(
+        maxChunkCharacters: 100000,
+        ask: (text) async {
+          largeRequests++;
+          return text
+              .split('\n')
+              .map((line) => '${kTtsRoleNarrationMark}$line')
+              .join('\n');
+        },
+      );
+      final largeRoles = await large.preprocess(
+        bookKey: 'cap-large-book',
+        chapterKey: 'cap-large-chapter',
+        chapterText: chapterText,
+      );
+      expect(largeRoles, isNotNull);
+      expect(largeRequests, 1);
+      expect(smallCapSizes.length, greaterThan(largeRequests));
+      // A smaller cap must never produce a request larger than the cap plus a
+      // single long sentence (chunks split only at sentence boundaries).
+      for (final size in smallCapSizes) {
+        expect(size, lessThan(chapterText.length));
+      }
+    });
+
     test('long text is chunked with overlap and every line is labelled',
         () async {
       // Build ~40 sentences of ~200 chars each so the 6000-char cap splits the

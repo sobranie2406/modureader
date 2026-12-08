@@ -53,16 +53,24 @@ const String _kSentenceEnds = '。！？!?…';
 /// back to the built-in quote-stack splitter. Nothing is ever shown to the
 /// reader, so a failed pre-pass must never interrupt playback.
 class AiRolePreprocessor {
-  const AiRolePreprocessor({this.ask});
+  const AiRolePreprocessor({
+    this.ask,
+    int? maxChunkCharacters,
+  }) : _maxChunkCharacters = maxChunkCharacters ?? defaultMaxChunkCharacters;
 
   /// Test seam: replace the remote call with a deterministic function.
   final Future<String?> Function(String text)? ask;
 
   /// Upper bound for one AI request. Longer chapters are sent in chunks with a
   /// one-to-two sentence overlap so a quote spanning the boundary still has
-  /// context on both sides.
-  static const int maxChunkCharacters = 6000;
+  /// context on both sides. Readers can lower this in settings when their
+  /// provider is slow or metered; callers pass the configured value in.
+  static const int defaultMaxChunkCharacters = 6000;
   static const int overlapSentences = 2;
+
+  /// The effective cap for this instance. Kept private so the static default
+  /// above remains the single documented fallback value.
+  final int _maxChunkCharacters;
 
   Future<Map<String, TtsSpeakerRole>?> preprocess({
     required String bookKey,
@@ -126,7 +134,7 @@ class AiRolePreprocessor {
       for (; end < texts.length; end++) {
         final line = texts[end];
         final required = buffer.isEmpty ? line.length : line.length + 1;
-        if (buffer.isNotEmpty && buffer.length + required > maxChunkCharacters) {
+        if (buffer.isNotEmpty && buffer.length + required > _maxChunkCharacters) {
           break;
         }
         if (buffer.isNotEmpty) buffer.writeln();

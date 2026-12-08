@@ -9,6 +9,7 @@ import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Narration/dialogue voices, plus an optional per-book override.
@@ -34,8 +35,29 @@ class _TtsRoleSettingsSectionState
   List<TtsVoice>? _voices;
   String? _voicesService;
   bool _loadingVoices = false;
+  late final TextEditingController _maxCharsController =
+      TextEditingController(text: '${_config.aiPreprocessMaxChars}');
 
   TtsRoleConfig get _config => Prefs().ttsRoleConfig;
+
+  /// Commit the typed character limit, clamping to the supported range and
+  /// falling back to the current value for empty/invalid input.
+  Future<void> _commitMaxChars() async {
+    final parsed = int.tryParse(_maxCharsController.text.trim());
+    final value = parsed == null
+        ? _config.aiPreprocessMaxChars
+        : TtsRoleConfig.clampAiPreprocessMaxChars(parsed);
+    if (value != _config.aiPreprocessMaxChars) {
+      await _save(_config.copyWith(aiPreprocessMaxChars: value));
+    }
+    _maxCharsController.text = '$value';
+  }
+
+  @override
+  void dispose() {
+    _maxCharsController.dispose();
+    super.dispose();
+  }
 
   bool get _systemEngine => Prefs().ttsService == 'system';
 
@@ -381,6 +403,35 @@ class _TtsRoleSettingsSectionState
                   onToggle: (value) async {
                     await _save(config.copyWith(aiPreprocess: value));
                   },
+                ),
+              if (enabled && config.aiPreprocess)
+                CustomSettingsTile(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                        start: 20, end: 20, top: 4, bottom: 12),
+                    child: TextField(
+                      key: const ValueKey('tts-role-ai-preprocess-max-chars'),
+                      controller: _maxCharsController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: InputDecoration(
+                        labelText: ModuStrings.text(
+                            context, '单次预处理最大字符数', 'Max characters per preprocess'),
+                        helperText: ModuStrings.text(
+                          context,
+                          '默认 6000，范围 500–100000。越小加载越快、消耗越少。',
+                          'Default 6000, range 500–100000. Smaller loads faster and costs less.',
+                        ),
+                        helperMaxLines: 2,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onSubmitted: (_) => _commitMaxChars(),
+                      onTapOutside: (_) => _commitMaxChars(),
+                    ),
+                  ),
                 ),
             ],
           ),

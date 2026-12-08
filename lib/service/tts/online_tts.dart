@@ -505,13 +505,16 @@ class OnlineTts extends BaseTts {
     return TtsRolePlan(config: config, fallbackVoice: fallback);
   }
 
-  /// Labels the current chapter's sentences with the reader's default AI
-  /// provider, so a quote spanning two passages keeps the dialogue voice in
-  /// both. Only runs when the AI pre-pass is enabled and the two voices differ.
+  /// Labels the sentences from the current reading position with the reader's
+  /// default AI provider, so a quote spanning two passages keeps the dialogue
+  /// voice in both. Only runs when the AI pre-pass is enabled and the two
+  /// voices differ. Only the text from the current position (expanded back to
+  /// the paragraph start) is sent, capped by the configured character limit,
+  /// so a long chapter already partly read is not reprocessed in full.
   ///
   /// Failures are swallowed and return `null`, which makes [TtsRolePlan] fall
   /// back to the built-in quote-stack splitter — the reader never sees an
-  /// error. Results are cached per chapter for the whole prefetch session.
+  /// error. Results are cached per reading window for the prefetch session.
   Future<Map<String, TtsSpeakerRole>?> _prepareAiRoles(
     TtsRolePlan plan,
   ) async {
@@ -524,13 +527,29 @@ class OnlineTts extends BaseTts {
     final chapterKey = state.chapterHref.isNotEmpty
         ? state.chapterHref
         : '#offset-$_cursorRevision';
-    final cacheKey = '$bookId|$chapterKey';
+    final maxChars = plan.config.aiPreprocessMaxChars;
+
+    // Fetch only from the current reading position (expanded back to the
+    // paragraph start) so a long chapter already partly read is not sent in
+    // full. The offset lets us reuse one AI pass per window of progress.
+    final position = await state.getContentFromCurrentPosition(
+      maxCharacters: maxChars,
+    );
+    if (!state.mounted || position.text.trim().isEmpty) return null;
+    final windowIndex = position.offset ~/ maxChars;
+    final cacheKey = '$bookId|$chapterKey|$maxChars|$windowIndex';
 
     if (_aiRolesCacheKey == cacheKey) return _aiRolesCache;
     final inFlight = _aiRolesInFlight;
     if (inFlight != null) return inFlight;
 
-    final task = _fetchAiRoles(state, bookId, chapterKey, cacheKey);
+    final task = _fetchAiRoles(
+      position.text,
+      bookId,
+      chapterKey,
+      maxChars,
+      cacheKey,
+    );
     _aiRolesInFlight = task;
     try {
       return await task;
@@ -540,18 +559,16 @@ class OnlineTts extends BaseTts {
   }
 
   Future<Map<String, TtsSpeakerRole>?> _fetchAiRoles(
-    dynamic state,
+    String chapterText,
     int bookId,
     String chapterKey,
+    int maxChars,
     String cacheKey,
   ) async {
     try {
-      // Fetch the whole section the current leaf TOC item belongs to. The
-      // reader's JS bridge resolves a leaf href to its section and returns the
-      // full body text, which is exactly the "chapter" the user described.
-      final chapterText = await state.getCurrentChapterContent();
       if (chapterText.trim().isEmpty) return null;
-      final roles = await const AiRolePreprocessor().preprocess(
+      final roles = await AiRolePreprocessor(maxChunkCharacters: maxChars)
+          .preprocess(
         bookKey: bookId.toString(),
         chapterKey: chapterKey,
         chapterText: chapterText,

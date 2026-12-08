@@ -1995,6 +1995,36 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     return _normalizeChapterContent(raw, maxCharacters);
   }
 
+  /// Reads the section text starting at the current reading position, expanded
+  /// back to the enclosing paragraph, capped at [maxCharacters]. Used by the
+  /// AI role pre-pass so a long chapter already partly read is not sent in full.
+  ///
+  /// Returns the text plus the character offset of the reading position inside
+  /// the section; the caller uses that offset to cache one AI pass per window.
+  Future<({String text, int offset})> getContentFromCurrentPosition({
+    int? maxCharacters,
+  }) async {
+    if (!mounted) return (text: '', offset: 0);
+    final result = await webViewController.callAsyncJavaScript(
+      functionBody: 'return getContentFromCurrentPosition(maxChars)',
+      arguments: {'maxChars': maxCharacters},
+    );
+    final value = result?.value;
+    if (value is Map) {
+      final raw = value['text'];
+      final rawOffset = value['offset'];
+      final offset = rawOffset is num ? rawOffset.round() : 0;
+      if (raw is String) {
+        return (
+          text: _normalizeChapterContent(raw, maxCharacters),
+          offset: offset,
+        );
+      }
+    }
+    // Older cached WebView assets may not expose the bridge yet.
+    return (text: await getCurrentChapterContent(maxCharacters: maxCharacters), offset: 0);
+  }
+
   Future<String> getChapterContentByHref(
     String href, {
     int? maxCharacters,
