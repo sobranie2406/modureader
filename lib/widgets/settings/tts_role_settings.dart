@@ -139,10 +139,6 @@ class _TtsRoleSettingsSectionState
   Future<void> _showPreprocessProviderPicker(TtsRoleConfig config) async {
     final providers = _preprocessAiProviders;
     if (providers.isEmpty) return;
-    var groupValue = config.aiPreprocessProviderId;
-    if (!providers.any((p) => p.id == groupValue)) {
-      groupValue = providers.first.id;
-    }
     final selected = await showModalBottomSheet<String>(
       sheetAnimationStyle: AppMotion.style,
       context: context,
@@ -156,32 +152,26 @@ class _TtsRoleSettingsSectionState
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  ModuStrings.text(
-                      context, '选择预处理 AI 供应商', 'Select preprocessing AI provider'),
+                  ModuStrings.text(context, '选择预处理 AI 供应商',
+                      'Select preprocessing AI provider'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             ),
             Flexible(
-              child: StatefulBuilder(
-                builder: (sheetContext, setSheetState) => RadioGroup<String>(
-                  groupValue: groupValue,
-                  onChanged: (value) {
-                    if (value != null) {
-                      setSheetState(() => groupValue = value);
-                    }
-                  },
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final provider in providers)
-                        RadioListTile<String>(
-                          value: provider.id,
-                          title: Text(provider.title),
-                          subtitle: Text(provider.model),
-                        ),
-                    ],
-                  ),
+              child: RadioGroup<String>(
+                groupValue: config.aiPreprocessProviderId,
+                onChanged: (value) => Navigator.pop(sheetContext, value),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final provider in providers)
+                      RadioListTile<String>(
+                        value: provider.id,
+                        title: Text(provider.title),
+                        subtitle: Text(provider.model),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -192,7 +182,8 @@ class _TtsRoleSettingsSectionState
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(sheetContext, ''),
-                      child: Text(ModuStrings.text(context, '使用默认', 'Use default')),
+                      child: Text(
+                          ModuStrings.text(context, '使用默认', 'Use default')),
                     ),
                   ),
                 ],
@@ -523,7 +514,8 @@ class _TtsRoleSettingsSectionState
                 ),
               if (enabled && config.aiPreprocess)
                 SettingsTile.switchTile(
-                  key: const ValueKey('tts-role-ai-preprocess-provider-enabled'),
+                  key:
+                      const ValueKey('tts-role-ai-preprocess-provider-enabled'),
                   leading: const Icon(Icons.cloud_outlined),
                   title: Text(ModuStrings.text(
                       context, '指定 AI 服务', 'Use a dedicated AI service')),
@@ -538,16 +530,18 @@ class _TtsRoleSettingsSectionState
                       aiPreprocessProviderEnabled: value,
                       // Auto-pick the first usable provider when enabling with
                       // no selection yet, so the switch has an immediate effect.
-                      aiPreprocessProviderId: value &&
-                              config.aiPreprocessProviderId.isEmpty
-                          ? (_preprocessAiProviders.isNotEmpty
-                              ? _preprocessAiProviders.first.id
-                              : '')
-                          : config.aiPreprocessProviderId,
+                      aiPreprocessProviderId:
+                          value && config.aiPreprocessProviderId.isEmpty
+                              ? (_preprocessAiProviders.isNotEmpty
+                                  ? _preprocessAiProviders.first.id
+                                  : '')
+                              : config.aiPreprocessProviderId,
                     ));
                   },
                 ),
-              if (enabled && config.aiPreprocess && config.aiPreprocessProviderEnabled)
+              if (enabled &&
+                  config.aiPreprocess &&
+                  config.aiPreprocessProviderEnabled)
                 SettingsTile.navigation(
                   key: const ValueKey('tts-role-ai-preprocess-provider'),
                   leading: const Icon(Icons.api_outlined),

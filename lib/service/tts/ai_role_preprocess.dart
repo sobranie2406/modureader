@@ -7,6 +7,7 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/ai/ai_cache.dart';
+import 'package:modu_reader/service/ai/ai_key_rotator.dart';
 import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
@@ -135,24 +136,35 @@ class AiRolePreprocessor {
       ]);
     }
 
+    var activeProviderId = provider.id;
     final roles = <TtsSpeakerRole>[];
     for (final chunk in _chunk(texts)) {
       if (request?.isCancelled == true) return null;
-      final answer = await _ask(chunk.texts.join('\n'), provider.id, request);
-      if (answer == null || request?.isCancelled == true) return null;
-      final parsed = _parseRoles(answer, chunk.texts);
-      if (parsed == null) return null;
-      // Keep the first result for overlapping context. Each new sentence
-      // was classified with the preceding sentences in the same request.
+      var parsed = await _askRoles(chunk.texts, activeProviderId, request);
+      if (parsed == null &&
+          provider.fallbackId != null &&
+          activeProviderId != provider.fallbackId &&
+          request?.isCancelled != true) {
+        AnxLog.info('AI role preprocess: trying the default service');
+        activeProviderId = provider.fallbackId;
+        parsed = await _askRoles(chunk.texts, activeProviderId, request);
+      }
+      if (parsed == null || request?.isCancelled == true) return null;
+      // Keep the first result for overlapping context.
       roles.addAll(parsed.skip(roles.length - chunk.start));
     }
     if (roles.length != texts.length || request?.isCancelled == true) {
       return null;
     }
-    await _writeCache(
-        cacheKey,
-        roles.map((role) => role == TtsSpeakerRole.dialogue ? 'D' : 'N').join(),
-        identity);
+    // A chapter completed with fallback must not populate the dedicated cache.
+    if (activeProviderId == provider.id) {
+      await _writeCache(
+          cacheKey,
+          roles
+              .map((role) => role == TtsSpeakerRole.dialogue ? 'D' : 'N')
+              .join(),
+          identity);
+    }
     return _toMap(texts, roles);
   }
 
@@ -263,81 +275,62 @@ class AiRolePreprocessor {
     return result;
   }
 
-  ({String? id, String model, String url}) _providerIdentity() {
+  ({String? id, String model, String url, String? fallbackId})
+      _providerIdentity() {
     try {
       final prefs = Prefs();
+      final selected = prefs.selectedAiService;
       final providers = prefs
           .getAiProviders()
           .whereType<Map<String, dynamic>>()
           .map(AiProvider.fromJson)
           .toList();
-
-      // A dedicated preprocessing provider takes priority when configured.
-      // It may have no valid key yet; in that case the request is attempted
-      // with this id and _ask falls back to the default service on failure.
-      if (preprocessProviderEnabled && preprocessProviderId.isNotEmpty) {
-        final dedicated = providers
-            .where((item) => item.id == preprocessProviderId)
-            .firstOrNull;
-        if (dedicated != null) {
-          return (
-            id: dedicated.id,
-            model: dedicated.model,
-            url: dedicated.url
-          );
-        }
-      }
-
-      final selected = prefs.selectedAiService;
-      final provider =
+      final defaultProvider =
           providers.where((item) => item.id == selected).firstOrNull ??
               providers.where((item) => item.enabled).firstOrNull;
+      final defaultId = defaultProvider?.id ?? selected;
+      final dedicated =
+          preprocessProviderEnabled && preprocessProviderId.isNotEmpty
+              ? providers
+                  .where((item) =>
+                      item.id == preprocessProviderId &&
+                      item.enabled &&
+                      AiKeyRotator.hasValidKey(item) &&
+                      item.model.trim().isNotEmpty)
+                  .firstOrNull
+              : null;
+      final provider = dedicated ?? defaultProvider;
       if (provider != null) {
-        return (id: provider.id, model: provider.model, url: provider.url);
+        return (
+          id: provider.id,
+          model: provider.model,
+          url: provider.url,
+          fallbackId:
+              dedicated != null && provider.id != defaultId ? defaultId : null,
+        );
       }
       final legacy = prefs.getAiConfig(selected);
       return (
-        id: selected,
+        id: defaultId,
         model: legacy['model'] ?? '',
-        url: legacy['url'] ?? ''
+        url: legacy['url'] ?? '',
+        fallbackId: null,
       );
     } catch (_) {
-      return (id: null, model: '', url: '');
+      return (id: null, model: '', url: '', fallbackId: null);
     }
   }
 
-  Future<String?> _ask(
-    String text,
+  Future<List<TtsSpeakerRole>?> _askRoles(
+    List<String> texts,
     String? providerId,
     CancelableLangchainRunner? request,
   ) async {
-    // Legacy test seam: deterministic answer, no provider routing to verify.
-    if (askWithProvider == null && ask != null) {
-      try {
-        return await ask!(text);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    final hasDedicated = preprocessProviderEnabled &&
-        preprocessProviderId.isNotEmpty &&
-        providerId != null;
-
-    final answer = await _askOnce(text, providerId, request);
-    if (answer != null) return answer;
-
-    // A dedicated provider that is missing, disabled or has no valid key must
-    // not stop preprocessing: retry once through the default chat AI service.
-    if (hasDedicated) {
-      AnxLog.info(
-          'AI role preprocess: dedicated provider $providerId unavailable, falling back to default service');
-      return _askOnce(text, null, request);
-    }
-    return null;
+    final answer = await _ask(texts.join('\n'), providerId, request);
+    return answer == null ? null : _parseRoles(answer, texts);
   }
 
-  Future<String?> _askOnce(
+  Future<String?> _ask(
     String text,
     String? providerId,
     CancelableLangchainRunner? request,
@@ -346,6 +339,7 @@ class AiRolePreprocessor {
       if (askWithProvider != null) {
         return await askWithProvider!(text, providerId);
       }
+      if (ask != null) return await ask!(text);
       final messages = <ChatMessage>[
         SystemChatMessage(content: kTtsRolePreprocessPrompt),
         HumanChatMessage(content: ChatMessageContent.text(text)),

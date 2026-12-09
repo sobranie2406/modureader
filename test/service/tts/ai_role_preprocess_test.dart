@@ -1,10 +1,20 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _CachePaths extends PathProviderPlatform {
+  _CachePaths(this.path);
+  final String path;
+
+  @override
+  Future<String?> getApplicationCachePath() async => path;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -282,6 +292,9 @@ void main() {
             'protocol': 'openai',
             'enabled': true,
             'model': 'prep-model',
+            'apiKeys': [
+              {'id': 'prep-key', 'key': 'test-key'}
+            ],
           },
         ]),
       });
@@ -306,8 +319,16 @@ void main() {
       expect(seen.every((id) => id == 'prep-ai'), isTrue);
     });
 
-    test('falls back to the default service when the dedicated provider fails',
+    test(
+        'falls back on error text without caching it under the dedicated provider',
         () async {
+      final temp = await Directory.systemTemp.createTemp('modu-role-cache-');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _CachePaths(temp.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = paths;
+        await temp.delete(recursive: true);
+      });
       SharedPreferences.setMockInitialValues({
         'selectedAiService': 'default-ai',
         'aiProviders': jsonEncode([
@@ -327,33 +348,45 @@ void main() {
             'protocol': 'openai',
             'enabled': true,
             'model': 'prep-model',
+            'apiKeys': [
+              {'id': 'prep-key', 'key': 'test-key'}
+            ],
           },
         ]),
       });
       await Prefs().initPrefs();
       final seen = <String?>[];
+      var dedicatedAvailable = false;
       final processor = AiRolePreprocessor(
         preprocessProviderEnabled: true,
         preprocessProviderId: 'prep-ai',
         askWithProvider: (text, providerId) async {
           seen.add(providerId);
-          if (providerId == 'prep-ai') return null; // dedicated provider fails
-          return text
-              .split('\n')
-              .map((line) => '$kTtsRoleDialogueMark$line')
-              .join('\n');
+          if (providerId == 'prep-ai' && !dedicatedAvailable) {
+            return 'AI 服务请求失败';
+          }
+          final marker = providerId == 'prep-ai'
+              ? kTtsRoleNarrationMark
+              : kTtsRoleDialogueMark;
+          return text.split('\n').map((line) => '$marker$line').join('\n');
         },
       );
-      final roles = await processor.preprocess(
-        bookKey: 'fallback-book',
-        chapterKey: 'fallback-chapter',
-        chapterText: '甲句。乙句。',
-      );
-      expect(roles, isNotNull);
-      expect(seen.first, 'prep-ai');
-      expect(seen, contains(null));
-      expect(roles![AiRolePreprocessor.normalize('甲句。')],
-          TtsSpeakerRole.dialogue);
+      Future<Map<String, TtsSpeakerRole>?> preprocess() => processor.preprocess(
+            bookKey: 'fallback-book',
+            chapterKey: 'fallback-chapter',
+            chapterText: '甲句。乙句。',
+          );
+      final key = AiRolePreprocessor.normalize('甲句。');
+      expect((await preprocess())?[key], TtsSpeakerRole.dialogue);
+      expect(seen, ['prep-ai', 'default-ai']);
+
+      dedicatedAvailable = true;
+      seen.clear();
+      expect((await preprocess())?[key], TtsSpeakerRole.narration);
+      expect(seen, ['prep-ai']);
+      seen.clear();
+      expect((await preprocess())?[key], TtsSpeakerRole.narration);
+      expect(seen, isEmpty);
     });
 
     test('does not fall back when the dedicated switch is off', () async {
