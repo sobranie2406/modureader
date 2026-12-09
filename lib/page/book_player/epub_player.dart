@@ -73,6 +73,9 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
 import 'package:modu_reader/service/book_player/reader_progress_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
+import 'package:modu_reader/models/plugin_manifest.dart';
+import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
 import 'package:modu_reader/service/plugins/plugin_reader_open.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/book_player/document_layout_store.dart';
@@ -1489,6 +1492,21 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   bool _openingPluginsDispatched = false;
   bool _movedSinceOpening = false;
 
+  /// Character offset of the live position in the open chapter, refreshed after
+  /// every relocation. Cached because the mark badge is built on each frame and
+  /// must not round-trip to the WebView while painting.
+  int? _pluginCharacterOffset;
+  Timer? _pluginOffsetTimer;
+  Timer? _autoPluginTimer;
+
+  /// Height reserved for the mark row, so showing or hiding a label never
+  /// reflows the header.
+  static const double _pluginBadgeHeight = 16;
+
+  /// Chapter the auto-run reader actions last ran for, so a page turn inside the
+  /// same chapter does not spawn another worker.
+  String _autoPluginsChapterHref = '';
+
   void _dispatchOpeningPlugins() {
     if (_openingPluginsDispatched ||
         !_openingPositionRestored ||
@@ -1519,7 +1537,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           }
           return position;
         },
-        applyReadingPosition: applyPluginReadingPosition));
+        applyReadingPosition: applyPluginReadingPosition,
+        segments: getChapterSegments,
+        toc: loadPluginToc,
+        locateCharacter: locateCharacterOffset,
+        publishMarks: (table) =>
+            PluginReaderMarkStore.instance.publish(table)));
   }
 
   bool get _pluginReadingPositionAvailable =>
@@ -1999,6 +2022,65 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           ) as String?
         : await theChapterContent();
     return _normalizeChapterContent(raw, maxCharacters);
+  }
+
+  /// Chapter text plus the live character offset, fetched in one round trip.
+  Future<PluginChapterSegments> getChapterSegments({
+    String? href,
+    int from = 0,
+    required int maxCharacters,
+  }) async {
+    if (!mounted) {
+      throw const PluginScriptFailure('unavailable');
+    }
+    final result = await webViewController.callAsyncJavaScript(
+      functionBody:
+          'return await window.getChapterSegments({href, from, maxCharacters})',
+      arguments: {'href': href, 'from': from, 'maxCharacters': maxCharacters},
+    );
+    final value = result?.value;
+    if (value is! Map) throw const PluginScriptFailure('unavailable');
+    final text = value['text'];
+    if (text is! String) throw const PluginScriptFailure('unavailable');
+    final offset = value['characterOffset'];
+    final base = value['offsetBase'];
+    return PluginChapterSegments(
+      href: value['href'] as String? ?? '',
+      text: text,
+      characterOffset: offset is int ? offset : null,
+      truncated: value['truncated'] == true,
+      offsetBase: base is int ? base : 0,
+    );
+  }
+
+  /// Character offset of the reading position inside the open chapter.
+  Future<int?> locateCharacterOffset() async {
+    if (!mounted) return null;
+    final result = await webViewController
+        .evaluateJavascript(source: 'window.getCharacterOffset()');
+    return result is int ? result : null;
+  }
+
+  /// Flattened table of contents for the open book.
+  Future<List<PluginTocEntry>> loadPluginToc() async {
+    if (!mounted) return const [];
+    final result = await webViewController
+        .evaluateJavascript(source: 'JSON.stringify(window.getTocEntries())');
+    if (result is! String || result.isEmpty) return const [];
+    final decoded = jsonDecode(result);
+    if (decoded is! List) return const [];
+    final entries = <PluginTocEntry>[];
+    for (final raw in decoded) {
+      if (raw is! Map) continue;
+      final href = raw['href'], title = raw['title'], depth = raw['depth'];
+      if (href is! String || href.isEmpty) continue;
+      entries.add(PluginTocEntry(
+        href: href,
+        title: title is String ? title : '',
+        depth: depth is int ? depth : 1,
+      ));
+    }
+    return entries;
   }
 
   Future<String> getChapterContentByHref(
@@ -2729,6 +2811,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
                 chapterTotalPages: chapterTotalPages,
               );
           widget.updateParent();
+          _schedulePluginOffset(chapterHref);
+          _dispatchChapterPlugins(chapterHref);
           _dispatchOpeningPlugins();
           if (location['readingAction'] == true) {
             unawaited(_recordReadingAction(cfi, percentage,
@@ -3289,6 +3373,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         DocumentReadingModeStore(Prefs().prefs).mangaSettings(widget.book);
     _progress = ReaderProgressSession(bookDao, widget.book.id);
     book = widget.book;
+    // Opening a book rebinds the mark store: tables measured against another
+    // book's offsets would land on the wrong paragraphs here.
+    PluginReaderMarkStore.instance.bookId = book.id;
+    PluginReaderMarkStore.instance.addListener(_onPluginMarksChanged);
     // Read import-time evidence immediately; menu selection must not depend on
     // the asynchronous WebView bridge or re-inspect the book on opening.
     documentReadingMode.value =
@@ -3404,6 +3492,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     _batteryLevel.dispose();
     _syncRefreshRetry?.cancel();
     _scrollDebounceTimer?.cancel();
+    _pluginOffsetTimer?.cancel();
+    _autoPluginTimer?.cancel();
+    PluginReaderMarkStore.instance.removeListener(_onPluginMarksChanged);
+    // Marks belong to the open book; leaving it drops them so the next book
+    // starts with nothing rather than a stale table from this one.
+    PluginReaderMarkStore.instance.clear();
     unawaited(Sync().syncData(SyncDirection.both, null,
         immediate: true, savedReading: saveReadingProgress()));
     removeOverlay();
@@ -3524,6 +3618,156 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             _infoFont(info.footer.font),
             (footerFamily) =>
                 _horizontalReadingInfo(headerFamily, footerFamily)));
+  }
+
+  /// The plugin mark badge, or nothing at all when no plugin has a mark here.
+  ///
+  /// Kept height-free: an empty chapter returns a zero-size box, so a book that
+  /// no plugin understands looks exactly as it did before installation.
+  Widget _pluginMarkBadgeLine(TextStyle headerTextStyle) {
+    final store = PluginReaderMarkStore.instance;
+    final offset = _pluginCharacterOffset;
+    if (offset == null || store.isEmpty || store.bookId != book.id) {
+      return const SizedBox.shrink();
+    }
+    // Look up by the chapter the reader is actually on, not by whichever table
+    // happens to be first: a plugin may have published several chapters and
+    // only one of them matches the text under the reader's eye.
+    final href = chapterHref;
+    if (href.isEmpty) return const SizedBox.shrink();
+    final hit = store.badge(href: href, offset: offset);
+    final label = hit == null
+        ? ''
+        : hit.mark.resolveLabel(
+            Localizations.maybeLocaleOf(context)?.toLanguageTag());
+    final style = hit?.table;
+    // Fixed height whether or not this page carries a label: a row that comes
+    // and goes made the header jump between one and two lines on every page
+    // turn, which pulls the eye away from the text.
+    final margins = stylePrefs.readingInfo.header;
+    return SizedBox(
+      height: _pluginBadgeHeight,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: margins.leftMargin,
+          right: margins.rightMargin,
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 120),
+            transitionBuilder: (child, animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: label.isEmpty
+                ? const SizedBox.shrink(key: ValueKey<String>('none'))
+                : Text(
+                    label,
+                    key: ValueKey<String>(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: headerTextStyle.copyWith(
+                      fontSize: style?.labelSize ?? 11,
+                      color: headerTextStyle.color
+                          ?.withValues(alpha: style?.labelAlpha ?? 0.85),
+                      letterSpacing: 0.3,
+                      fontWeight: FontWeight.w500,
+                      height: 1.2,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Recomputes the character offset after a relocation, debounced.
+  ///
+  /// Page turns land faster than a WebView round trip, so only the last one in a
+  /// burst is measured. Without this the badge would trail the text.
+  void _schedulePluginOffset(String href) {
+    _pluginOffsetTimer?.cancel();
+    if (PluginReaderMarkStore.instance.isEmpty) {
+      if (_pluginCharacterOffset != null) {
+        setState(() => _pluginCharacterOffset = null);
+      }
+      return;
+    }
+    // Deliberately NOT cleared: nulling it on every page turn removed the
+    // badge for one frame, which made the header jump between one and two
+    // rows on each turn. The previous offset stays until the new one lands.
+    _pluginOffsetTimer = Timer(const Duration(milliseconds: 60), () async {
+      if (!mounted) return;
+      final int? offset;
+      try {
+        offset = await locateCharacterOffset();
+      } catch (_) {
+        // A closed view or a chapter still laying out simply yields no badge.
+        return;
+      }
+      if (!mounted || offset == null) return;
+      // Tables for other chapters are deliberately kept: the previous chapter's
+      // labels stay correct until the next chapter's run publishes its own, so
+      // turning a page does not blank the badge. The store caps how many it
+      // holds per plugin.
+      setState(() => _pluginCharacterOffset = offset);
+    });
+  }
+
+  /// Runs the reader actions that opted into "run on every chapter change".
+  ///
+  /// This is what makes an automatic mark table possible: the plugin gets one
+  /// invocation per chapter, so it can read that chapter and publish its ranges
+  /// without the reader tapping anything. Only actions that declared an
+  /// enabledSetting take part, and only while that toggle is on, so a package
+  /// cannot quietly run code on every page turn.
+  void _dispatchChapterPlugins(String href) {
+    if (href.isEmpty || _autoPluginsChapterHref == href) return;
+    final registry = PluginScriptActionRegistry.instance;
+    final auto = registry
+        .forSurface(PluginScriptSurface.reader)
+        .where((item) => item.action.enabledSetting != null)
+        .toList(growable: false);
+    if (auto.isEmpty) return;
+    _autoPluginsChapterHref = href;
+    // The relocation that announces a chapter change arrives while that
+    // chapter is still loading, so _readerReady is still false. Running here
+    // synchronously skipped the automatic path on every single chapter; wait
+    // for the page to settle instead.
+    _autoPluginTimer?.cancel();
+    _autoPluginTimer = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      unawaited(runReaderOpenPlugins(
+        book: book,
+        surface: PluginScriptSurface.reader,
+        // Background work needs the reader alive, not the UI states that gate
+        // a menu tap.
+        isCurrent: () => mounted,
+        readingPosition: pluginReadingPosition,
+        applyReadingPosition: applyPluginReadingPosition,
+        segments: getChapterSegments,
+        toc: loadPluginToc,
+        locateCharacter: locateCharacterOffset,
+        publishMarks: PluginReaderMarkStore.instance.publish,
+      ));
+    });
+  }
+
+  /// A plugin published marks while the reader sat still.
+  ///
+  /// The offset is otherwise only refreshed on a relocation, so publishing
+  /// would leave it null and the badge would never appear until the next page
+  /// turn — which reads as "nothing happened".
+  void _onPluginMarksChanged() {
+    if (!mounted) return;
+    if (PluginReaderMarkStore.instance.isEmpty) {
+      _pluginOffsetTimer?.cancel();
+      if (_pluginCharacterOffset != null) {
+        setState(() => _pluginCharacterOffset = null);
+      }
+      return;
+    }
+    _schedulePluginOffset(chapterHref);
+    setState(() {});
   }
 
   Widget _horizontalReadingInfo(String? headerFamily, String? footerFamily) {
@@ -3650,6 +3894,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             },
             children: headerWidgets,
           ),
+        ),
+        // Second line of the header block. The row keeps a fixed height so a
+        // label appearing or changing never shifts the chapter title above it.
+        ListenableBuilder(
+          listenable: PluginReaderMarkStore.instance,
+          builder: (context, _) => _pluginMarkBadgeLine(headerTextStyle),
         ),
         const Spacer(),
         Padding(

@@ -50,6 +50,7 @@ import 'package:modu_reader/service/reader_focus.dart';
 import 'package:modu_reader/service/reader_keyboard.dart';
 import 'package:modu_reader/service/reader_page_keys.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/utils/toast/common.dart';
@@ -2044,6 +2045,13 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                 isReaderCurrent: isCurrent,
                 readingPosition: player.pluginReadingPosition,
                 applyReadingPosition: player.applyPluginReadingPosition,
+                // Without these three the reader-bound API answers
+                // `permission`: the plugin would see a book but no text, no
+                // position and nowhere to publish marks.
+                segments: player.getChapterSegments,
+                toc: player.loadPluginToc,
+                locateCharacter: player.locateCharacterOffset,
+                publishMarks: PluginReaderMarkStore.instance.publish,
               ));
             },
             child: Row(children: [

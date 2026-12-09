@@ -110,6 +110,7 @@ class ScriptActionContributionHandler implements PluginContributionHandler {
                   action.scope != PluginSelectionScope.selection)) ||
           (action.enabledSetting != null &&
               ((action.surface != PluginScriptSurface.bookImport &&
+                      action.surface != PluginScriptSurface.reader &&
                       action.surface != PluginScriptSurface.readerOpen) ||
                   !manifest.settings.any((setting) =>
                       setting.key == action.enabledSetting &&
