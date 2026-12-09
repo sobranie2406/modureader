@@ -513,6 +513,8 @@ class OnlineTts extends BaseTts {
     try {
       return await AiRolePreprocessor(
         maxChunkCharacters: plan.config.aiPreprocessMaxChars,
+        preprocessProviderEnabled: plan.config.aiPreprocessProviderEnabled,
+        preprocessProviderId: plan.config.aiPreprocessProviderId,
       )
           .preprocess(
         bookKey: bookId.toString(),

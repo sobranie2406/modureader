@@ -59,11 +59,26 @@ const String _kSentenceEnds = '。！？!?…';
 class AiRolePreprocessor {
   const AiRolePreprocessor({
     this.ask,
+    this.askWithProvider,
     int? maxChunkCharacters,
+    this.preprocessProviderEnabled = false,
+    this.preprocessProviderId = '',
   }) : _maxChunkCharacters = maxChunkCharacters ?? defaultMaxChunkCharacters;
 
   /// Test seam: replace the remote call with a deterministic function.
   final Future<String?> Function(String text)? ask;
+
+  /// Test seam that also reports which provider id was used. When supplied it
+  /// takes precedence over [ask] so fallback behaviour can be verified.
+  final Future<String?> Function(String text, String? providerId)?
+      askWithProvider;
+
+  /// Optional dedicated provider for preprocessing, configured in the AI
+  /// provider centre. When [preprocessProviderEnabled] is true and the id
+  /// matches a usable provider, it is used instead of the default chat AI
+  /// service; a failed request falls back to the default service.
+  final bool preprocessProviderEnabled;
+  final String preprocessProviderId;
 
   /// Upper bound for one AI request. Longer chapters are sent in chunks with a
   /// one-to-two sentence overlap so a quote spanning the boundary still has
@@ -251,12 +266,29 @@ class AiRolePreprocessor {
   ({String? id, String model, String url}) _providerIdentity() {
     try {
       final prefs = Prefs();
-      final selected = prefs.selectedAiService;
       final providers = prefs
           .getAiProviders()
           .whereType<Map<String, dynamic>>()
           .map(AiProvider.fromJson)
           .toList();
+
+      // A dedicated preprocessing provider takes priority when configured.
+      // It may have no valid key yet; in that case the request is attempted
+      // with this id and _ask falls back to the default service on failure.
+      if (preprocessProviderEnabled && preprocessProviderId.isNotEmpty) {
+        final dedicated = providers
+            .where((item) => item.id == preprocessProviderId)
+            .firstOrNull;
+        if (dedicated != null) {
+          return (
+            id: dedicated.id,
+            model: dedicated.model,
+            url: dedicated.url
+          );
+        }
+      }
+
+      final selected = prefs.selectedAiService;
       final provider =
           providers.where((item) => item.id == selected).firstOrNull ??
               providers.where((item) => item.enabled).firstOrNull;
@@ -279,14 +311,41 @@ class AiRolePreprocessor {
     String? providerId,
     CancelableLangchainRunner? request,
   ) async {
-    if (ask != null) {
+    // Legacy test seam: deterministic answer, no provider routing to verify.
+    if (askWithProvider == null && ask != null) {
       try {
         return await ask!(text);
       } catch (_) {
         return null;
       }
     }
+
+    final hasDedicated = preprocessProviderEnabled &&
+        preprocessProviderId.isNotEmpty &&
+        providerId != null;
+
+    final answer = await _askOnce(text, providerId, request);
+    if (answer != null) return answer;
+
+    // A dedicated provider that is missing, disabled or has no valid key must
+    // not stop preprocessing: retry once through the default chat AI service.
+    if (hasDedicated) {
+      AnxLog.info(
+          'AI role preprocess: dedicated provider $providerId unavailable, falling back to default service');
+      return _askOnce(text, null, request);
+    }
+    return null;
+  }
+
+  Future<String?> _askOnce(
+    String text,
+    String? providerId,
+    CancelableLangchainRunner? request,
+  ) async {
     try {
+      if (askWithProvider != null) {
+        return await askWithProvider!(text, providerId);
+      }
       final messages = <ChatMessage>[
         SystemChatMessage(content: kTtsRolePreprocessPrompt),
         HumanChatMessage(content: ChatMessageContent.text(text)),

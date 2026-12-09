@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
@@ -258,6 +260,122 @@ void main() {
           reason: 'missing role for $sentence',
         );
       }
+    });
+
+    test('uses the dedicated provider when enabled', () async {
+      SharedPreferences.setMockInitialValues({
+        'selectedAiService': 'default-ai',
+        'aiProviders': jsonEncode([
+          {
+            'id': 'default-ai',
+            'title': 'Default',
+            'url': 'https://default.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'isBuiltin': true,
+            'model': 'default-model',
+          },
+          {
+            'id': 'prep-ai',
+            'title': 'Preprocess',
+            'url': 'https://prep.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'model': 'prep-model',
+          },
+        ]),
+      });
+      await Prefs().initPrefs();
+      final seen = <String?>[];
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: true,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          return '$kTtsRoleNarrationMark${text.split('\n').join('\n$kTtsRoleNarrationMark')}';
+        },
+      );
+      final roles = await processor.preprocess(
+        bookKey: 'dedicated-book',
+        chapterKey: 'dedicated-chapter',
+        chapterText: '甲句。乙句。',
+      );
+      expect(roles, isNotNull);
+      expect(seen, isNotEmpty);
+      expect(seen.first, 'prep-ai');
+      expect(seen.every((id) => id == 'prep-ai'), isTrue);
+    });
+
+    test('falls back to the default service when the dedicated provider fails',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'selectedAiService': 'default-ai',
+        'aiProviders': jsonEncode([
+          {
+            'id': 'default-ai',
+            'title': 'Default',
+            'url': 'https://default.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'isBuiltin': true,
+            'model': 'default-model',
+          },
+          {
+            'id': 'prep-ai',
+            'title': 'Preprocess',
+            'url': 'https://prep.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'model': 'prep-model',
+          },
+        ]),
+      });
+      await Prefs().initPrefs();
+      final seen = <String?>[];
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: true,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          if (providerId == 'prep-ai') return null; // dedicated provider fails
+          return text
+              .split('\n')
+              .map((line) => '$kTtsRoleDialogueMark$line')
+              .join('\n');
+        },
+      );
+      final roles = await processor.preprocess(
+        bookKey: 'fallback-book',
+        chapterKey: 'fallback-chapter',
+        chapterText: '甲句。乙句。',
+      );
+      expect(roles, isNotNull);
+      expect(seen.first, 'prep-ai');
+      expect(seen, contains(null));
+      expect(roles![AiRolePreprocessor.normalize('甲句。')],
+          TtsSpeakerRole.dialogue);
+    });
+
+    test('does not fall back when the dedicated switch is off', () async {
+      final seen = <String?>[];
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: false,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          return null;
+        },
+      );
+      expect(
+          await processor.preprocess(
+            bookKey: 'off-book',
+            chapterKey: 'off-chapter',
+            chapterText: '甲句。',
+          ),
+          isNull);
+      // Without the dedicated switch there is exactly one attempt, still
+      // routed through the default (identifier is the configured default id).
+      expect(seen.length, 1);
     });
   });
 }

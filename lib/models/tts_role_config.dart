@@ -69,6 +69,8 @@ class TtsRoleConfig {
     this.characters = const [],
     this.aiPreprocess = false,
     this.aiPreprocessMaxChars = defaultAiPreprocessMaxChars,
+    this.aiPreprocessProviderEnabled = false,
+    this.aiPreprocessProviderId = '',
   });
 
   static const TtsRoleConfig disabled = TtsRoleConfig();
@@ -113,6 +115,17 @@ class TtsRoleConfig {
   /// Only read while [aiPreprocess] is on; persisted in the same config map.
   final int aiPreprocessMaxChars;
 
+  /// When true, preprocessing uses the provider selected by
+  /// [aiPreprocessProviderId] instead of the default chat AI service. The
+  /// selected provider is configured in the AI provider center. If that
+  /// provider is unavailable or has no valid key, the reader falls back to the
+  /// default AI service for preprocessing.
+  final bool aiPreprocessProviderEnabled;
+
+  /// Id of the AI provider dedicated to preprocessing. Empty means "not
+  /// chosen yet"; only meaningful while [aiPreprocessProviderEnabled] is true.
+  final String aiPreprocessProviderId;
+
   /// Multiplier for [role]; characters follow the dialogue voice.
   double rateFor(TtsSpeakerRole role) => switch (role) {
         TtsSpeakerRole.narration => narrationRate,
@@ -153,6 +166,8 @@ class TtsRoleConfig {
     List<TtsCharacterRole>? characters,
     bool? aiPreprocess,
     int? aiPreprocessMaxChars,
+    bool? aiPreprocessProviderEnabled,
+    String? aiPreprocessProviderId,
   }) {
     return TtsRoleConfig(
       enabled: enabled ?? this.enabled,
@@ -164,6 +179,10 @@ class TtsRoleConfig {
       aiPreprocess: aiPreprocess ?? this.aiPreprocess,
       aiPreprocessMaxChars: clampAiPreprocessMaxChars(
           aiPreprocessMaxChars ?? this.aiPreprocessMaxChars),
+      aiPreprocessProviderEnabled:
+          aiPreprocessProviderEnabled ?? this.aiPreprocessProviderEnabled,
+      aiPreprocessProviderId:
+          aiPreprocessProviderId ?? this.aiPreprocessProviderId,
     );
   }
 
@@ -178,6 +197,9 @@ class TtsRoleConfig {
         if (aiPreprocess) 'aiPreprocess': true,
         if (aiPreprocess || aiPreprocessMaxChars != defaultAiPreprocessMaxChars)
           'aiPreprocessMaxChars': aiPreprocessMaxChars,
+        if (aiPreprocessProviderEnabled) 'aiPreprocessProviderEnabled': true,
+        if (aiPreprocessProviderEnabled && aiPreprocessProviderId.isNotEmpty)
+          'aiPreprocessProviderId': aiPreprocessProviderId,
       };
 
   static TtsRoleConfig fromMap(Object? value) {
@@ -200,6 +222,8 @@ class TtsRoleConfig {
       aiPreprocess: value['aiPreprocess'] == true,
       aiPreprocessMaxChars:
           clampAiPreprocessMaxChars(value['aiPreprocessMaxChars']),
+      aiPreprocessProviderEnabled: value['aiPreprocessProviderEnabled'] == true,
+      aiPreprocessProviderId: _string(value['aiPreprocessProviderId']),
     );
   }
 
@@ -216,6 +240,8 @@ class TtsRoleConfig {
           other.dialogueRate == dialogueRate &&
           other.aiPreprocess == aiPreprocess &&
           other.aiPreprocessMaxChars == aiPreprocessMaxChars &&
+          other.aiPreprocessProviderEnabled == aiPreprocessProviderEnabled &&
+          other.aiPreprocessProviderId == aiPreprocessProviderId &&
           listEquals(other.characters, characters);
 
   @override
@@ -227,6 +253,8 @@ class TtsRoleConfig {
         dialogueRate,
         aiPreprocess,
         aiPreprocessMaxChars,
+        aiPreprocessProviderEnabled,
+        aiPreprocessProviderId,
         Object.hashAll(characters),
       );
 }
