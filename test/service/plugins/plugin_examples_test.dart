@@ -80,6 +80,29 @@ void main() {
         }
       });
 
+      test('every capability a script asks for is declared', () {
+        // permissions.request refuses a token the package never declared, so an
+        // undeclared ask fails the whole run at the user's first tap. A test
+        // that only parses the manifest cannot see that.
+        final declared = manifest.capabilities;
+        for (final action
+            in manifest.contributions.whereType<ScriptActionContribution>()) {
+          final source = File(p.join(directory.path, action.entry))
+              .readAsStringSync();
+          for (final match in RegExp(
+                  r'ensurePermissions\(\s*\[([^\]]*)\]')
+              .allMatches(source)) {
+            for (final quoted in RegExp(r"""['"]([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)['"]""")
+                .allMatches(match.group(1)!)) {
+              final capability = quoted.group(1)!;
+              expect(declared, contains(capability),
+                  reason: '${action.entry} requests $capability, which the '
+                      'manifest does not declare');
+            }
+          }
+        }
+      });
+
       test('script files stay plain ES5 and call no browser API', () {
         for (final action
             in manifest.contributions.whereType<ScriptActionContribution>()) {

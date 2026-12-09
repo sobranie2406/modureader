@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_marks.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 
 void main() {
@@ -461,6 +462,181 @@ void main() {
 
     test('an unknown method is refused', () async {
       await expectLater(api().call('made.up', {}), denied());
+    });
+  });
+
+  group('reading context and marks', () {
+    PluginHostServices withReader({
+      PluginChapterSegmentsFetcher? segments,
+      Future<List<PluginTocEntry>> Function()? toc,
+      Future<int?> Function()? locate,
+      void Function(PluginMarkTable)? publishMarks,
+      int bookId = 11,
+    }) =>
+        PluginHostServices(
+          reader: PluginReaderSnapshot(
+            book: Book.mock().copyWith(id: bookId),
+            chapter: 'Chapter 1',
+            segments: segments,
+            toc: toc,
+            locateCharacter: locate,
+            publishMarks: publishMarks,
+          ),
+        );
+
+    test('segments returns the text and the live offset together', () async {
+      final result = await api(
+        overrides: withReader(
+          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+              const PluginChapterSegments(
+            href: 'ch1.xhtml',
+            text: '正文开头',
+            characterOffset: 2,
+            truncated: false,
+          ),
+        ),
+      ).call('books.segments', {});
+      expect(result, {
+        'bookId': 11,
+        'href': 'ch1.xhtml',
+        'text': '正文开头',
+        'offsetBase': 0,
+        'characterOffset': 2,
+        'truncated': false,
+      });
+    });
+
+    test('an unmeasurable offset is reported as null, not zero', () async {
+      // Zero would silently claim the reader is at the very start of the
+      // chapter, which puts every mark on the first paragraph.
+      final result = await api(
+        overrides: withReader(
+          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+              const PluginChapterSegments(
+            href: 'ch1.xhtml',
+            text: 'text',
+            characterOffset: null,
+            truncated: false,
+          ),
+        ),
+      ).call('books.segments', {});
+      expect((result as Map)['characterOffset'], isNull);
+    });
+
+    test('segments passes the requested chapter and bound through', () async {
+      String? seenHref;
+      int? seenMax;
+      await api(
+        overrides: withReader(
+          segments: ({String? href, int from = 0, required int maxCharacters}) async {
+            seenHref = href;
+            seenMax = maxCharacters;
+            return const PluginChapterSegments(
+              href: 'ch2.xhtml',
+              text: 'x',
+              characterOffset: null,
+              truncated: true,
+            );
+          },
+        ),
+      ).call('books.segments', {'href': 'ch2.xhtml', 'maxCharacters': 40});
+      expect(seenHref, 'ch2.xhtml');
+      expect(seenMax, 40);
+    });
+
+    test('segments refuses an over-long chapter bound', () async {
+      await expectLater(
+        api(overrides: withReader(
+          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+              const PluginChapterSegments(
+                  href: '', text: '', characterOffset: null, truncated: false),
+        )).call('books.segments', {'maxCharacters': 999999}),
+        denied(),
+      );
+    });
+
+    test('toc returns flattened entries with bounded fields', () async {
+      final result = await api(
+        overrides: withReader(
+          toc: () async => const [
+            PluginTocEntry(href: 'ch1.xhtml', title: '第一章', depth: 1),
+            PluginTocEntry(href: 'ch1-1.xhtml', title: '第一节', depth: 2),
+          ],
+        ),
+      ).call('books.toc', {});
+      expect(result, [
+        {'href': 'ch1.xhtml', 'title': '第一章', 'depth': 1},
+        {'href': 'ch1-1.xhtml', 'title': '第一节', 'depth': 2},
+      ]);
+    });
+
+    test('locate reports the character offset of the live position', () async {
+      final result = await api(
+        overrides: withReader(locate: () async => 42),
+      ).call('reading.locate', {});
+      expect(result, {'characterOffset': 42});
+    });
+
+    test('locate reports unavailable when the position cannot be measured',
+        () async {
+      await expectLater(
+        api(overrides: withReader(locate: () async => null))
+            .call('reading.locate', {}),
+        throwsA(isA<PluginScriptFailure>()
+            .having((e) => e.code, 'code', 'unavailable')),
+      );
+    });
+
+    test('publishMarks hands a validated table to the host', () async {
+      PluginMarkTable? published;
+      await api(
+        overrides: withReader(publishMarks: (table) => published = table),
+      ).call('reader.publishMarks', {
+        'href': 'ch1.xhtml',
+        'revision': '3',
+        'marks': [
+          {
+            'from': 0,
+            'to': 40,
+            'kind': 'badge',
+            'label': {'zh-CN': '视角 · 角色甲', 'en': 'POV · Character A'},
+          },
+        ],
+      });
+      expect(published, isNotNull);
+      expect(published!.bookId, 11);
+      expect(published!.href, 'ch1.xhtml');
+      expect(published!.revision, '3');
+      expect(published!.marks.single.resolveLabel('zh-CN'), '视角 · 角色甲');
+    });
+
+    test('an invalid mark table is refused and nothing is published',
+        () async {
+      PluginMarkTable? published;
+      await expectLater(
+        api(overrides: withReader(publishMarks: (table) => published = table))
+            .call('reader.publishMarks', {
+          'href': 'ch1.xhtml',
+          'revision': '3',
+          'marks': [
+            {'from': 40, 'to': 0, 'kind': 'badge', 'label': {'en': 'A'}},
+          ],
+        }),
+        throwsA(isA<PluginScriptFailure>()
+            .having((e) => e.code, 'code', 'result')),
+      );
+      expect(published, isNull);
+    });
+
+    test('publishing without the reader surface reports permission', () async {
+      await expectLater(
+        api().call('reader.publishMarks', {
+          'href': 'ch1',
+          'revision': '1',
+          'marks': const [],
+        }),
+        denied(),
+      );
     });
   });
 }
