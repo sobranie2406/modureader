@@ -59,6 +59,48 @@ void main() {
     expect(const TtsRoleConfig().toMap(), isNot(contains('aiPreprocessMaxChars')));
   });
 
+  test('dedicated preprocessing provider defaults off and round trips', () {
+    const plain = TtsRoleConfig();
+    expect(plain.aiPreprocessProviderEnabled, isFalse);
+    expect(plain.aiPreprocessProviderId, '');
+    expect(plain.toMap(), isNot(contains('aiPreprocessProviderEnabled')));
+    expect(plain.toMap(), isNot(contains('aiPreprocessProviderId')));
+
+    const config = TtsRoleConfig(
+      enabled: true,
+      aiPreprocess: true,
+      aiPreprocessProviderEnabled: true,
+      aiPreprocessProviderId: 'prep-provider',
+    );
+    final decoded = TtsRoleConfig.fromMap(jsonDecode(jsonEncode(config.toMap())));
+    expect(decoded.aiPreprocessProviderEnabled, isTrue);
+    expect(decoded.aiPreprocessProviderId, 'prep-provider');
+    expect(decoded, config);
+    expect(decoded.hashCode, config.hashCode);
+
+    // A non-empty id stored without enabling the switch stays but has no effect.
+    final unenabled = TtsRoleConfig.fromMap({'aiPreprocessProviderId': 'x'});
+    expect(unenabled.aiPreprocessProviderEnabled, isFalse);
+    expect(unenabled.aiPreprocessProviderId, 'x');
+    expect(unenabled.toMap(), isNot(contains('aiPreprocessProviderId')));
+
+    expect(
+        TtsRoleConfig.fromMap({'aiPreprocessProviderEnabled': 'yes'})
+            .aiPreprocessProviderEnabled,
+        isFalse);
+    expect(
+        TtsRoleConfig.fromMap({'aiPreprocessProviderId': 7})
+            .aiPreprocessProviderId,
+        '');
+    expect(
+        config.copyWith(aiPreprocessProviderEnabled: false)
+            .aiPreprocessProviderEnabled,
+        isFalse);
+    expect(
+        config.copyWith(aiPreprocessProviderId: 'other').aiPreprocessProviderId,
+        'other');
+  });
+
   test('per-role speeds clamp and default to the global speed', () {
     final decoded =
         TtsRoleConfig.fromMap({'narrationRate': 9.0, 'dialogueRate': 0.0});

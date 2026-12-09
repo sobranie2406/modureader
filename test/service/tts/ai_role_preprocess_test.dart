@@ -1,8 +1,20 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _CachePaths extends PathProviderPlatform {
+  _CachePaths(this.path);
+  final String path;
+
+  @override
+  Future<String?> getApplicationCachePath() async => path;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -258,6 +270,145 @@ void main() {
           reason: 'missing role for $sentence',
         );
       }
+    });
+
+    test('uses the dedicated provider when enabled', () async {
+      SharedPreferences.setMockInitialValues({
+        'selectedAiService': 'default-ai',
+        'aiProviders': jsonEncode([
+          {
+            'id': 'default-ai',
+            'title': 'Default',
+            'url': 'https://default.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'isBuiltin': true,
+            'model': 'default-model',
+          },
+          {
+            'id': 'prep-ai',
+            'title': 'Preprocess',
+            'url': 'https://prep.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'model': 'prep-model',
+            'apiKeys': [
+              {'id': 'prep-key', 'key': 'test-key'}
+            ],
+          },
+        ]),
+      });
+      await Prefs().initPrefs();
+      final seen = <String?>[];
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: true,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          return '$kTtsRoleNarrationMark${text.split('\n').join('\n$kTtsRoleNarrationMark')}';
+        },
+      );
+      final roles = await processor.preprocess(
+        bookKey: 'dedicated-book',
+        chapterKey: 'dedicated-chapter',
+        chapterText: '甲句。乙句。',
+      );
+      expect(roles, isNotNull);
+      expect(seen, isNotEmpty);
+      expect(seen.first, 'prep-ai');
+      expect(seen.every((id) => id == 'prep-ai'), isTrue);
+    });
+
+    test(
+        'falls back on error text without caching it under the dedicated provider',
+        () async {
+      final temp = await Directory.systemTemp.createTemp('modu-role-cache-');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _CachePaths(temp.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = paths;
+        await temp.delete(recursive: true);
+      });
+      SharedPreferences.setMockInitialValues({
+        'selectedAiService': 'default-ai',
+        'aiProviders': jsonEncode([
+          {
+            'id': 'default-ai',
+            'title': 'Default',
+            'url': 'https://default.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'isBuiltin': true,
+            'model': 'default-model',
+          },
+          {
+            'id': 'prep-ai',
+            'title': 'Preprocess',
+            'url': 'https://prep.example/v1',
+            'protocol': 'openai',
+            'enabled': true,
+            'model': 'prep-model',
+            'apiKeys': [
+              {'id': 'prep-key', 'key': 'test-key'}
+            ],
+          },
+        ]),
+      });
+      await Prefs().initPrefs();
+      final seen = <String?>[];
+      var dedicatedAvailable = false;
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: true,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          if (providerId == 'prep-ai' && !dedicatedAvailable) {
+            return 'AI 服务请求失败';
+          }
+          final marker = providerId == 'prep-ai'
+              ? kTtsRoleNarrationMark
+              : kTtsRoleDialogueMark;
+          return text.split('\n').map((line) => '$marker$line').join('\n');
+        },
+      );
+      Future<Map<String, TtsSpeakerRole>?> preprocess() => processor.preprocess(
+            bookKey: 'fallback-book',
+            chapterKey: 'fallback-chapter',
+            chapterText: '甲句。乙句。',
+          );
+      final key = AiRolePreprocessor.normalize('甲句。');
+      expect((await preprocess())?[key], TtsSpeakerRole.dialogue);
+      expect(seen, ['prep-ai', 'default-ai']);
+
+      dedicatedAvailable = true;
+      seen.clear();
+      expect((await preprocess())?[key], TtsSpeakerRole.narration);
+      expect(seen, ['prep-ai']);
+      seen.clear();
+      expect((await preprocess())?[key], TtsSpeakerRole.narration);
+      expect(seen, isEmpty);
+    });
+
+    test('does not fall back when the dedicated switch is off', () async {
+      final seen = <String?>[];
+      final processor = AiRolePreprocessor(
+        preprocessProviderEnabled: false,
+        preprocessProviderId: 'prep-ai',
+        askWithProvider: (text, providerId) async {
+          seen.add(providerId);
+          return null;
+        },
+      );
+      expect(
+          await processor.preprocess(
+            bookKey: 'off-book',
+            chapterKey: 'off-chapter',
+            chapterText: '甲句。',
+          ),
+          isNull);
+      // Without the dedicated switch there is exactly one attempt, still
+      // routed through the default (identifier is the configured default id).
+      expect(seen.length, 1);
     });
   });
 }

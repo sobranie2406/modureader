@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:modu_reader/providers/tts_providers.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -176,7 +178,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the AI preprocess character textbox shows only when enabled and persists',
+  testWidgets(
+      'the AI preprocess character textbox shows only when enabled and persists',
       (tester) async {
     tester.view.physicalSize = const Size(360, 900);
     tester.view.devicePixelRatio = 1;
@@ -197,8 +200,8 @@ void main() {
 
     final toggleTile = find.byKey(const ValueKey('tts-role-ai-preprocess'));
     await tester.ensureVisible(toggleTile);
-    final toggle = find.descendant(
-        of: toggleTile, matching: find.byType(Switch));
+    final toggle =
+        find.descendant(of: toggleTile, matching: find.byType(Switch));
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     // Toggle on: textbox appears, seeded with the 6000 default.
@@ -219,6 +222,86 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(find.byKey(fieldKey), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dedicated AI provider switch shows the picker and persists',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'aiProviders': jsonEncode([
+        {
+          'id': 'prep-ai',
+          'title': 'Preprocess AI',
+          'url': 'https://prep.example/v1',
+          'protocol': 'openai',
+          'enabled': true,
+          'apiKeys': [
+            {'id': 'k1', 'key': 'sk-test', 'enabled': true},
+          ],
+          'model': 'prep-model',
+        },
+        {
+          'id': 'other-ai',
+          'title': 'Other AI',
+          'url': 'https://other.example/v1',
+          'protocol': 'openai',
+          'apiKeys': [
+            {'id': 'k2', 'key': 'sk-test', 'enabled': true},
+          ],
+          'model': 'other-model',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    Prefs().ttsService = 'edge';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(
+      enabled: true,
+      narrationVoice: 'narrator',
+      dialogueVoice: 'dialogue',
+      aiPreprocess: true,
+    ));
+
+    await tester.pumpWidget(app('zh'));
+    await tester.pumpAndSettle();
+
+    // Provider switch is hidden until preprocessing is on (it is on now).
+    final providerTile =
+        find.byKey(const ValueKey('tts-role-ai-preprocess-provider-enabled'));
+    await tester.ensureVisible(providerTile);
+    expect(providerTile, findsOneWidget);
+    // Picker tile hidden while the switch is off.
+    expect(find.byKey(const ValueKey('tts-role-ai-preprocess-provider')),
+        findsNothing);
+
+    await tester
+        .tap(find.descendant(of: providerTile, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    // Enabling auto-picks the first configured provider and shows the picker.
+    expect(find.byKey(const ValueKey('tts-role-ai-preprocess-provider')),
+        findsOneWidget);
+    expect(Prefs().ttsRoleConfig.aiPreprocessProviderEnabled, isTrue);
+    expect(Prefs().ttsRoleConfig.aiPreprocessProviderId, 'prep-ai');
+
+    final picker =
+        find.byKey(const ValueKey('tts-role-ai-preprocess-provider'));
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other AI'));
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.aiPreprocessProviderId, 'other-ai');
+    expect(find.text('Other AI · other-model'), findsOneWidget);
+
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用默认'));
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.aiPreprocessProviderEnabled, isFalse);
+    expect(Prefs().ttsRoleConfig.aiPreprocessProviderId, isEmpty);
     expect(tester.takeException(), isNull);
   });
 
