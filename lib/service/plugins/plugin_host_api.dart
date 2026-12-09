@@ -19,6 +19,7 @@ import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/dictionary/local_dictionary.dart';
 import 'package:modu_reader/service/knowledge/book_knowledge_retriever.dart';
 import 'package:modu_reader/service/plugins/plugin_book_fingerprint.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_marks.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/read_only_book_file.dart';
@@ -69,6 +70,10 @@ class PluginReaderSnapshot {
     this.readingPosition,
     this.applyReadingPosition,
     this.isCurrent,
+    this.segments,
+    this.toc,
+    this.locateCharacter,
+    this.publishMarks,
   });
 
   final Book book;
@@ -78,6 +83,66 @@ class PluginReaderSnapshot {
   final Future<PluginReadingPosition> Function()? readingPosition;
   final PluginReadingPositionApplier? applyReadingPosition;
   final bool Function()? isCurrent;
+
+  /// Chapter text plus the character offset of the live reading position.
+  ///
+  /// Separate from [currentChapter] because a plugin that wants to place marks
+  /// needs both halves in the same coordinate space; fetching them in two
+  /// round trips would let the position move in between.
+  final PluginChapterSegmentsFetcher? segments;
+
+  /// The open book's table of contents, so a plugin can plan a whole-book pass
+  /// instead of waiting for the reader to walk to each chapter.
+  final Future<List<PluginTocEntry>> Function()? toc;
+
+  /// Character offset of the current reading position in the open chapter.
+  final Future<int?> Function()? locateCharacter;
+
+  /// Publishes a validated mark table for this book.
+  final void Function(PluginMarkTable table)? publishMarks;
+}
+
+/// One chapter as a plugin sees it: text plus the offset the reader is at.
+class PluginChapterSegments {
+  const PluginChapterSegments({
+    required this.href,
+    required this.text,
+    required this.characterOffset,
+    required this.truncated,
+    this.offsetBase = 0,
+  });
+
+  final String href;
+  final String text;
+
+  /// Character offset of [text]'s first character inside the chapter.
+  ///
+  /// Non-zero when the plugin asked for a window instead of the chapter start,
+  /// so it can lift its local matches into chapter coordinates.
+  final int offsetBase;
+
+  /// The reader's position inside [text], or null when it cannot be measured
+  /// (for example while a page is still laying out).
+  final int? characterOffset;
+
+  /// True when the chapter was longer than the requested budget.
+  final bool truncated;
+}
+
+typedef PluginChapterSegmentsFetcher = Future<PluginChapterSegments> Function(
+    {String? href, int from, required int maxCharacters});
+
+/// One table-of-contents entry as a plugin sees it.
+class PluginTocEntry {
+  const PluginTocEntry({
+    required this.href,
+    required this.title,
+    required this.depth,
+  });
+
+  final String href;
+  final String title;
+  final int depth;
 }
 
 /// Extra native surfaces a host call needs.
@@ -166,6 +231,14 @@ class PluginHostApi {
         return _bookContent(args);
       case 'books.chapter':
         return _bookChapter(args);
+      case 'books.segments':
+        return _bookSegments(args);
+      case 'books.toc':
+        return _bookToc(args);
+      case 'reading.locate':
+        return _readingLocate(args);
+      case 'reader.publishMarks':
+        return _publishMarks(args);
       case 'notes.list':
         return _notesList(args);
       case 'reading.stats':
@@ -570,6 +643,121 @@ class PluginHostApi {
       'href': href,
       'text': text.length > limit ? text.substring(0, limit) : text,
     };
+  }
+
+  // ---- segments, context and marks ----------------------------------------
+
+  Future<Object?> _bookSegments(Map<String, dynamic> args) async {
+    _only(args, const {'href', 'from', 'maxCharacters'});
+    final reader = services.reader;
+    final fetch = reader?.segments;
+    if (reader == null || fetch == null) {
+      throw const PluginScriptFailure('permission');
+    }
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    final href = args.containsKey('href')
+        ? _text(args, 'href', maxLength: 512).trim()
+        : null;
+    final limit = _int(args, 'maxCharacters',
+        min: 1, max: _maxChapterChars, fallback: _maxChapterChars);
+    final from = _int(args, 'from', min: 0, max: _maxChapterChars * 32,
+        fallback: 0);
+    final segments =
+        await fetch(href: href, from: from, maxCharacters: limit);
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    return {
+      'bookId': reader.book.id,
+      'href': segments.href,
+      'text': segments.text,
+      'offsetBase': segments.offsetBase,
+      'characterOffset':
+          segments.characterOffset == null || segments.characterOffset! < 0
+              ? null
+              : segments.characterOffset,
+      'truncated': segments.truncated,
+    };
+  }
+
+  Future<Object?> _bookToc(Map<String, dynamic> args) async {
+    _only(args, const {});
+    final reader = services.reader;
+    final fetch = reader?.toc;
+    if (reader == null || fetch == null) {
+      throw const PluginScriptFailure('permission');
+    }
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    final entries = await fetch();
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    return [
+      for (final entry in entries.take(2000))
+        {
+          'href': entry.href.length > 512 ? entry.href.substring(0, 512) : entry.href,
+          'title': entry.title.length > 200
+              ? entry.title.substring(0, 200)
+              : entry.title,
+          'depth': entry.depth.clamp(1, 16),
+        },
+    ];
+  }
+
+  Future<Object?> _readingLocate(Map<String, dynamic> args) async {
+    _only(args, const {});
+    final reader = services.reader;
+    final locate = reader?.locateCharacter;
+    if (reader == null || locate == null) {
+      throw const PluginScriptFailure('permission');
+    }
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    final offset = await locate();
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    if (offset == null || offset < 0) {
+      throw const PluginScriptFailure('unavailable');
+    }
+    return {'characterOffset': offset};
+  }
+
+  Future<Object?> _publishMarks(Map<String, dynamic> args) async {
+    _only(args, const {'href', 'revision', 'marks', 'style'});
+    final reader = services.reader;
+    final publish = reader?.publishMarks;
+    if (reader == null || publish == null) {
+      throw const PluginScriptFailure('permission');
+    }
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    PluginMarkTable table;
+    try {
+      table = PluginMarkTableBuilder(
+        pluginId: pluginId,
+        bookId: reader.book.id,
+        fallbackHref: reader.book.filePath.isEmpty ? '' : '',
+      ).build(
+        href: args['href'],
+        revision: args['revision'],
+        marks: args['marks'],
+        style: args['style'],
+      );
+    } on PluginMarkError {
+      throw const PluginScriptFailure('result');
+    }
+    if (!_privacy.canRead(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+    publish(table);
+    return {'marks': table.marks.length};
   }
 
   // ---- notes ---------------------------------------------------------------

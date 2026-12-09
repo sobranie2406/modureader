@@ -31,6 +31,10 @@ const Set<String> kPluginServiceMethods = {
   'library.move',
   'books.content',
   'books.chapter',
+  'books.segments',
+  'books.toc',
+  'reading.locate',
+  'reader.publishMarks',
   'notes.list',
   'reading.stats',
   'reading.history',
@@ -96,6 +100,10 @@ const Map<String, String> kPluginMethodCapabilities = {
   'library.move': kLibraryWriteCapability,
   'books.content': kBookContentCapability,
   'books.chapter': kBookContentCapability,
+  'books.segments': kBookContentCapability,
+  'books.toc': kBookContentCapability,
+  'reading.locate': kReadingPositionReadCapability,
+  'reader.publishMarks': kReaderMarksCapability,
   'notes.list': kNoteReadCapability,
   'notes.save': kNoteWriteCapability,
   'reading.stats': kReadingReadCapability,
@@ -410,7 +418,13 @@ class PluginScriptRuntime with WidgetsBindingObserver {
                       !(const {
                             'reading.position',
                             'reading.applyPosition',
+                            'reading.locate',
+                            'books.content',
+                            'books.segments',
+                            'books.toc',
+                            'reader.publishMarks',
                             'storage.read',
+                            'storage.write',
                             'permissions.status'
                           }.contains(method) ||
                           (method == 'http.request' &&

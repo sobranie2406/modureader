@@ -1,4 +1,5 @@
 import { mangaReader } from './manga-bubbles.js'
+import { characterOffsetOf } from './character-offset.js'
 console.log('book.js')
 console.log('AnxUA', navigator.userAgent)
 
@@ -1432,6 +1433,97 @@ class Reader {
     return this.#doc.body.textContent
   }
 
+  // Character offset of the live reading position inside the current chapter.
+  //
+  // Counted exactly the way getChapterContent builds its string — every Text
+  // node under body, concatenated — so a plugin's mark ranges and the reader's
+  // own position share one coordinate space. Returns null when there is no
+  // measurable position (fixed layout, PDF, or a fetch still in flight).
+  // The document that currently holds the reading position.
+  //
+  // Not necessarily #doc: with a preloaded two-page spread the activated
+  // document can lag behind the one the location range belongs to, and using
+  // the wrong body makes every offset lookup fail the containment check.
+  activeDocument = () => {
+    const range = this.view?.lastLocation?.range
+    const owner = range?.startContainer?.ownerDocument
+    if (owner?.body) return owner
+    return this.#doc ?? null
+  }
+
+  getCharacterOffset = () => {
+    const doc = this.activeDocument()
+    const range = this.view?.lastLocation?.range
+    if (!doc?.body || !range) return null
+    return characterOffsetOf(doc.body, range.startContainer, range.startOffset)
+  }
+
+
+  // Chapter text plus the offset, fetched together so the position cannot move
+  // between the two halves of the answer.
+  getChapterSegments = async (options = {}) => {
+    const target = options?.href
+    // Same document the position is measured in, so the two halves of the
+    // answer share one coordinate space.
+    let doc = this.activeDocument()
+    let href = null
+    if (target) {
+      const resolved = await this.view?.resolveNavigation?.(target)
+      if (!resolved || resolved.index == null) return null
+      const section = this.view.book?.sections?.[resolved.index]
+      if (!section?.createDocument) return null
+      doc = await section.createDocument()
+      href = target
+    } else {
+      href = this.view?.lastLocation?.tocItem?.href ?? ''
+    }
+    if (!doc?.body) return null
+    // Deliberately untrimmed: trimming would shift every offset a plugin is
+    // about to send back as a mark range.
+    const raw = doc.body.textContent ?? ''
+    const rawMax = options?.maxCharacters
+    const numericMax = rawMax == null ? null : Number(rawMax)
+    const maxChars = Number.isFinite(numericMax) && numericMax > 0
+      ? Math.floor(numericMax)
+      : null
+    // A window lets a plugin cover a chapter longer than one bridge message.
+    // Offsets stay in chapter coordinates: text starts at `base`.
+    const rawFrom = options?.from
+    const numericFrom = rawFrom == null ? 0 : Number(rawFrom)
+    const base = Number.isFinite(numericFrom) && numericFrom > 0
+      ? Math.min(Math.floor(numericFrom), raw.length)
+      : 0
+    const rest = raw.slice(base)
+    const truncated = maxChars != null && rest.length > maxChars
+    return {
+      href: href ?? '',
+      text: truncated ? rest.slice(0, maxChars) : rest,
+      offsetBase: base,
+      characterOffset: target ? null : this.getCharacterOffset(),
+      truncated,
+    }
+  }
+
+  // Flattened table of contents, so a plugin can plan a whole-book pass.
+  getTocEntries = () => {
+    const flat = []
+    const walk = (items, depth) => {
+      for (const item of items ?? []) {
+        if (flat.length >= 2000) return
+        if (item?.href) {
+          flat.push({
+            href: item.href,
+            title: item.label ?? '',
+            depth: Math.min(depth, 16),
+          })
+        }
+        walk(item?.subitems, depth + 1)
+      }
+    }
+    walk(this.view?.book?.toc, 1)
+    return flat
+  }
+
   getChapterContentByHref = async (target, options = {}) => {
     if (!target) return ''
     if (!this.view?.book?.sections) return ''
@@ -2365,6 +2457,12 @@ window.previousContent = (count = 2000) => reader.getPreviousContent(count)
 
 window.getChapterContentByHref = async (href, opts) =>
   reader.getChapterContentByHref(href, opts)
+
+window.getChapterSegments = (opts) => reader.getChapterSegments(opts)
+
+window.getCharacterOffset = () => reader.getCharacterOffset()
+
+window.getTocEntries = () => reader.getTocEntries()
 
 // window.convertChinese = (mode) => reader.convertChinese(mode)
 
