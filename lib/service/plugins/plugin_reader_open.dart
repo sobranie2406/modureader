@@ -3,6 +3,7 @@ import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
+import 'package:modu_reader/service/plugins/plugin_http_client.dart';
 import 'package:modu_reader/service/plugins/plugin_reader_marks.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/private_library.dart';
@@ -37,7 +38,10 @@ Future<void> runReaderOpenPlugins({
   Future<List<PluginTocEntry>> Function()? toc,
   Future<int?> Function()? locateCharacter,
   void Function(PluginMarkTable table)? publishMarks,
+  String Function()? currentChapterHref,
+  PluginCancelToken? cancel,
   PluginScriptRuntime Function(String) resolveRuntime = PluginHost.runtimeFor,
+
   /// Which surface to run. `readerOpen` fires once per book; `reader` with an
   /// enabledSetting fires again on every chapter change, which is what an
   /// automatic mark table needs.
@@ -54,6 +58,7 @@ Future<void> runReaderOpenPlugins({
     final host = runtime.host;
     bool current() =>
         isCurrent() &&
+        cancel?.isCancelled != true &&
         !book.isDeleted &&
         !privacy.corrupt &&
         !privacy.isPrivate(book) &&
@@ -64,6 +69,7 @@ Future<void> runReaderOpenPlugins({
     final api = PluginHostApi(
         pluginId: id,
         storageRoot: host.paths.dataDir(id),
+        automaticReader: surface == PluginScriptSurface.reader,
         services: PluginHostServices(
             grantedPermissions: (id) async => host.grantedPermissions(id),
             reader: PluginReaderSnapshot(
@@ -75,10 +81,15 @@ Future<void> runReaderOpenPlugins({
                 segments: segments,
                 toc: toc,
                 locateCharacter: locateCharacter,
-                publishMarks: publishMarks)));
+                publishMarks: publishMarks,
+                currentChapterHref: currentChapterHref)));
     try {
       await runtime.run(
-          pluginId: id, action: action, hostApi: api, isContextValid: current);
+          pluginId: id,
+          action: action,
+          hostApi: api,
+          isContextValid: current,
+          cancel: cancel);
     } on PluginScriptFailure {
       // The runtime logs the stage and error code. Opening the book continues.
     } catch (error) {

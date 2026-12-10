@@ -73,6 +73,7 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
 import 'package:modu_reader/service/book_player/reader_progress_session.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
+import 'package:modu_reader/service/plugins/plugin_http_client.dart';
 import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
@@ -524,7 +525,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     return chapterTitle;
   }
 
-
   void _updatePdfNumbering() {
     pdfNumbering.value = pdfPageBreaks == null
         ? pdfAutomaticNumbering.value ?? const PdfPageNumbering()
@@ -547,7 +547,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       data = {};
     }
     if (!mounted) return;
-    pdfAutomaticNumbering.value = PdfPageNumbering.automatic(data, totalChapters);
+    pdfAutomaticNumbering.value =
+        PdfPageNumbering.automatic(data, totalChapters);
     if (pdfPageBreaks == null) _updatePdfNumbering();
   }
 
@@ -1495,9 +1496,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   /// Character offset of the live position in the open chapter, refreshed after
   /// every relocation. Cached because the mark badge is built on each frame and
   /// must not round-trip to the WebView while painting.
-  int? _pluginCharacterOffset;
+  ({String href, int offset})? _pluginPosition;
+  int _pluginOffsetRequest = 0;
   Timer? _pluginOffsetTimer;
   Timer? _autoPluginTimer;
+  PluginCancelToken? _autoPluginCancel;
 
   /// Height reserved for the mark row, so showing or hiding a label never
   /// reflows the header.
@@ -1537,12 +1540,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           }
           return position;
         },
-        applyReadingPosition: applyPluginReadingPosition,
-        segments: getChapterSegments,
-        toc: loadPluginToc,
-        locateCharacter: locateCharacterOffset,
-        publishMarks: (table) =>
-            PluginReaderMarkStore.instance.publish(table)));
+        applyReadingPosition: applyPluginReadingPosition));
   }
 
   bool get _pluginReadingPositionAvailable =>
@@ -2030,7 +2028,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     int from = 0,
     required int maxCharacters,
   }) async {
-    if (!mounted) {
+    if (!mounted || !book.filePath.toLowerCase().endsWith('.epub')) {
       throw const PluginScriptFailure('unavailable');
     }
     final result = await webViewController.callAsyncJavaScript(
@@ -2055,17 +2053,17 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
   /// Character offset of the reading position inside the open chapter.
   Future<int?> locateCharacterOffset() async {
-    if (!mounted) return null;
-    final result = await webViewController
-        .evaluateJavascript(source: 'window.getCharacterOffset()');
+    if (!mounted || !book.filePath.toLowerCase().endsWith('.epub')) return null;
+    final result = await webViewController.evaluateJavascript(
+        source: 'window.getCharacterOffset()');
     return result is int ? result : null;
   }
 
   /// Flattened table of contents for the open book.
   Future<List<PluginTocEntry>> loadPluginToc() async {
     if (!mounted) return const [];
-    final result = await webViewController
-        .evaluateJavascript(source: 'JSON.stringify(window.getTocEntries())');
+    final result = await webViewController.evaluateJavascript(
+        source: 'JSON.stringify(window.getTocEntries())');
     if (result is! String || result.isEmpty) return const [];
     final decoded = jsonDecode(result);
     if (decoded is! List) return const [];
@@ -3494,6 +3492,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     _scrollDebounceTimer?.cancel();
     _pluginOffsetTimer?.cancel();
     _autoPluginTimer?.cancel();
+    _autoPluginCancel?.cancel();
     PluginReaderMarkStore.instance.removeListener(_onPluginMarksChanged);
     // Marks belong to the open book; leaving it drops them so the next book
     // starts with nothing rather than a stale table from this one.
@@ -3626,8 +3625,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   /// no plugin understands looks exactly as it did before installation.
   Widget _pluginMarkBadgeLine(TextStyle headerTextStyle) {
     final store = PluginReaderMarkStore.instance;
-    final offset = _pluginCharacterOffset;
-    if (offset == null || store.isEmpty || store.bookId != book.id) {
+    final position = _pluginPosition;
+    if (position == null ||
+        position.href != chapterHref ||
+        store.isEmpty ||
+        store.bookId != book.id) {
       return const SizedBox.shrink();
     }
     // Look up by the chapter the reader is actually on, not by whichever table
@@ -3635,7 +3637,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     // only one of them matches the text under the reader's eye.
     final href = chapterHref;
     if (href.isEmpty) return const SizedBox.shrink();
-    final hit = store.badge(href: href, offset: offset);
+    final hit = store.badge(href: href, offset: position.offset);
     final label = hit == null
         ? ''
         : hit.mark.resolveLabel(
@@ -3686,10 +3688,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   /// burst is measured. Without this the badge would trail the text.
   void _schedulePluginOffset(String href) {
     _pluginOffsetTimer?.cancel();
-    if (PluginReaderMarkStore.instance.isEmpty) {
-      if (_pluginCharacterOffset != null) {
-        setState(() => _pluginCharacterOffset = null);
-      }
+    final request = ++_pluginOffsetRequest;
+    if (PluginReaderMarkStore.instance.isEmpty || href.isEmpty) {
+      if (_pluginPosition != null) setState(() => _pluginPosition = null);
       return;
     }
     // Deliberately NOT cleared: nulling it on every page turn removed the
@@ -3704,12 +3705,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         // A closed view or a chapter still laying out simply yields no badge.
         return;
       }
-      if (!mounted || offset == null) return;
-      // Tables for other chapters are deliberately kept: the previous chapter's
-      // labels stay correct until the next chapter's run publishes its own, so
-      // turning a page does not blank the badge. The store caps how many it
-      // holds per plugin.
-      setState(() => _pluginCharacterOffset = offset);
+      if (!mounted || request != _pluginOffsetRequest || chapterHref != href) {
+        return;
+      }
+      setState(() => _pluginPosition =
+          offset == null ? null : (href: href, offset: offset));
     });
   }
 
@@ -3721,33 +3721,37 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   /// enabledSetting take part, and only while that toggle is on, so a package
   /// cannot quietly run code on every page turn.
   void _dispatchChapterPlugins(String href) {
-    if (href.isEmpty || _autoPluginsChapterHref == href) return;
-    final registry = PluginScriptActionRegistry.instance;
-    final auto = registry
-        .forSurface(PluginScriptSurface.reader)
-        .where((item) => item.action.enabledSetting != null)
-        .toList(growable: false);
-    if (auto.isEmpty) return;
+    if (_autoPluginsChapterHref == href) return;
     _autoPluginsChapterHref = href;
+    _autoPluginTimer?.cancel();
+    _autoPluginCancel?.cancel();
+    if (href.isEmpty ||
+        !book.filePath.toLowerCase().endsWith('.epub') ||
+        !PluginScriptActionRegistry.instance
+            .forSurface(PluginScriptSurface.reader)
+            .any((item) => item.action.enabledSetting != null)) {
+      return;
+    }
+    final cancel = _autoPluginCancel = PluginCancelToken();
     // The relocation that announces a chapter change arrives while that
     // chapter is still loading, so _readerReady is still false. Running here
     // synchronously skipped the automatic path on every single chapter; wait
     // for the page to settle instead.
-    _autoPluginTimer?.cancel();
+    bool current() => mounted && !cancel.isCancelled && chapterHref == href;
     _autoPluginTimer = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
+      if (!current()) return;
       unawaited(runReaderOpenPlugins(
         book: book,
         surface: PluginScriptSurface.reader,
-        // Background work needs the reader alive, not the UI states that gate
-        // a menu tap.
-        isCurrent: () => mounted,
+        isCurrent: current,
+        cancel: cancel,
         readingPosition: pluginReadingPosition,
         applyReadingPosition: applyPluginReadingPosition,
         segments: getChapterSegments,
         toc: loadPluginToc,
         locateCharacter: locateCharacterOffset,
         publishMarks: PluginReaderMarkStore.instance.publish,
+        currentChapterHref: () => href,
       ));
     });
   }
@@ -3759,13 +3763,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   /// turn — which reads as "nothing happened".
   void _onPluginMarksChanged() {
     if (!mounted) return;
-    if (PluginReaderMarkStore.instance.isEmpty) {
-      _pluginOffsetTimer?.cancel();
-      if (_pluginCharacterOffset != null) {
-        setState(() => _pluginCharacterOffset = null);
-      }
-      return;
-    }
     _schedulePluginOffset(chapterHref);
     setState(() {});
   }
@@ -3829,9 +3826,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           return bookProgressWidget;
         case ReadingInfoEnum.bookPageProgress:
           return Text(
-              currentPdfPageLabel ?? (bookTotalPages > 0
-                  ? '${(bookCurrentPage + 1).clamp(1, bookTotalPages)}/$bookTotalPages'
-                  : '—'),
+              currentPdfPageLabel ??
+                  (bookTotalPages > 0
+                      ? '${(bookCurrentPage + 1).clamp(1, bookTotalPages)}/$bookTotalPages'
+                      : '—'),
               style: textStyle);
         case ReadingInfoEnum.battery:
           return batteryWidget();

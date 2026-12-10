@@ -74,6 +74,7 @@ class PluginReaderSnapshot {
     this.toc,
     this.locateCharacter,
     this.publishMarks,
+    this.currentChapterHref,
   });
 
   final Book book;
@@ -100,6 +101,7 @@ class PluginReaderSnapshot {
 
   /// Publishes a validated mark table for this book.
   final void Function(PluginMarkTable table)? publishMarks;
+  final String Function()? currentChapterHref;
 }
 
 /// One chapter as a plugin sees it: text plus the offset the reader is at.
@@ -199,6 +201,7 @@ class PluginHostApi {
     required this.services,
     this.maxResults = 50,
     this.storageRoot,
+    this.automaticReader = false,
     PrivateLibrary? privacy,
   }) : _privacy = privacy ?? PrivateLibrary.instance;
 
@@ -206,6 +209,7 @@ class PluginHostApi {
   final PluginHostServices services;
   final int maxResults;
   final Directory? storageRoot;
+  final bool automaticReader;
   final PrivateLibrary _privacy;
   ({
     PluginReadingPosition position,
@@ -647,6 +651,12 @@ class PluginHostApi {
 
   // ---- segments, context and marks ----------------------------------------
 
+  void _checkReaderContext(PluginReaderSnapshot reader) {
+    if (reader.isCurrent?.call() == false || !_public(reader.book)) {
+      throw const PluginScriptFailure('permission');
+    }
+  }
+
   Future<Object?> _bookSegments(Map<String, dynamic> args) async {
     _only(args, const {'href', 'from', 'maxCharacters'});
     final reader = services.reader;
@@ -654,30 +664,26 @@ class PluginHostApi {
     if (reader == null || fetch == null) {
       throw const PluginScriptFailure('permission');
     }
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     final href = args.containsKey('href')
         ? _text(args, 'href', maxLength: 512).trim()
         : null;
     final limit = _int(args, 'maxCharacters',
         min: 1, max: _maxChapterChars, fallback: _maxChapterChars);
-    final from = _int(args, 'from', min: 0, max: _maxChapterChars * 32,
-        fallback: 0);
-    final segments =
-        await fetch(href: href, from: from, maxCharacters: limit);
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    final from =
+        _int(args, 'from', min: 0, max: _maxChapterChars * 32, fallback: 0);
+    final segments = await fetch(href: href, from: from, maxCharacters: limit);
+    _checkReaderContext(reader);
+    final offset = segments.characterOffset;
     return {
       'bookId': reader.book.id,
       'href': segments.href,
       'text': segments.text,
       'offsetBase': segments.offsetBase,
       'characterOffset':
-          segments.characterOffset == null || segments.characterOffset! < 0
-              ? null
-              : segments.characterOffset,
+          offset != null && offset >= 0 && offset < segments.text.length
+              ? offset
+              : null,
       'truncated': segments.truncated,
     };
   }
@@ -689,17 +695,15 @@ class PluginHostApi {
     if (reader == null || fetch == null) {
       throw const PluginScriptFailure('permission');
     }
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     final entries = await fetch();
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     return [
       for (final entry in entries.take(2000))
         {
-          'href': entry.href.length > 512 ? entry.href.substring(0, 512) : entry.href,
+          'href': entry.href.length > 512
+              ? entry.href.substring(0, 512)
+              : entry.href,
           'title': entry.title.length > 200
               ? entry.title.substring(0, 200)
               : entry.title,
@@ -715,13 +719,9 @@ class PluginHostApi {
     if (reader == null || locate == null) {
       throw const PluginScriptFailure('permission');
     }
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     final offset = await locate();
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     if (offset == null || offset < 0) {
       throw const PluginScriptFailure('unavailable');
     }
@@ -735,15 +735,13 @@ class PluginHostApi {
     if (reader == null || publish == null) {
       throw const PluginScriptFailure('permission');
     }
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     PluginMarkTable table;
     try {
       table = PluginMarkTableBuilder(
         pluginId: pluginId,
         bookId: reader.book.id,
-        fallbackHref: reader.book.filePath.isEmpty ? '' : '',
+        fallbackHref: reader.currentChapterHref?.call() ?? '',
       ).build(
         href: args['href'],
         revision: args['revision'],
@@ -753,9 +751,7 @@ class PluginHostApi {
     } on PluginMarkError {
       throw const PluginScriptFailure('result');
     }
-    if (!_privacy.canRead(reader.book)) {
-      throw const PluginScriptFailure('permission');
-    }
+    _checkReaderContext(reader);
     publish(table);
     return {'marks': table.marks.length};
   }

@@ -32,3 +32,19 @@ export const characterOffsetOf = (body, container, startOffset) => {
         return null
     }
 }
+
+// Offsets from the live chapter are relative to the requested text window.
+export const chapterTextWindow = (text, { from, maxCharacters, offset }) => {
+    const base = Number.isInteger(from) && from > 0 ? Math.min(from, text.length) : 0
+    const end = Number.isInteger(maxCharacters) && maxCharacters > 0
+        ? Math.min(base + maxCharacters, text.length)
+        : text.length
+    return {
+        text: text.slice(base, end),
+        offsetBase: base,
+        characterOffset: Number.isInteger(offset) && offset >= base && offset < end
+            ? offset - base
+            : null,
+        truncated: end < text.length,
+    }
+}

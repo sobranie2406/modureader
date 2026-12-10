@@ -259,6 +259,10 @@ class PluginScriptRuntime with WidgetsBindingObserver {
         record == null ||
         !_enabled(pluginId, record.version) ||
         !manifest.capabilities.contains(kScriptRunCapability) ||
+        (hostApi?.automaticReader == true &&
+            (action.surface != PluginScriptSurface.reader ||
+                action.enabledSetting == null ||
+                isContextValid == null)) ||
         (action.surface == PluginScriptSurface.readerOpen &&
             (isContextValid == null ||
                 host.configFor(pluginId)[action.enabledSetting] != true)) ||
@@ -404,6 +408,7 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       _bounded(payload, article ? maxArticleInputBytes : maxInputBytes);
       job.stage = 'execute';
       final readerOpen = action.surface == PluginScriptSurface.readerOpen;
+      final automaticReader = hostApi?.automaticReader == true;
       final agentDebugging = host.development && onConsole != null;
       final result = await job.engine.execute(utf8.decode(bytes), payload,
           onCall: (method, args) => (agentDebugging &&
@@ -414,17 +419,21 @@ class PluginScriptRuntime with WidgetsBindingObserver {
                         'storage.write',
                         'storage.remove'
                       }.contains(method)) ||
+                  (automaticReader &&
+                      !const {
+                        'reading.locate',
+                        'books.segments',
+                        'books.toc',
+                        'reader.publishMarks',
+                        'storage.read',
+                        'storage.write',
+                        'permissions.status',
+                      }.contains(method)) ||
                   (readerOpen &&
                       !(const {
                             'reading.position',
                             'reading.applyPosition',
-                            'reading.locate',
-                            'books.content',
-                            'books.segments',
-                            'books.toc',
-                            'reader.publishMarks',
                             'storage.read',
-                            'storage.write',
                             'permissions.status'
                           }.contains(method) ||
                           (method == 'http.request' &&

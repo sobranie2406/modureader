@@ -28,6 +28,7 @@ PluginHostServices buildPluginHostServices(
   Future<List<PluginTocEntry>> Function()? toc,
   Future<int?> Function()? locateCharacter,
   void Function(PluginMarkTable table)? publishMarks,
+  String Function()? currentChapterHref,
   required bool Function() isCurrent,
 }) {
   String t(String zh, String en) => ModuStrings.text(context, zh, en);
@@ -45,6 +46,7 @@ PluginHostServices buildPluginHostServices(
             toc: toc,
             locateCharacter: locateCharacter,
             publishMarks: publishMarks,
+            currentChapterHref: currentChapterHref,
             isCurrent: isCurrent,
           ),
     copyToClipboard: (text) => Clipboard.setData(ClipboardData(text: text)),

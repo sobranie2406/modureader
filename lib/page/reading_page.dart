@@ -871,7 +871,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         volume: _canUsePageKeys && _stylePrefs.volumeKeyTurnPage,
         shortcuts: [
           ..._stylePrefs.readerShortcuts
-              .nativeBindings(ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)
+              .nativeBindings(
+                  ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)
               .where((binding) =>
                   _canUsePageKeys ||
                   const [4, 6, 7].contains(binding['action']))
@@ -1138,8 +1139,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     final vertical = AnxPlatform.isDesktop &&
         !isReflowActive &&
         epubPlayerKey.currentState?.pagedVerticalText == true;
-    final action =
-        readerPageShortcuts(vertical: vertical, stylePrefs: _stylePrefs)[key?.id];
+    final action = readerPageShortcuts(
+        vertical: vertical, stylePrefs: _stylePrefs)[key?.id];
     if (action != null) {
       if (event is! KeyRepeatEvent ||
           action == 'previous' ||
@@ -2052,6 +2053,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                 toc: player.loadPluginToc,
                 locateCharacter: player.locateCharacterOffset,
                 publishMarks: PluginReaderMarkStore.instance.publish,
+                currentChapterHref: () => player.chapterHref,
               ));
             },
             child: Row(children: [

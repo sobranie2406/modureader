@@ -1,5 +1,5 @@
 import { mangaReader } from './manga-bubbles.js'
-import { characterOffsetOf } from './character-offset.js'
+import { chapterTextWindow, characterOffsetOf } from './character-offset.js'
 console.log('book.js')
 console.log('AnxUA', navigator.userAgent)
 
@@ -1478,29 +1478,13 @@ class Reader {
       href = this.view?.lastLocation?.tocItem?.href ?? ''
     }
     if (!doc?.body) return null
-    // Deliberately untrimmed: trimming would shift every offset a plugin is
-    // about to send back as a mark range.
-    const raw = doc.body.textContent ?? ''
-    const rawMax = options?.maxCharacters
-    const numericMax = rawMax == null ? null : Number(rawMax)
-    const maxChars = Number.isFinite(numericMax) && numericMax > 0
-      ? Math.floor(numericMax)
-      : null
-    // A window lets a plugin cover a chapter longer than one bridge message.
-    // Offsets stay in chapter coordinates: text starts at `base`.
-    const rawFrom = options?.from
-    const numericFrom = rawFrom == null ? 0 : Number(rawFrom)
-    const base = Number.isFinite(numericFrom) && numericFrom > 0
-      ? Math.min(Math.floor(numericFrom), raw.length)
-      : 0
-    const rest = raw.slice(base)
-    const truncated = maxChars != null && rest.length > maxChars
     return {
-      href: href ?? '',
-      text: truncated ? rest.slice(0, maxChars) : rest,
-      offsetBase: base,
-      characterOffset: target ? null : this.getCharacterOffset(),
-      truncated,
+      href,
+      ...chapterTextWindow(doc.body.textContent ?? '', {
+        from: options?.from,
+        maxCharacters: options?.maxCharacters,
+        offset: target ? null : this.getCharacterOffset(),
+      }),
     }
   }
 

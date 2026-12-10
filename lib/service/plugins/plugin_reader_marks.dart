@@ -92,8 +92,7 @@ class PluginMarkTable {
   /// which the host resolves when the table is published.
   final String href;
 
-  /// Position revision the plugin measured against. A table whose revision no
-  /// longer matches the live position is discarded rather than drawn shifted.
+  /// Opaque version of the table provided by the plugin.
   final String revision;
 
   final List<PluginMark> marks;
@@ -125,9 +124,8 @@ class PluginMarkTable {
 
   /// Whether [offset] sits at or after a rule boundary without being on the
   /// page where it starts. Used to keep the rule off every following page.
-  bool startsRuleWithin(int from, int to) =>
-      marks.any((mark) =>
-          mark.kind == PluginMarkKind.rule && mark.from >= from && mark.from < to);
+  bool startsRuleWithin(int from, int to) => marks.any((mark) =>
+      mark.kind == PluginMarkKind.rule && mark.from >= from && mark.from < to);
 }
 
 /// Limits the host enforces on a published table.
@@ -168,6 +166,7 @@ class PluginMarkTableBuilder {
     }
     final rawHref = href ?? fallbackHref;
     if (rawHref is! String ||
+        rawHref.trim().isEmpty ||
         rawHref.length > PluginMarkLimits.maxHrefCharacters) {
       throw const PluginMarkError('result');
     }
@@ -187,7 +186,8 @@ class PluginMarkTableBuilder {
       final kind = PluginMarkKind.parse(raw['kind'] ?? 'badge');
       if (kind == null) throw const PluginMarkError('result');
       final label = raw['label'];
-      if (label is! Map || label.length > PluginMarkLimits.maxKindVariants * 4) {
+      if (label is! Map ||
+          label.length > PluginMarkLimits.maxKindVariants * 4) {
         throw const PluginMarkError('result');
       }
       final resolved = <String, String>{};
@@ -226,8 +226,9 @@ class PluginMarkTableBuilder {
         if (size is! num || !size.isFinite) {
           throw const PluginMarkError('result');
         }
-        labelSize = size.toDouble().clamp(
-            PluginMarkTable.minLabelSize, PluginMarkTable.maxLabelSize);
+        labelSize = size
+            .toDouble()
+            .clamp(PluginMarkTable.minLabelSize, PluginMarkTable.maxLabelSize);
       }
       if (alpha != null) {
         if (alpha is! num || !alpha.isFinite) {

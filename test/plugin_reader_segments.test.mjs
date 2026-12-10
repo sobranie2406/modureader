@@ -10,7 +10,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 const source = await readFile(
   new URL('../assets/foliate-js/src/character-offset.js', import.meta.url), 'utf8');
-const {characterOffsetOf} = await import(
+const {chapterTextWindow, characterOffsetOf} = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {JSDOM} = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
 
@@ -71,4 +71,15 @@ test('a missing container or body reports null', () => {
   const {document: doc} = dom('<body><p>text</p></body>');
   assert.equal(characterOffsetOf(doc.body, null, 0), null);
   assert.equal(characterOffsetOf(null, doc.createTextNode('x'), 0), null);
+});
+
+test('a window reports the live offset inside its own text', () => {
+  assert.deepEqual(chapterTextWindow('甲乙丙丁戊己', {
+    from: 2, maxCharacters: 3, offset: 3,
+  }), {text: '丙丁戊', offsetBase: 2, characterOffset: 1, truncated: true});
+  for (const offset of [1, 5]) {
+    assert.equal(chapterTextWindow('甲乙丙丁戊己', {
+      from: 2, maxCharacters: 3, offset,
+    }).characterOffset, null);
+  }
 });

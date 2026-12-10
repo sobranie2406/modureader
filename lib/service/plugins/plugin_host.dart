@@ -10,6 +10,7 @@ import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/main.dart' show navigatorKey;
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
 import 'package:modu_reader/service/plugins/plugin_contributions.dart';
 import 'package:modu_reader/service/plugins/plugin_package.dart';
 import 'package:modu_reader/service/plugins/plugin_paths.dart';
@@ -557,6 +558,9 @@ class PluginHost extends ChangeNotifier {
       for (final runtime in _runtimes) {
         runtime.cancelPlugin(id);
       }
+      if (capabilities.contains(kReaderMarksCapability)) {
+        PluginReaderMarkStore.instance.removePlugin(id);
+      }
     }
     notifyListeners();
   }
@@ -591,6 +595,7 @@ class PluginHost extends ChangeNotifier {
     for (final runtime in _runtimes) {
       runtime.cancelPlugin(id);
     }
+    PluginReaderMarkStore.instance.removePlugin(id);
     notifyListeners();
   }
 

@@ -54,7 +54,9 @@ class PluginReaderMarkStore extends ChangeNotifier {
   /// bounded by keeping only the most recent [_maxChaptersPerPlugin] chapters.
   void publish(PluginMarkTable table) {
     if (table.bookId != _bookId) return;
-    _tables[_key(table.pluginId, table.href)] = table;
+    final key = _key(table.pluginId, table.href);
+    _tables.remove(key);
+    if (table.marks.isNotEmpty) _tables[key] = table;
     final owned = [
       for (final key in _tables.keys)
         if (key.startsWith('${table.pluginId}\u0000')) key,
@@ -73,8 +75,9 @@ class PluginReaderMarkStore extends ChangeNotifier {
   /// Drops one plugin's tables — disable, uninstall or reload.
   void removePlugin(String pluginId) {
     final prefix = '$pluginId\u0000';
-    final stale =
-        _tables.keys.where((key) => key.startsWith(prefix)).toList(growable: false);
+    final stale = _tables.keys
+        .where((key) => key.startsWith(prefix))
+        .toList(growable: false);
     if (stale.isEmpty) return;
     for (final key in stale) {
       _tables.remove(key);

@@ -471,6 +471,7 @@ void main() {
       Future<List<PluginTocEntry>> Function()? toc,
       Future<int?> Function()? locate,
       void Function(PluginMarkTable)? publishMarks,
+      bool Function()? isCurrent,
       int bookId = 11,
     }) =>
         PluginHostServices(
@@ -481,13 +482,18 @@ void main() {
             toc: toc,
             locateCharacter: locate,
             publishMarks: publishMarks,
+            currentChapterHref: () => 'ch1.xhtml',
+            isCurrent: isCurrent,
           ),
         );
 
     test('segments returns the text and the live offset together', () async {
       final result = await api(
         overrides: withReader(
-          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+          segments: (
+                  {String? href,
+                  int from = 0,
+                  required int maxCharacters}) async =>
               const PluginChapterSegments(
             href: 'ch1.xhtml',
             text: '正文开头',
@@ -511,7 +517,10 @@ void main() {
       // chapter, which puts every mark on the first paragraph.
       final result = await api(
         overrides: withReader(
-          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+          segments: (
+                  {String? href,
+                  int from = 0,
+                  required int maxCharacters}) async =>
               const PluginChapterSegments(
             href: 'ch1.xhtml',
             text: 'text',
@@ -528,7 +537,8 @@ void main() {
       int? seenMax;
       await api(
         overrides: withReader(
-          segments: ({String? href, int from = 0, required int maxCharacters}) async {
+          segments: (
+              {String? href, int from = 0, required int maxCharacters}) async {
             seenHref = href;
             seenMax = maxCharacters;
             return const PluginChapterSegments(
@@ -546,13 +556,36 @@ void main() {
 
     test('segments refuses an over-long chapter bound', () async {
       await expectLater(
-        api(overrides: withReader(
-          segments: ({String? href, int from = 0, required int maxCharacters}) async =>
+        api(
+            overrides: withReader(
+          segments: (
+                  {String? href,
+                  int from = 0,
+                  required int maxCharacters}) async =>
               const PluginChapterSegments(
                   href: '', text: '', characterOffset: null, truncated: false),
         )).call('books.segments', {'maxCharacters': 999999}),
         denied(),
       );
+    });
+
+    test('segments rejects a chapter snapshot after the reader changes',
+        () async {
+      var current = true;
+      final host = api(
+          overrides: withReader(
+        isCurrent: () => current,
+        segments: (
+            {String? href, int from = 0, required int maxCharacters}) async {
+          current = false;
+          return const PluginChapterSegments(
+              href: 'ch1.xhtml',
+              text: 'text',
+              characterOffset: 0,
+              truncated: false);
+        },
+      ));
+      await expectLater(host.call('books.segments', {}), denied());
     });
 
     test('toc returns flattened entries with bounded fields', () async {
@@ -592,7 +625,6 @@ void main() {
       await api(
         overrides: withReader(publishMarks: (table) => published = table),
       ).call('reader.publishMarks', {
-        'href': 'ch1.xhtml',
         'revision': '3',
         'marks': [
           {
@@ -610,8 +642,7 @@ void main() {
       expect(published!.marks.single.resolveLabel('zh-CN'), '视角 · 角色甲');
     });
 
-    test('an invalid mark table is refused and nothing is published',
-        () async {
+    test('an invalid mark table is refused and nothing is published', () async {
       PluginMarkTable? published;
       await expectLater(
         api(overrides: withReader(publishMarks: (table) => published = table))
@@ -619,11 +650,16 @@ void main() {
           'href': 'ch1.xhtml',
           'revision': '3',
           'marks': [
-            {'from': 40, 'to': 0, 'kind': 'badge', 'label': {'en': 'A'}},
+            {
+              'from': 40,
+              'to': 0,
+              'kind': 'badge',
+              'label': {'en': 'A'}
+            },
           ],
         }),
-        throwsA(isA<PluginScriptFailure>()
-            .having((e) => e.code, 'code', 'result')),
+        throwsA(
+            isA<PluginScriptFailure>().having((e) => e.code, 'code', 'result')),
       );
       expect(published, isNull);
     });
