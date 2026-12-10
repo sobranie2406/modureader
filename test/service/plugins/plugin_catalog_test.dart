@@ -200,7 +200,8 @@ void main() {
   test('published signed catalog interoperates with the production verifier',
       () async {
     final signed =
-        await File('test/fixtures/plugins/catalog.signed.json').readAsString();
+        await File('test/fixtures/plugins/catalog-rotated.signed.json')
+            .readAsString();
     final catalog = PluginCatalog(
         clientFactory: () => CatalogClient((_) async =>
             http.StreamedResponse(Stream.value(utf8.encode(signed)), 200)));
@@ -214,6 +215,11 @@ void main() {
           'com.example.prompt-pack',
         }));
     expect(entries.every((entry) => entry.supported), isTrue);
+    final perspective = entries
+        .singleWhere((entry) => entry.id == 'com.modu.perspective-marks');
+    expect(perspective.version, '1.0.0');
+    expect(perspective.requiresAppUpdate('1.3.14'), isTrue);
+    expect(perspective.requiresAppUpdate('1.3.15'), isFalse);
     expect(catalog.signedCatalog, signed);
   });
 
@@ -230,11 +236,12 @@ void main() {
           PluginCatalog(sourceId: source.key, clientFactory: () => client);
       addTearDown(catalog.dispose);
       await expectLater(catalog.load(), failure('network'));
-      expect(requests.first.toString(), '${source.value}catalog.json');
+      expect(requests.first.toString(),
+          '${source.value}${PluginCatalog.catalogPath}');
       expect(requests.length, source.key == 'gitee' ? 2 : 1);
       if (source.key == 'gitee') {
         expect(requests.last.toString(),
-            'https://gitee.com/api/v5/repos/sobranie2406/modu-plugin/contents/catalog.json?ref=main');
+            'https://gitee.com/api/v5/repos/sobranie2406/modu-plugin/contents/${PluginCatalog.catalogPath}?ref=main');
       }
       expect(client.closed, isTrue);
     }
@@ -251,13 +258,13 @@ void main() {
         signatureVerifier: signer.verifier,
         clientFactory: () => CatalogClient((request) async {
               if (request.url.toString() ==
-                  '${PluginCatalog.sources['github']}catalog.json') {
+                  '${PluginCatalog.sources['github']}${PluginCatalog.catalogPath}') {
                 if (++githubLoads > 1) return lateResponse.future;
                 return http.StreamedResponse(
                     Stream.value(utf8.encode(oldSigned)), 200);
               }
               expect(request.url.toString(),
-                  '${PluginCatalog.sources['gitee']}catalog.json');
+                  '${PluginCatalog.sources['gitee']}${PluginCatalog.catalogPath}');
               return http.StreamedResponse(
                   Stream.value(utf8.encode(newSigned)), 200);
             }));
@@ -280,7 +287,8 @@ void main() {
 
   test('Gitee permits one official same-path CDN redirect', () async {
     final signed = await signer.sign(catalogJson([catalogItem()]));
-    final origin = Uri.parse('${PluginCatalog.sources['gitee']}catalog.json');
+    final origin = Uri.parse(
+        '${PluginCatalog.sources['gitee']}${PluginCatalog.catalogPath}');
     final target = Uri.https('raw.giteeusercontent.com', origin.path,
         {'signature': 'temporary-token'});
     final requests = <Uri>[];
@@ -306,8 +314,9 @@ void main() {
 
   test('Gitee rejects foreign paths, malformed CDN grants and second redirects',
       () async {
-    final path =
-        Uri.parse('${PluginCatalog.sources['gitee']}catalog.json').path;
+    final path = Uri.parse(
+            '${PluginCatalog.sources['gitee']}${PluginCatalog.catalogPath}')
+        .path;
     for (final destination in [
       'https://example.com$path?signature=token',
       'https://raw.giteeusercontent.com/other?signature=token',
@@ -358,7 +367,7 @@ void main() {
       package['sha256'] = sha256.convert(data).toString();
       artifacts[package['path'] as String] = data;
     }
-    artifacts['catalog.json'] =
+    artifacts[PluginCatalog.catalogPath] =
         utf8.encode(await signer.sign(jsonEncode(payload)));
     final temporary = await Directory.systemTemp.createTemp('plugin-api-test-');
     addTearDown(() => temporary.delete(recursive: true));
@@ -397,8 +406,10 @@ void main() {
       expect(await download.file.readAsBytes(), artifacts[entry.packagePath]);
       await download.dispose();
     }
-    expect(
-        apiPaths, ['catalog.json', ...entries.map((item) => item.packagePath)]);
+    expect(apiPaths, [
+      PluginCatalog.catalogPath,
+      ...entries.map((item) => item.packagePath)
+    ]);
   });
 
   test('Gitee API wrappers require exact paths, base64 and decoded sizes',
@@ -411,7 +422,7 @@ void main() {
       (wrapper) => wrapper['content'] = '%not-base64',
     ]) {
       final wrapper = <String, dynamic>{
-        'path': 'catalog.json',
+        'path': PluginCatalog.catalogPath,
         'encoding': 'base64',
         'size': data.length,
         'content': base64Encode(data)
@@ -440,7 +451,7 @@ void main() {
         clientFactory: () => CatalogClient((request) async {
               requests++;
               expect(request.url.path.contains('/api/'), isFalse);
-              final data = request.url.path.endsWith('catalog.json')
+              final data = request.url.path.endsWith(PluginCatalog.catalogPath)
                   ? utf8.encode(response)
                   : bytes;
               return http.StreamedResponse(Stream.value(data), 200);
@@ -557,7 +568,8 @@ void main() {
         return temporary;
       },
       clientFactory: () => CatalogClient((request) async {
-        if (request.url.toString() == '${PluginCatalog.source}catalog.json') {
+        if (request.url.toString() ==
+            '${PluginCatalog.source}${PluginCatalog.catalogPath}') {
           return http.StreamedResponse(
               Stream.value(utf8.encode(envelope)), 200);
         }

@@ -1,10 +1,11 @@
 # Plugin trust / 插件审核与上架
 
 Ordinary plugin installation and execution require the project-reviewed catalog. The official source
-is https://github.com/sobranie2406/modu-plugin. Repository commits are not admission:
-`catalog.source.json` is the readable review record, and `catalog.json` is its
-Ed25519-signed envelope. Modu embeds the verification public key, never the signing
-key. Unsigned catalogs, altered payloads and unknown signing keys are rejected.
+is https://github.com/sobranie2406/modu-plugin. Admission requires an explicit
+review record in `catalog.source.json` and an Ed25519 signature. Modu 1.3.15 and
+later read `catalog-v2.json` and verify it with the current public key. Earlier
+versions still read the original signed `catalog.json`. Unsigned catalogs, altered
+payloads and unknown signing keys are rejected.
 
 普通安装只启用官方插件仓库中审核上架的版本。提交源码不等于上架；目录签名和包内每个文件都必须校验通过。
 
@@ -41,7 +42,8 @@ silently redefine their file hashes. Scripts are checked again before execution.
 
 Verified signed proofs are saved per release under `plugins/.catalog-proofs`, outside
 package files and settings backups. Restart revalidates the proof signature. A new
-catalog does not remove earlier proofs, so reviewed installed versions can still
+catalog preserves earlier proofs. Verification of stored proofs accepts both
+signing generations, so reviewed installed versions can still
 start offline. Package fields, preferences, backups and unsigned network responses
 cannot add approvals. The three initial reviewed releases also have compiled
 fingerprints for offline installation.

@@ -48,11 +48,12 @@ void main() {
     await expectLater(verifier.decode(jsonEncode(reformatted)), invalid);
   });
 
-  test('default public key verifies the OpenSSL-signed project catalog fixture',
+  test('installed proofs accept the legacy key after online key rotation',
       () async {
     final raw =
         await File('test/fixtures/plugins/catalog.signed.json').readAsString();
     final result = await PluginCatalogSignature().decode(raw);
+    await expectLater(PluginCatalogSignature.current().decode(raw), invalid);
     expect(result['schemaVersion'], 1);
     expect(result['repository'], 'https://github.com/sobranie2406/modu-plugin');
     expect((result['plugins'] as List).map((item) => item['id']).toSet(), {

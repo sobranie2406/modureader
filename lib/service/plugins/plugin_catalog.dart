@@ -71,7 +71,8 @@ class PluginCatalog {
       this.timeout = const Duration(seconds: 20)})
       : _clientFactory = clientFactory ?? http.Client.new,
         _cacheDirectory = cacheDirectory ?? getAnxCacheDir,
-        _signatureVerifier = signatureVerifier ?? PluginCatalogSignature(),
+        _signatureVerifier =
+            signatureVerifier ?? PluginCatalogSignature.current(),
         _sourceId = _validatedSource(sourceId);
 
   static const sources = {
@@ -81,6 +82,7 @@ class PluginCatalog {
   };
   static const source =
       'https://raw.githubusercontent.com/sobranie2406/modu-plugin/main/';
+  static const catalogPath = 'catalog-v2.json';
   static const maxCatalogBytes = 256 * 1024;
   final http.Client Function() _clientFactory;
   final Future<Directory> Function() _cacheDirectory;
@@ -102,7 +104,7 @@ class PluginCatalog {
 
   Future<List<PluginCatalogEntry>> load() async {
     final generation = _generation;
-    final bytes = await _readFile('catalog.json', maxCatalogBytes);
+    final bytes = await _readFile(catalogPath, maxCatalogBytes);
     try {
       final signed = utf8.decode(bytes);
       final decoded = await _signatureVerifier.decode(signed);

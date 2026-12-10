@@ -6,13 +6,24 @@ import 'package:cryptography/cryptography.dart';
 class PluginCatalogSignature {
   PluginCatalogSignature({Map<String, List<int>>? publicKeys})
       : _publicKeys = Map.unmodifiable({
-          for (final entry
-              in (publicKeys ?? {keyId: base64Decode(publicKeyBase64)}).entries)
+          for (final entry in (publicKeys ??
+                  {
+                    keyId: base64Decode(publicKeyBase64),
+                    _legacyKeyId: base64Decode(_legacyPublicKeyBase64),
+                  })
+              .entries)
             entry.key: List<int>.unmodifiable(entry.value),
         });
 
-  static const keyId = 'modu-plugins-2026-01';
-  static const publicKeyBase64 = 't8p8Y8jV/yr7BDJCUeqpSdrRmRDec/spYO8V8FktTWM=';
+  /// The online catalog accepts only the current signing key.
+  factory PluginCatalogSignature.current() => PluginCatalogSignature(
+      publicKeys: {keyId: base64Decode(publicKeyBase64)});
+
+  static const keyId = 'modu-plugins-2026-02';
+  static const publicKeyBase64 = 'SL36yr0EZhUOe4yfFpAcaym2xcvF5SpdFdsR/aNBS+Q=';
+  static const _legacyKeyId = 'modu-plugins-2026-01';
+  static const _legacyPublicKeyBase64 =
+      't8p8Y8jV/yr7BDJCUeqpSdrRmRDec/spYO8V8FktTWM=';
   static const maxEnvelopeBytes = 256 * 1024;
   static const maxPayloadBytes = 192 * 1024;
   static const _invalid = FormatException('Invalid plugin catalog signature');
