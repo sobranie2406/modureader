@@ -501,6 +501,64 @@ void main() {
     await response;
   });
 
+  test('automatic chapter actions allow marks and stay local', () async {
+    final manifest =
+        jsonDecode(files['manifest.json']!) as Map<String, dynamic>;
+    final contribution = (manifest['contributes'] as List).first;
+    contribution['surface'] = 'reader';
+    contribution['enabledSetting'] = 'auto';
+    contribution['formats'] = ['epub'];
+    files['manifest.json'] = jsonEncode(manifest);
+    await install(capabilities: [
+      'script:run',
+      'ui:reader-action',
+      'settings:device',
+      'reader:marks',
+    ], settings: [
+      {
+        'type': 'toggle',
+        'key': 'auto',
+        'storage': 'device',
+        'defaultValue': false
+      },
+    ]);
+    await host.setPermission(id, 'reader:marks', true);
+    final book = Book.mock()..filePath = 'book.epub';
+    final published = <String>[];
+    Future<void> runChapter() => runReaderOpenPlugins(
+          book: book,
+          isCurrent: () => true,
+          surface: PluginScriptSurface.reader,
+          resolveRuntime: (_) => runtime,
+          readingPosition: () async => throw UnimplementedError(),
+          applyReadingPosition: (_,
+              {required isCurrent, page, cfi, percentage}) async {},
+          currentChapterHref: () => 'chapter.xhtml',
+          publishMarks: (table) => published.add(table.href),
+        );
+    await runChapter();
+    expect(engine.ready.isCompleted, isFalse);
+    await host.saveConfig(id, {'auto': true});
+    final response = runChapter();
+    await engine.ready.future;
+    for (final method in [
+      'http.get',
+      'http.request',
+      'ai.complete',
+      'ui.confirm',
+      'share.text',
+      'clipboard.write',
+      'reading.applyPosition',
+    ]) {
+      await expectLater(
+          engine.call(method, {}), throwsA(failure('permission')));
+    }
+    await engine.call('reader.publishMarks', {'revision': '1', 'marks': []});
+    expect(published, ['chapter.xhtml']);
+    engine.result.complete({'text': ''});
+    await response;
+  });
+
   test('import policy receives a safe summary and cannot call host methods',
       () async {
     final m = jsonDecode(files['manifest.json']!) as Map<String, dynamic>;

@@ -75,6 +75,7 @@ const Set<String> kP1SupportedCapabilities = {
   'url:open',
   'knowledge:query',
   'search:library',
+  kReaderMarksCapability,
 };
 
 /// Known tokens are checked separately from the adapter's allowed capabilities.
@@ -114,6 +115,7 @@ const Set<String> kKnownCapabilities = {
   'url:open',
   'knowledge:query',
   'search:library',
+  kReaderMarksCapability,
 };
 
 const String kAiPromptPackCapability = 'ai:prompt-pack';
@@ -158,6 +160,13 @@ const String kUrlOpenCapability = 'url:open';
 const String kKnowledgeQueryCapability = 'knowledge:query';
 const String kSearchLibraryCapability = 'search:library';
 const String kPluginStorageCapability = 'storage:plugin';
+
+/// Lets a plugin publish declarative reading-surface marks.
+///
+/// Runtime tier: a package that declares it still needs the user to switch it
+/// on. The mark table is pure data, so the host renders it inside the reader's
+/// own chrome and a plugin never touches the page's DOM.
+const String kReaderMarksCapability = 'reader:marks';
 
 /// Capabilities a package holds by being installed.
 ///
@@ -722,9 +731,13 @@ class ScriptActionContribution extends PluginContribution {
           'contributes[$index] has an invalid surface or scope.');
     }
     final enabledSetting = raw['enabledSetting'];
+    // A reader action may opt into running by itself on every chapter change,
+    // gated by one of its own toggles. readerOpen requires the toggle;
+    // bookImport and reader allow it to be optional.
     if ((raw.containsKey('enabledSetting') ||
             surface == PluginScriptSurface.readerOpen) &&
         ((surface != PluginScriptSurface.bookImport &&
+                surface != PluginScriptSurface.reader &&
                 surface != PluginScriptSurface.readerOpen) ||
             enabledSetting is! String ||
             !settingKeyPattern.hasMatch(enabledSetting))) {

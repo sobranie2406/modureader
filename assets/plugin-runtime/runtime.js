@@ -85,7 +85,9 @@
         }),
         books:Object.freeze({
           content:args=>request('books.content',args),
-          chapter:args=>request('books.chapter',args)
+          chapter:args=>request('books.chapter',args),
+          segments:args=>request('books.segments',args),
+          toc:args=>request('books.toc',args)
         }),
         notes:Object.freeze({
           list:args=>request('notes.list',args),
@@ -95,7 +97,11 @@
           stats:args=>request('reading.stats',args),
           history:args=>request('reading.history',args),
           position:args=>request('reading.position',args),
-          applyPosition:args=>request('reading.applyPosition',args)
+          applyPosition:args=>request('reading.applyPosition',args),
+          locate:args=>request('reading.locate',args)
+        }),
+        reader:Object.freeze({
+          publishMarks:args=>request('reader.publishMarks',args)
         }),
         search:Object.freeze({library:args=>request('search.library',args)}),
         knowledge:Object.freeze({search:args=>request('knowledge.search',args)}),

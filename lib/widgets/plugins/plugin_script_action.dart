@@ -17,6 +17,7 @@ import 'package:modu_reader/service/plugins/plugin_script_runtime.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/service/plugins/plugin_host_api.dart';
 import 'package:modu_reader/service/plugins/plugin_private_library_bridge.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_marks.dart';
 import 'package:modu_reader/widgets/plugins/plugin_host_services.dart';
 import 'package:modu_reader/widgets/plugins/plugin_permission_sheet.dart';
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
@@ -34,6 +35,11 @@ Future<void> runPluginAction(BuildContext context,
     ChapterContentByHrefFetcher? chapterByHref,
     Future<PluginReadingPosition> Function()? readingPosition,
     PluginReadingPositionApplier? applyReadingPosition,
+    PluginChapterSegmentsFetcher? segments,
+    Future<List<PluginTocEntry>> Function()? toc,
+    Future<int?> Function()? locateCharacter,
+    void Function(PluginMarkTable table)? publishMarks,
+    String Function()? currentChapterHref,
     bool Function()? isReaderCurrent,
     ValueChanged<int>? onNoteCreated,
     PluginScriptRuntime? scriptRuntime,
@@ -154,6 +160,11 @@ Future<void> runPluginAction(BuildContext context,
             chapterByHref: chapterByHref,
             readingPosition: readingPosition,
             applyReadingPosition: applyReadingPosition,
+            segments: segments,
+            toc: toc,
+            locateCharacter: locateCharacter,
+            publishMarks: publishMarks,
+            currentChapterHref: currentChapterHref,
             isCurrent: () => current() && readable(),
           ),
         ),

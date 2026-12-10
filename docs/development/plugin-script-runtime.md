@@ -62,6 +62,9 @@ unlocked.
 | `modu.library.move({bookIds,groupId})` | `library:write` | Moves public books into a folder visible to the plugin. `0` means the shelf root |
 | `modu.books.content({maxCharacters?})` | `book:content` | Current chapter text of the open book, at most 12k characters |
 | `modu.books.chapter({href,maxCharacters?})` | `book:content` | Chapter text by href within the open book, at most 12k characters. Unavailable chapters return empty text |
+| `modu.books.segments({href?,from?,maxCharacters?})` | `book:content` | Up to 12000 UTF-16 code units of untrimmed EPUB text. `offsetBase` is the start of the window in the chapter. `characterOffset` is relative to the returned text or `null` when the live position is unavailable or outside the window. `truncated` indicates that more text follows. |
+| `modu.books.toc()` | `book:content` | Flattened table of contents, at most 2000 entries with `href`, `title` and `depth`. Lets a plugin plan a whole-book pass |
+| `modu.reading.locate()` | `reading:position-read` | Character offset alone, for a plugin that already holds the chapter text. Fails as `unavailable` when there is no measurable position |
 | `modu.notes.list({bookId?,keyword?,limit?})` | `note:read` | Highlights and notes from public books with chapter and text |
 | `modu.reading.stats({days?})` | `reading:read` | Total and per-book reading seconds for public books |
 | `modu.reading.history({bookId?,limit?})` | `reading:read` | Daily reading entries from public books |
@@ -70,6 +73,28 @@ unlocked.
 | `modu.search.library({query,limit?,includeNotes?})` | `search:library` | One query across public books and their notes |
 | `modu.knowledge.search({query,limit?})` | `knowledge:query` | Local vector index of the open book or a public book, with a five-second budget |
 | `modu.dictionary.lookup({word,limit?})` | `dictionary:lookup` | Installed local dictionaries |
+
+### Reading-surface marks
+
+`reader.publishMarks` lets a plugin draw labels on the reading surface **without
+touching the page**. The plugin publishes a table of character ranges; the host
+draws it inside its own chrome. Nothing is written to the notes table, so a
+plugin can never fill a user's annotations.
+
+| Method | Permission | Behavior |
+| --- | --- | --- |
+| `modu.reader.publishMarks({href?,revision,marks,style?})` | `reader:marks` | Replaces this plugin's table for one chapter. `href` defaults to the open chapter. `style` is an optional appearance hint: `{size: 10-16, alpha: 0.3-1}`, clamped by the host |
+
+`marks` is at most 500 entries of `{from,to,label,kind}`. Use chapter-wide
+UTF-16 offsets: add `offsetBase` to indexes found in a window. The host draws
+`badge` labels in the horizontal reading header. Boundary `rule` entries are
+accepted as data; the reader currently renders badges. A label is a locale map
+with values up to 60 characters. Each publish replaces that plugin's table for
+the chapter; `revision` is the plugin's version label.
+
+The host renders plain text with bounded size and opacity. Marks stay in
+memory and are removed on close, plugin disable or removal, or revocation of
+the marks permission.
 
 ### Models
 
@@ -323,9 +348,16 @@ package inventory, SQLite visibility and native protection UI. A real Chromium s
 calls, Blob-worker connect-src enforcement and termination of an infinite loop.
 Physical-device WebView/CSP and platform-specific performance remain acceptance checks.
 
-A `readerOpen` action requires `ui:reader-action` and an `enabledSetting` referencing
-a device-local toggle with `defaultValue: false`. It runs after the initial public
-reader position is restored. Use previously granted permissions for
-`http.request` (GET), `reading.position`, `reading.applyPosition`, `permissions.status`
-or `storage.read`. The reading position includes `updatedAtMs` (Unix milliseconds,
-zero for an unread book). Pass the captured revision when applying a position.
+A `readerOpen` action requires `ui:reader-action` and an `enabledSetting`
+referencing a default-off device toggle. It runs after the initial public
+reader position is restored. The permitted calls on this surface are
+`http.request` (GET), `reading.position`, `reading.applyPosition`,
+`permissions.status`, and `storage.read`. The reading position includes
+`updatedAtMs` (Unix milliseconds, zero for an unread book). Pass the captured
+revision when applying a position.
+
+A `reader` action with an enabled `enabledSetting` toggle runs after a
+public EPUB chapter change. This automatic path admits only `books.segments`,
+`books.toc`, `reading.locate`, `reader.publishMarks`, `permissions.status`,
+`storage.read`, and `storage.write`. It uses existing grants. The same action
+run from the reader menu follows the manual permission checks.

@@ -39,6 +39,7 @@ export 'package:modu_reader/models/plugin_manifest.dart'
         kNoteWriteCapability,
         kPluginDeviceSettingsCapability,
         kReadingReadCapability,
+        kReaderMarksCapability,
         kReadingPositionReadCapability,
         kReadingPositionWriteCapability,
         kScriptRunCapability,
@@ -139,6 +140,12 @@ const List<PluginPermissionSpec> kPluginPermissions = [
       zh: '应用当前普通书籍的阅读进度',
       en: 'Apply the current public book’s reading position',
       danger: true),
+  PluginPermissionSpec(
+      token: kReaderMarksCapability,
+      tier: PluginPermissionTier.user,
+      group: PluginPermissionGroup.content,
+      zh: '在阅读界面显示插件标注',
+      en: 'Show plugin marks in the reading view'),
   PluginPermissionSpec(
       token: kSearchLibraryCapability,
       tier: PluginPermissionTier.user,

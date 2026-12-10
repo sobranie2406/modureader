@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
 import 'package:modu_reader/service/plugins/plugin_contribution_handler.dart';
+import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
 
 class RegisteredPluginScriptAction {
   const RegisteredPluginScriptAction(this.pluginId, this.action);
@@ -30,6 +31,7 @@ class PluginScriptActionRegistry extends ChangeNotifier {
 
   void replacePlugin(String pluginId, List<ScriptActionContribution> actions) {
     _actions.removeWhere((_, item) => item.pluginId == pluginId);
+    PluginReaderMarkStore.instance.removePlugin(pluginId);
     for (final action in actions) {
       final registered = RegisteredPluginScriptAction(pluginId, action);
       _actions[registered.id] = registered;
@@ -38,11 +40,15 @@ class PluginScriptActionRegistry extends ChangeNotifier {
   }
 
   void removeIds(Iterable<String> ids) {
-    var changed = false;
+    final plugins = <String>{};
     for (final id in ids) {
-      changed = _actions.remove(id) != null || changed;
+      final removed = _actions.remove(id);
+      if (removed != null) plugins.add(removed.pluginId);
     }
-    if (changed) notifyListeners();
+    for (final plugin in plugins) {
+      PluginReaderMarkStore.instance.removePlugin(plugin);
+    }
+    if (plugins.isNotEmpty) notifyListeners();
   }
 }
 
@@ -110,6 +116,7 @@ class ScriptActionContributionHandler implements PluginContributionHandler {
                   action.scope != PluginSelectionScope.selection)) ||
           (action.enabledSetting != null &&
               ((action.surface != PluginScriptSurface.bookImport &&
+                      action.surface != PluginScriptSurface.reader &&
                       action.surface != PluginScriptSurface.readerOpen) ||
                   !manifest.settings.any((setting) =>
                       setting.key == action.enabledSetting &&
