@@ -23,4 +23,22 @@ void main() {
         'https://open.bigmodel.cn/api/paas/v4/chat/completions');
     expect(glm.defaultModel, 'glm-5.2');
   });
+
+  test('includes an AI/ML API preset on the exact API host', () {
+    final services = buildDefaultAiServices();
+    final aimlapi = services.firstWhere(
+      (service) => service.identifier == 'aimlapi',
+    );
+
+    expect(aimlapi.title, 'AI/ML API');
+    expect(aimlapi.logo, 'assets/images/providers/aimlapi.png');
+    expect(aimlapi.defaultUrl, 'https://api.aimlapi.com/v1/chat/completions');
+    expect(Uri.parse(aimlapi.defaultUrl).host, 'api.aimlapi.com');
+    expect(aimlapi.defaultApiKey, 'YOUR_API_KEY');
+    expect(aimlapi.defaultModel, 'openai/gpt-4o-mini');
+    // Appended after existing presets: the first entry, which is the
+    // fallback selection, stays unchanged.
+    expect(services.first.identifier, 'openai');
+    expect(services.last.identifier, 'aimlapi');
+  });
 }

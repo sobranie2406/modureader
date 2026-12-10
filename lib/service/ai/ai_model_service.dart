@@ -49,6 +49,7 @@ Future<List<String>> fetchAiModels({
   }
 
   final ids = models
+      .where((model) => _isChatModel(request.uri, model))
       .map(_readModelId)
       .whereType<String>()
       .where((id) => id.isNotEmpty)
@@ -137,6 +138,15 @@ Uri _geminiModelsUri(Uri endpoint) {
     query: null,
     fragment: null,
   );
+}
+
+/// AI/ML API lists image, video, speech and embedding models on the same
+/// /models endpoint; only `openai/chat-completions` entries work with chat.
+/// Other services keep their full list.
+bool _isChatModel(Uri modelsUri, dynamic model) {
+  if (modelsUri.host.toLowerCase() != 'api.aimlapi.com') return true;
+  if (model is! Map || model['type'] == null) return true;
+  return model['type'] == 'openai/chat-completions';
 }
 
 String? _readModelId(dynamic model) {
