@@ -9,6 +9,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('adds new presets disabled when all existing providers are disabled',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': '',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'openai',
+          'title': 'OpenAI',
+          'url': 'https://api.openai.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': false,
+          'isBuiltin': true,
+          'model': 'gpt-4o-mini',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+
+    expect(providers.map((provider) => provider.id), contains('claude'));
+    expect(providers.where((provider) => provider.enabled), isEmpty);
+    expect(Prefs().selectedAiService, isEmpty);
+    expect(
+      container.read(aiProvidersProvider.notifier).getSelectedProvider(),
+      isNull,
+    );
+  });
+
   test('reconciles missing built-ins and retired models for existing users',
       () async {
     SharedPreferences.setMockInitialValues({

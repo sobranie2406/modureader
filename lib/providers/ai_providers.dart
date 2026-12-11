@@ -70,13 +70,16 @@ class AiProviders extends _$AiProviders {
 
   List<AiProvider> _reconcileBuiltinProviders(List<AiProvider> stored) {
     final providers = stored.toList(growable: true);
+    // Preserve the user's all-disabled setting when new presets are added.
+    final enableNewProviders = stored.any((provider) => provider.enabled);
     var changed = false;
 
     for (final option in buildDefaultAiServices()) {
       final index =
           providers.indexWhere((provider) => provider.id == option.identifier);
       if (index < 0) {
-        providers.add(_providerFromOption(option));
+        providers.add(
+            _providerFromOption(option).copyWith(enabled: enableNewProviders));
         changed = true;
         continue;
       }
