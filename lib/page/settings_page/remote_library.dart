@@ -197,6 +197,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         child: AnxSegmentedButton<RemoteLibrarySource>(
+          key: const ValueKey('remote-library-source'),
           segments: [
             for (final source in RemoteLibrarySource.values)
               SegmentButtonItem(value: source, label: source.label),
@@ -219,6 +220,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
+                key: const ValueKey('remote-library-url'),
                 controller: _url,
                 enabled: !_busy,
                 autocorrect: false,
@@ -234,6 +236,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
             if (_isFtp) ...[
               const SizedBox(height: 16),
               TextField(
+                  key: const ValueKey('remote-library-directory'),
                   controller: _directory,
                   enabled: !_busy,
                   autocorrect: false,
@@ -244,6 +247,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
             ],
             const SizedBox(height: 16),
             TextField(
+                key: const ValueKey('remote-library-username'),
                 controller: _username,
                 enabled: !_busy,
                 autocorrect: false,
@@ -253,6 +257,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
                     border: const OutlineInputBorder())),
             const SizedBox(height: 16),
             TextField(
+                key: const ValueKey('remote-library-password'),
                 controller: _password,
                 enabled: !_busy,
                 obscureText: _hide,
@@ -279,6 +284,7 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SwitchListTile(
+                  key: const ValueKey('remote-library-allow-http'),
                   contentPadding: EdgeInsets.zero,
                   value: _http,
                   onChanged: _busy ? null : (v) => setState(() => _http = v),
@@ -308,15 +314,18 @@ class _RemoteLibrarySettingsState extends State<RemoteLibrarySettings> {
           children: [
             Wrap(spacing: 12, runSpacing: 12, children: [
               OutlinedButton.icon(
+                  key: const ValueKey('remote-library-test'),
                   onPressed: _busy ? null : () => _perform(false),
                   icon: const Icon(Icons.wifi_tethering),
                   label: Text(
                       ModuStrings.text(context, '测试连接', 'Test connection'))),
               FilledButton.icon(
+                  key: const ValueKey('remote-library-save'),
                   onPressed: _busy ? null : () => _perform(true),
                   icon: const Icon(Icons.save_outlined),
                   label: Text(ModuStrings.text(context, '保存配置', 'Save'))),
               TextButton(
+                  key: const ValueKey('remote-library-clear'),
                   onPressed: _busy ? null : _clearConnection,
                   child: Text(
                       ModuStrings.text(context, '清除连接', 'Clear connection'))),

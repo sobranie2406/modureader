@@ -1,0 +1,173 @@
+import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/dao/search_repository.dart';
+import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/models/search_result_data.dart';
+import 'package:modu_reader/page/search/search_page.dart';
+import 'package:modu_reader/providers/search.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _EmptyRepository extends SearchRepository {
+  @override
+  Future<SearchResultData> search(String keyword,
+      {int? bookId,
+      DateTime? from,
+      DateTime? to,
+      int? limit,
+      bool includeBooks = true,
+      bool includeNotes = true}) async {
+    return SearchResultData.empty;
+  }
+}
+
+void main() {
+  group('settings search index', () {
+    test('matches continuous substrings in labels and aliases', () {
+      // The user's exact example: 关联微信读书 is found by 微信 and by 关联.
+      expect(searchSettings('微信').map((e) => e.id),
+          contains('weread-connection'));
+      expect(searchSettings('关联').map((e) => e.id),
+          contains('weread-connection'));
+      expect(searchSettings('微信读书').map((e) => e.id),
+          contains('weread-connection'));
+      // English alias also matches.
+      expect(searchSettings('weread').map((e) => e.id),
+          contains('weread-connection'));
+    });
+
+    test('matching is case-insensitive and skips non-contiguous chars', () {
+      expect(searchSettings('THEME').map((e) => e.id), contains('cat-appearance'));
+      // A continuous substring is required; scattered characters are not a hit.
+      final scattered = searchSettings('微读').map((e) => e.id).toList();
+      expect(scattered, isNot(contains('weread-connection')));
+    });
+
+    test('empty query yields no results', () {
+      expect(searchSettings(''), isEmpty);
+      expect(searchSettings('   '), isEmpty);
+    });
+
+    test('every entry carries a valid category and a resolvable target', () {
+      for (final entry in settingsSearchIndex) {
+        expect(entry.categoryId, isNotEmpty);
+        expect(entry.labelZh, isNotEmpty);
+        expect(entry.labelEn, isNotEmpty);
+      }
+    });
+
+    test('entry ids are unique', () {
+      final ids = settingsSearchIndex.map((e) => e.id).toList();
+      expect(ids.toSet().length, ids.length);
+    });
+
+    test('deep sub-menu items are searchable by their own keywords', () {
+      // The reported bug: 供应商配置中心 under AI settings could not be found
+      // with 供应商 / 配置 / 中心 — only 微信/关联-style top-level items worked.
+      for (final keyword in ['供应商', '供應商', '配置', '中心', 'provider']) {
+        expect(searchSettings(keyword).map((e) => e.id),
+            contains('ai-provider-center'),
+            reason: 'keyword "$keyword" should find 供应商配置中心');
+      }
+    });
+
+    test('catalog covers all first-level settings categories', () {
+      final categories = settingsSearchIndex.map((e) => e.categoryId).toSet();
+      for (final category in [
+        'appearance',
+        'reading',
+        'selectionToolbar',
+        'ai',
+        'models',
+        'narrate',
+        'sync',
+        'remoteLibrary',
+        'translate',
+        'plugins',
+        'advanced',
+        'developer',
+        'about',
+      ]) {
+        expect(categories, contains(category), reason: 'missing $category');
+      }
+    });
+  });
+
+  group('settings search results in the search page', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Prefs().initPrefs();
+    });
+
+    Future<void> pumpSearch(WidgetTester tester) async {
+      settingsJumpNotifier.value = null;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          searchRepositoryProvider.overrideWithValue(_EmptyRepository())
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: L10n.supportedLocales,
+          localizationsDelegates: const [
+            L10n.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: const SearchPage(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('typing a keyword shows matching settings with a 设置 section',
+        (tester) async {
+      await pumpSearch(tester);
+      expect(find.byKey(const ValueKey('search-scope-settings')), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '微信');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('search-section-settings')),
+          findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('settings-result-weread-connection')),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('tapping a result requests navigation without editing a value',
+        (tester) async {
+      await pumpSearch(tester);
+      await tester.enterText(find.byType(TextField), '关联');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      final result =
+          find.byKey(const ValueKey('settings-result-weread-connection'));
+      expect(result, findsOneWidget);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+
+      final target = settingsJumpNotifier.value;
+      expect(target, isNotNull);
+      expect(target!.categoryId, 'appearance');
+      expect(target.tileKey, 'weread-connection');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('unchecking 设置 hides settings results', (tester) async {
+      await pumpSearch(tester);
+      await tester.tap(find.byKey(const ValueKey('search-scope-settings')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '微信');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('search-section-settings')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

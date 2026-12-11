@@ -302,6 +302,7 @@ class _ChapterSplitRulesPageState extends State<ChapterSplitRulesPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: OutlinedButton.icon(
+              key: const ValueKey('chapter-split-add-rule'),
               onPressed: _onAddRule,
               icon: const Icon(Icons.add_circle_outline),
               label: Text(L10n.of(context).addCustomRule),
@@ -507,6 +508,7 @@ class _ChapterSplitRuleEditorPageState
             children: [
               Expanded(
                 child: CheckboxListTile(
+                  key: const ValueKey('chapter-split-rule-case-sensitive'),
                   value: _caseSensitive,
                   onChanged: _onToggleCaseSensitive,
                   title: Text(L10n.of(context).caseSensitive),
@@ -517,6 +519,7 @@ class _ChapterSplitRuleEditorPageState
               const SizedBox(width: 12),
               Expanded(
                 child: CheckboxListTile(
+                  key: const ValueKey('chapter-split-rule-multi-line'),
                   value: _multiLine,
                   onChanged: _onToggleMultiLine,
                   title: Text(L10n.of(context).multiLine),

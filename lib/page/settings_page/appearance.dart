@@ -130,6 +130,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 onPressed: _editNightHours,
               ),
             SettingsTile.navigation(
+                key: const ValueKey('appearance-theme'),
                 title: Text(L10n.of(context).settingsAppearanceThemeColor),
                 leading: const Icon(Icons.color_lens),
                 value: Text(_activeThemeColorLabel(context)),
@@ -141,6 +142,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                   if (context.mounted) setState(() {});
                 }),
             SettingsTile.switchTile(
+              key: const ValueKey('oled-dark-mode'),
               title: Text('OLED · ${L10n.of(context).settingsDarkMode}'),
               leading: const Icon(Icons.brightness_2),
               initialValue: Prefs().trueDarkMode,
@@ -182,6 +184,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
             title: Text(L10n.of(context).settingsAppearanceDisplay),
             tiles: [
               CustomSettingsTile(
+                key: const ValueKey('interface-layout'),
                 child: ListTile(
                   title: Text(
                       ModuStrings.text(context, '界面布局', 'Interface layout')),
@@ -211,6 +214,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 ),
               ),
               SettingsTile.navigation(
+                  key: const ValueKey('app-language'),
                   title: Text(L10n.of(context).settingsAppearanceLanguage),
                   value: Text(languageSubtitle),
                   description: Text(ModuStrings.text(context, "选择界面和内置提示词的语言。",
@@ -220,6 +224,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                     showLanguagePickerDialog(context);
                   }),
               SettingsTile.switchTile(
+                key: const ValueKey('open-book-animation'),
                 title:
                     Text(L10n.of(context).settingsAppearanceOpenBookAnimation),
                 description: Text(ModuStrings.text(context, "设置打开书籍时的过渡动画。",
@@ -233,6 +238,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('auto-hide-bottom-bar'),
                 title: Text(L10n.of(context).settingsAdvancedAutoHideBottomBar),
                 description: Text(ModuStrings.text(context, "自动隐藏底部导航栏。",
                     "Hide the bottom navigation bar automatically.")),
@@ -244,6 +250,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('show-action-labels'),
                 title: Text(L10n.of(context).readingPageShowActionLabels),
                 leading: const Icon(Icons.subtitles_outlined),
                 initialValue: Prefs().showActionLabels,
@@ -260,6 +267,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
             title: Text(L10n.of(context).settingsBookshelfCover),
             tiles: [
               CustomSettingsTile(
+                  key: const ValueKey('cover-width'),
                   child: ListTile(
                 title: Text(L10n.of(context).settingsBookshelfCoverWidth),
                 subtitle: Row(
@@ -282,6 +290,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 ),
               )),
               CustomSettingsTile(
+                  key: const ValueKey('folder-style'),
                   child: ListTile(
                 title: Text(L10n.of(context).settingsBookshelfFolderStyle),
                 subtitle: Padding(
@@ -311,6 +320,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 ),
               )),
               SettingsTile.switchTile(
+                key: const ValueKey('show-book-format-badge'),
                 title: Text(ModuStrings.text(
                     context, '显示书籍格式标签', 'Show book format labels')),
                 description: Text(ModuStrings.text(
@@ -326,6 +336,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('show-book-index-badge'),
                 title: Text(ModuStrings.text(
                     context, '显示已索引标签', 'Show indexed labels')),
                 description: Text(ModuStrings.text(
@@ -339,6 +350,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('default-cover-show-title'),
                 title: Text(
                     L10n.of(context).settingsBookshelfDefaultCoverShowTitle),
                 leading: const Icon(Icons.title),
@@ -350,6 +362,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('default-cover-show-author'),
                 title: Text(
                     L10n.of(context).settingsBookshelfDefaultCoverShowAuthor),
                 leading: const Icon(Icons.person),
@@ -376,6 +389,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
           title: Text(ModuStrings.text(context, '书籍资料', 'Book information')),
           tiles: [
             SettingsTile.navigation(
+              key: const ValueKey('weread-connection'),
               leading: const Icon(Icons.link),
               title: Text(
                   ModuStrings.text(context, '关联微信读书', 'WeRead connection')),
@@ -391,6 +405,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
           title: Text(L10n.of(context).settingsAppearanceBottomNavigatorShow),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('bottom-nav-remote'),
               title: Text(switch (localeKey) {
                 'zh-CN' => '远程',
                 'zh-TW' || 'zh-LZH' => '遠程',
@@ -404,6 +419,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
               },
             ),
             SettingsTile.switchTile(
+              key: const ValueKey('bottom-nav-history'),
               title: Text(switch (localeKey) {
                 'zh-CN' => '历史',
                 'zh-TW' || 'zh-LZH' => '歷史',
@@ -418,6 +434,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
             ),
             if (EnvVar.enableAIFeature)
               SettingsTile.switchTile(
+                key: const ValueKey('bottom-nav-ai'),
                 title: Text(L10n.of(context).navBarAI),
                 initialValue: Prefs().bottomNavigatorShowAI,
                 onToggle: (bool value) {
@@ -427,6 +444,7 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
             SettingsTile.switchTile(
+              key: const ValueKey('bottom-nav-notes'),
               title: Text(L10n.of(context).navBarNotes),
               initialValue: Prefs().bottomNavigatorShowNote,
               onToggle: (bool value) {

@@ -65,6 +65,7 @@ class _LogPageState extends State<LogPage> {
             },
             itemBuilder: (context) => [
               PopupMenuItem(
+                key: const ValueKey('log-export'),
                 value: _LogAction.export,
                 enabled: !_exporting,
                 child: Row(children: [
@@ -74,6 +75,7 @@ class _LogPageState extends State<LogPage> {
                 ]),
               ),
               PopupMenuItem(
+                key: const ValueKey('log-clear'),
                 value: _LogAction.clear,
                 enabled: !_exporting,
                 child: Row(children: [

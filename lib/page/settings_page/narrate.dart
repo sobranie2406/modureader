@@ -193,11 +193,13 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
               const SizedBox(height: 12),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 FilledButton.icon(
+                    key: const ValueKey('narrate-save-settings'),
                     onPressed: _savingSettings ? null : _saveSettings,
                     icon: const Icon(Icons.save_outlined),
                     label: Text(
                         ModuStrings.text(context, '保存设置', 'Save settings'))),
                 OutlinedButton.icon(
+                    key: const ValueKey('narrate-clear-settings'),
                     onPressed: _savingSettings ? null : _clearSettings,
                     icon: const Icon(Icons.delete_outline),
                     label: Text(
@@ -533,6 +535,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
           children: [
             if (AnxPlatform.isAndroid)
               ListTile(
+                key: const ValueKey('narrate-notifications'),
                 leading: const Icon(Icons.notifications_outlined),
                 title: SettingHelp(
                     title: Text(ModuStrings.text(
@@ -551,6 +554,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                 title: Text(L10n.of(context).settingsNarrateTtsService),
                 tiles: [
                   SettingsTile.switchTile(
+                      key: const ValueKey('narrate-allow-mixing'),
                       title: Text(L10n.of(context).allowMixing),
                       description: Text(L10n.of(context).enableMixTip),
                       initialValue: Prefs().allowMixWithOtherAudio,
@@ -563,7 +567,9 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
             SettingsSection(
               title: Text(L10n.of(context).ttsType),
               tiles: [
-                CustomSettingsTile(child: _buildServiceSelection(ttsServiceId)),
+                CustomSettingsTile(
+                    key: const ValueKey('narrate-tts-service'),
+                    child: _buildServiceSelection(ttsServiceId)),
                 if (unsupportedSystem)
                   CustomSettingsTile(
                       child: Padding(
@@ -574,7 +580,9 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                     )),
                   )),
                 if (ttsServiceId != 'system')
-                  CustomSettingsTile(child: _buildConfigSection(ttsServiceId)),
+                  CustomSettingsTile(
+                      key: const ValueKey('narrate-tts-config'),
+                      child: _buildConfigSection(ttsServiceId)),
               ],
             ),
 
@@ -600,6 +608,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                             )
                           : Center(
                               child: AnxButton(
+                                key: const ValueKey('narrate-get-voice-list'),
                                 onPressed: () async {
                                   final revision = _configRevision;
                                   setState(() {
@@ -772,12 +781,14 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: TextField(
+              key: const ValueKey('narrate-test-text'),
               controller: _testTextController,
               decoration: InputDecoration(
                 labelText: L10n.of(context).settingsNarrateTestText,
                 suffixIcon: Padding(
                   padding: const EdgeInsets.all(5.0),
                   child: AnxButton.icon(
+                    key: const ValueKey('narrate-test-voice'),
                     type: AnxButtonType.text,
                     isLoading: _mainTestLoading,
                     icon: Icon(Icons.play_arrow),
@@ -813,6 +824,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: FilledContainer(
         child: InkWell(
+          key: const ValueKey('narrate-current-model'),
           onTap: _scrollToSelectedModel,
           child: Padding(
             padding: const EdgeInsets.all(16.0),
@@ -977,6 +989,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                     );
                   },
                   child: ExpansionTile(
+                    key: ValueKey('narrate-voice-$shortName'),
                     leading: CircleAvatar(
                       backgroundColor:
                           Theme.of(context).colorScheme.primaryContainer,

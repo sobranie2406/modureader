@@ -373,6 +373,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
             if (service == TranslateService.ai ||
                 (service.isWebView && fullTextService == TranslateService.ai))
               SettingsTile.navigation(
+                key: const ValueKey('translation-model'),
                 leading: const Icon(Icons.smart_toy_outlined),
                 title: Text(
                     ModuStrings.text(context, '翻译模型', 'Translation model')),
@@ -465,6 +466,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
           title: Text(ModuStrings.text(context, '阅读翻译', 'Reader translation')),
           tiles: [
             SettingsTile.navigation(
+              key: const ValueKey('translation-target-language'),
               leading: const Icon(Icons.language_outlined),
               title: Text(ModuStrings.text(context, '目标语言', 'Target language')),
               description: Text(ModuStrings.text(context, '阅读器底栏也可以临时切换目标语言',
@@ -473,6 +475,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
               onPressed: (_) => _showLanguagePicker(),
             ),
             SettingsTile.switchTile(
+              key: const ValueKey('translation-auto-select'),
               leading: const Icon(Icons.auto_awesome_outlined),
               initialValue: Prefs().autoTranslateSelection,
               title: Text(ModuStrings.text(context, '选中文本后自动翻译',

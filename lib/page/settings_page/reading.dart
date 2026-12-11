@@ -40,6 +40,7 @@ class _ReadingSettingsState extends ConsumerState<ReadingSettings> {
         title: Text(ModuStrings.text(context, '添加书籍', 'Add books')),
         tiles: [
           SettingsTile.switchTile(
+            key: const ValueKey('add-books-in-place'),
             initialValue: Prefs().inPlaceImportEnabled,
             onToggle: (value) =>
                 setState(() => Prefs().inPlaceImportEnabled = value),
@@ -49,6 +50,7 @@ class _ReadingSettingsState extends ConsumerState<ReadingSettings> {
                 'The add button links originals; dropping files imports copies.')),
           ),
           SettingsTile.navigation(
+            key: const ValueKey('open-books-by-default'),
             title: Text(
                 ModuStrings.text(context, '默认打开书籍', 'Open books by default')),
             onPressed: (context) => showDialog<void>(

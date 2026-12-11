@@ -117,6 +117,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                 padding: EdgeInsets.zero,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   ListTile(
+                    key: const ValueKey('about-version'),
                     title: Text(L10n.of(context).appVersion),
                     subtitle: Text(version + (kDebugMode ? ' (debug)' : '')),
                     onTap: version.isEmpty
@@ -129,6 +130,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                   ),
                   if (EnvVar.enableCheckUpdate)
                     ListTile(
+                        key: const ValueKey('about-app-updates'),
                         leading: const Icon(Icons.system_update_outlined),
                         title: Text(ModuStrings.text(
                             context, '版本检查与更新', 'App updates')),
@@ -161,6 +163,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                 padding: EdgeInsets.zero,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   ListTile(
+                    key: const ValueKey('about-credits-sources'),
                     title: Text(ModuStrings.text(context, '开源项目与来源',
                         'Open-source projects and credits')),
                     subtitle: Text(ModuStrings.text(
@@ -174,6 +177,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                     ),
                   ),
                   ListTile(
+                    key: const ValueKey('about-license'),
                     title: Text(L10n.of(context).appLicense),
                     onTap: () {
                       showLicensePage(

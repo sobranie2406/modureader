@@ -65,6 +65,7 @@ class _WereadSettingsPageState extends State<WereadSettingsPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SwitchListTile(
+                        key: const ValueKey('weread-enable'),
                         contentPadding: EdgeInsets.zero,
                         title: SettingHelp(
                             title: Text(ModuStrings.text(
@@ -89,6 +90,7 @@ class _WereadSettingsPageState extends State<WereadSettingsPage> {
                           hintText: 'wrk-…',
                           border: const OutlineInputBorder(),
                           suffixIcon: IconButton(
+                            key: const ValueKey('weread-apikey-toggle'),
                             tooltip: ModuStrings.text(
                                 context, '显示／隐藏密钥', 'Show/hide key'),
                             icon: Icon(_hidden
@@ -99,10 +101,12 @@ class _WereadSettingsPageState extends State<WereadSettingsPage> {
                         ),
                       ),
                       FilledButton(
+                          key: const ValueKey('weread-apikey-save'),
                           onPressed: _saving ? null : () => _save(),
                           child: Text(ModuStrings.text(
                               context, '保存 API Key', 'Save API Key'))),
                       TextButton.icon(
+                        key: const ValueKey('weread-apikey-official'),
                         icon: const Icon(Icons.open_in_new),
                         label: Text(ModuStrings.text(context, '获取官方 API Key',
                             'Get an official API Key')),

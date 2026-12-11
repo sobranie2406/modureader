@@ -18,6 +18,7 @@ Widget settingsTitle({
   return FilledContainer(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: ListTile(
+        key: ValueKey('settings-category-$id'),
         leading: icon,
         title: Text(title),
         trailing: const Icon(Icons.chevron_right),

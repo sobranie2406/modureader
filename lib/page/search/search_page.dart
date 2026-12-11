@@ -1,4 +1,6 @@
+import 'package:modu_reader/main.dart';
 import 'package:modu_reader/utils/app_motion.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'dart:async';
@@ -42,9 +44,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(searchQueryProvider.notifier).state = '';
-      // Shelf search starts with both sources; note searches skip books.
-      ref.read(searchScopeProvider.notifier).state =
-          SearchScope(books: !widget.notesOnly && widget.bookId == null);
+      // Shelf search starts with all three sources; note searches skip books
+      // and settings, so the scope bar is not shown in that mode.
+      final shelf = !widget.notesOnly && widget.bookId == null;
+      ref.read(searchScopeProvider.notifier).state = SearchScope(
+            books: shelf,
+            notes: true,
+            settings: shelf,
+          );
       FocusScope.of(context).requestFocus(_focusNode);
     });
   }
@@ -126,8 +133,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           if (showScopeBar && scope.isEmpty) {
             return Center(
               child: Text(
-                ModuStrings.text(
-                    context, '请至少选择「书籍」或「笔记」', 'Select Books, Notes, or both'),
+                ModuStrings.text(context, '请至少选择「书籍」「笔记」或「设置」',
+                    'Select Books, Notes, or Settings'),
                 key: const ValueKey('search-scope-empty'),
                 textAlign: TextAlign.center,
               ),
@@ -158,6 +165,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         title: L10n.of(context).notes,
                         empty: result.noteGroups.isEmpty,
                         child: _SearchNoteResult(group: result.noteGroups)),
+                  if (showScopeBar && scope.settings)
+                    _SearchSettingsResult(
+                        entries: ref.watch(settingsSearchResultProvider(query))),
                 ],
               ),
             ),
@@ -307,6 +317,70 @@ class _SearchNoteResult extends ConsumerWidget {
   }
 }
 
+class _SearchSettingsResult extends StatelessWidget {
+  const _SearchSettingsResult({required this.entries});
+
+  final List<SettingsSearchEntry> entries;
+
+  void _open(SettingsSearchEntry entry) {
+    // Set the hand-off BEFORE popping: the home shell observes it and selects
+    // the Settings tab, then SubMoreSettings opens the category and scrolls the
+    // tile into view. Tapping never toggles or edits a value here.
+    settingsJumpNotifier.value = SettingsJumpTarget(
+      categoryId: entry.categoryId,
+      tileKey: entry.tileKey,
+      navPath: entry.navPath,
+    );
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          ModuStrings.text(context, '设置', 'Settings'),
+          key: const ValueKey('search-section-settings'),
+          style: Theme.of(context)
+              .textTheme
+              .titleLarge!
+              .copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        FilledContainer(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12.0),
+          child: entries.isEmpty
+              ? Center(
+                  child: Text(
+                    L10n.of(context).nothingHere,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final entry in entries)
+                      ListTile(
+                        key: ValueKey('settings-result-${entry.id}'),
+                        leading: const Icon(Icons.settings_outlined),
+                        title: Text(entry.label(zh)),
+                        subtitle: Text(entry.categoryLabel(zh)),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _open(entry),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SearchScopeBar extends StatelessWidget {
   const _SearchScopeBar({required this.scope, required this.onChanged});
 
@@ -336,6 +410,13 @@ class _SearchScopeBar extends StatelessWidget {
               label: Text(l10n.notes),
               onSelected: (value) => onChanged(scope.copyWith(notes: value)),
             ),
+            const SizedBox(width: 8),
+            FilterChip(
+              key: const ValueKey('search-scope-settings'),
+              selected: scope.settings,
+              label: Text(ModuStrings.text(context, '设置', 'Settings')),
+              onSelected: (value) => onChanged(scope.copyWith(settings: value)),
+            ),
           ],
         ),
       ),
@@ -346,12 +427,30 @@ class _SearchScopeBar extends StatelessWidget {
 /// Hint follows the selected sources so the field never promises books while
 /// only notes are being searched.
 String _searchHint(BuildContext context, SearchScope scope, bool showScopeBar) {
-  if (!showScopeBar || !scope.books) {
+  if (!showScopeBar) {
     return ModuStrings.text(
         context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
   }
-  if (!scope.notes) {
-    return ModuStrings.text(context, '搜索书名、作者', 'Search titles and authors');
+  // A settings-only query gets its own hint.
+  if (!scope.books && !scope.notes && scope.settings) {
+    return ModuStrings.text(
+        context, '搜索设置项：关联微信读书、主题、同步…', 'Search settings: WeRead, theme, sync…');
   }
-  return L10n.of(context).searchBooksOrNotes;
+  if (!scope.books) {
+    final noteHint = ModuStrings.text(
+        context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
+    return scope.settings
+        ? ModuStrings.text(context, '搜索笔记或设置', 'Search notes or settings')
+        : noteHint;
+  }
+  if (!scope.notes) {
+    final bookHint =
+        ModuStrings.text(context, '搜索书名、作者', 'Search titles and authors');
+    return scope.settings
+        ? ModuStrings.text(context, '搜索书籍或设置', 'Search books or settings')
+        : bookHint;
+  }
+  return scope.settings
+      ? ModuStrings.text(context, '搜索书籍、笔记或设置', 'Search books, notes or settings')
+      : L10n.of(context).searchBooksOrNotes;
 }

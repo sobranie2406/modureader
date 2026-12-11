@@ -171,6 +171,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
             ),
             if (!iCloud)
               SettingsTile.navigation(
+                  key: const ValueKey('sync-server-config'),
                   title: Text(s3
                       ? ModuStrings.text(context, '对象存储（S3 兼容）',
                           'Object storage (S3 compatible)')
@@ -212,6 +213,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                     if (mounted) setState(() {});
                   }),
             SettingsTile.navigation(
+                key: const ValueKey('sync-now'),
                 title: Text(L10n.of(context).settingsSyncWebdavSyncNow),
                 leading: const Icon(Icons.sync_alt),
                 // value: Text(Prefs().syncDirection),
@@ -241,6 +243,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   });
                 }),
             SettingsTile.switchTile(
+                key: const ValueKey('sync-wifi-only'),
                 title: Text(L10n.of(context).webdavOnlyWifi),
                 leading: const Icon(Icons.wifi),
                 initialValue: Prefs().onlySyncWhenWifi,
@@ -250,6 +253,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   });
                 }),
             SettingsTile.switchTile(
+                key: const ValueKey('sync-success-toast'),
                 title: Text(ModuStrings.text(
                     context, '同步成功提示', 'Sync success notification')),
                 description: Text(ModuStrings.text(context, "同步成功后显示提示。",
@@ -262,6 +266,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                   });
                 }),
             SettingsTile.switchTile(
+                key: const ValueKey('sync-auto'),
                 title: Text(L10n.of(context).settingsSyncAutoSync),
                 description: !s3 &&
                         !iCloud &&
@@ -281,6 +286,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                 }),
             const ReadingSyncSettings(),
             SettingsTile.navigation(
+                key: const ValueKey('sync-restore-backup'),
                 title: Text(L10n.of(context).restoreBackup),
                 leading: const Icon(Icons.restore),
                 onPressed: (context) {
@@ -294,6 +300,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
                 ModuStrings.text(context, '敏感数据同步', 'Sensitive data sync')),
             tiles: [
               SettingsTile.switchTile(
+                key: const ValueKey('sync-sensitive-settings'),
                 title: Text(ModuStrings.text(context, '同步服务配置、API Key 和密码',
                     'Sync service settings, API keys and passwords')),
                 descriptionAsHelp: true,
@@ -310,6 +317,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
               ),
               if (Prefs().syncAiSettingsToWebdav)
                 SettingsTile.navigation(
+                  key: const ValueKey('sync-change-encryption-password'),
                   title: Text(ModuStrings.text(
                       context, '修改同步加密密码', 'Change sync encryption password')),
                   descriptionAsHelp: true,

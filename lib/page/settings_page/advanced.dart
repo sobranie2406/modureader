@@ -73,6 +73,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(L10n.of(context).eBookProcess),
           tiles: [
             SettingsTile.navigation(
+              key: const ValueKey('advanced-chapter-splitting'),
               leading: const Icon(Icons.auto_stories_outlined),
               title: Text(L10n.of(context).chapterSplitting),
               onPressed: (_) {
@@ -89,6 +90,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(L10n.of(context).settingsAdvancedLog),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('advanced-clear-log-when-start'),
               title: Text(L10n.of(context).settingsAdvancedClearLogWhenStart),
               leading: const Icon(Icons.delete_forever_outlined),
               initialValue: Prefs().clearLogWhenStart,
@@ -98,6 +100,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
               },
             ),
             SettingsTile.navigation(
+                key: const ValueKey('advanced-log'),
                 leading: const Icon(Icons.bug_report),
                 title: Text(L10n.of(context).settingsAdvancedLog),
                 onPressed: onLogPressed),
@@ -167,6 +170,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
               )
             else
               SettingsTile.navigation(
+                key: const ValueKey('advanced-md5-calculate-missing'),
                 title: Text(L10n.of(context).md5CalculateMissing),
                 leading: const Icon(Icons.calculate),
                 onPressed: _calculateMd5,
@@ -178,6 +182,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(L10n.of(context).settingsAdvancedJavascript),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('advanced-enable-js-epub'),
               title: Text(
                   L10n.of(context).settingsAdvancedEnableJavascriptForEpub),
               description: Text(ModuStrings.text(
@@ -197,6 +202,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(L10n.of(context).settingsAdvancedNetwork),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('advanced-http-proxy-enabled'),
               title: Text(L10n.of(context).settingsAdvancedHttpProxyEnabled),
               leading: const Icon(Icons.wifi_tethering),
               initialValue: Prefs().httpProxyEnabled,
@@ -210,6 +216,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
               },
             ),
             SettingsTile.navigation(
+              key: const ValueKey('advanced-http-proxy-config'),
               title: Text(L10n.of(context).settingsAdvancedHttpProxyConfig),
               leading: const Icon(Icons.http),
               value: Text(Prefs().httpProxyHost.isEmpty
@@ -225,6 +232,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(ModuStrings.text(context, '版本检查与更新', 'App updates')),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('advanced-auto-check-updates'),
               title: Text(ModuStrings.text(
                   context, '自动检查更新', 'Automatically check for updates')),
               description: Text(ModuStrings.text(
@@ -242,6 +250,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           title: Text(L10n.of(context).hints),
           tiles: [
             SettingsTile.navigation(
+              key: const ValueKey('advanced-show-all-hints'),
               title: Text(L10n.of(context).showAllHintsAgain),
               leading: const Icon(Icons.lightbulb_outline),
               onPressed: (_) {
@@ -250,6 +259,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
               },
             ),
             SettingsTile.navigation(
+              key: const ValueKey('advanced-view-changelog'),
               title: Text(L10n.of(context).viewChangelog),
               leading: const Icon(Icons.update),
               onPressed: _showChangelog,

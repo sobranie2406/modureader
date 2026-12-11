@@ -447,6 +447,7 @@ class PluginDetailPage extends StatelessWidget {
         if (raw != null)
           CustomSettingsTile(
             child: ExpansionTile(
+              key: const ValueKey('plugin-detail-manifest'),
               title: Text(ModuStrings.text(
                   context, 'manifest.json 原文', 'manifest.json')),
               children: [

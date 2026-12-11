@@ -17,6 +17,8 @@ import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
 import 'package:modu_reader/page/settings_page/models.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/utils/env_var.dart';
+import 'package:modu_reader/utils/settings_search/settings_jump_scroller.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
 import 'package:modu_reader/widgets/settings/about.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:flutter/material.dart';
@@ -67,9 +69,119 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
   int selectedIndex = 0;
   Widget? settingsDetail;
 
+  /// Set when a settings search hit asked us to open a category and then
+  /// scroll to a specific tile. Consumed once the category page is mounted.
+  SettingsJumpTarget? _pendingJump;
+  bool _jumpScheduled = false;
+
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
+    settingsJumpNotifier.addListener(_onSettingsJump);
+    final pending = settingsJumpNotifier.value;
+    if (pending != null) {
+      _pendingJump = pending;
+    }
+  }
+
+  @override
+  void dispose() {
+    settingsJumpNotifier.removeListener(_onSettingsJump);
+    super.dispose();
+  }
+
+  void _onSettingsJump() {
+    final target = settingsJumpNotifier.value;
+    if (target == null || !mounted) return;
+    setState(() {
+      _pendingJump = target;
+      _jumpScheduled = false;
+    });
+  }
+
+  /// Schedules the pending jump after the current frame, when it is safe to
+  /// push a route (narrow layout) or update [settingsDetail] (wide layout).
+  void _scheduleJump(List<Map<String, dynamic>> settings, bool isMobile) {
+    final target = _pendingJump;
+    if (target == null || _jumpScheduled) return;
+    _jumpScheduled = true;
+    // Developer and About render as special entries outside the main settings
+    // list, so they carry no categoryId there. Handle those jumps explicitly.
+    if (target.categoryId == 'developer' || target.categoryId == 'about') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pendingJump == null) return;
+        if (target.categoryId == 'developer') {
+          Navigator.push(
+            context,
+            MotionCupertinoPageRoute(
+              builder: (_) => const DeveloperOptionsPage(),
+            ),
+          );
+        } else {
+          final detail = SettingsPageBody(
+            title: L10n.of(context).appAbout,
+            titleBuilder: (c) => L10n.of(c).appAbout,
+            isMobile: isMobile,
+            sections: const AboutSettings(),
+          );
+          if (isMobile) {
+            Navigator.push(
+              context,
+              MotionCupertinoPageRoute(builder: (_) => detail),
+            );
+          } else {
+            setState(() {
+              settingsDetail = detail;
+              selectedIndex = settings.length;
+            });
+          }
+        }
+        _pendingJump = null;
+        settingsJumpNotifier.value = null;
+      });
+      return;
+    }
+    final index = settings.indexWhere(
+        (entry) => entry['categoryId'] == target.categoryId);
+    // Clear a jump whose category is currently hidden (e.g. AI disabled) so a
+    // stale request is never applied on a later visit.
+    if (index == -1) {
+      _pendingJump = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        settingsJumpNotifier.value = null;
+      });
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingJump == null) return;
+      final detail = SettingsJumpScroller(
+        tileKey: target.tileKey,
+        navPath: target.navPath,
+        child: SettingsPageBody(
+          isMobile: isMobile,
+          title: settings[index]['title'],
+          titleBuilder: settings[index]['titleBuilder'],
+          sections: settings[index]['sections'],
+        ),
+      );
+      if (isMobile) {
+        // Narrow layouts open a category on its own pushed route.
+        Navigator.push(
+          context,
+          MotionCupertinoPageRoute(builder: (_) => detail),
+        );
+      } else {
+        setState(() {
+          settingsDetail = detail;
+          selectedIndex = index;
+        });
+      }
+      _pendingJump = null;
+      // Clear the shared hand-off so revisiting Settings later does not
+      // re-apply the same jump. Nulling notifies listeners, but both ignore a
+      // null target.
+      settingsJumpNotifier.value = null;
+    });
   }
 
   @override
@@ -102,6 +214,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 "titleBuilder": (BuildContext context) =>
                     L10n.of(context).settingsAppearance,
                 "icon": Icons.color_lens_outlined,
+                "categoryId": 'appearance',
                 "sections": const AppearanceSetting(),
                 "subtitles": [
                   L10n.of(context).settingsAppearanceTheme,
@@ -112,6 +225,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               {
                 "title": L10n.of(context).settingsReading,
                 "icon": Icons.book_rounded,
+                "categoryId": 'reading',
                 "sections": const ReadingSettings(),
                 "subtitles": [
                   L10n.of(context).readingPageReading,
@@ -125,6 +239,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 "title":
                     ModuStrings.text(context, '划词工具栏', 'Selection toolbar'),
                 "icon": Icons.touch_app_outlined,
+                "categoryId": 'selectionToolbar',
                 "sections": const SelectionToolbarSettings(),
                 "subtitles": [
                   ModuStrings.text(
@@ -137,6 +252,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 {
                   "title": L10n.of(context).settingsAi,
                   "icon": Icons.auto_awesome,
+                  "categoryId": 'ai',
                   "sections": const AISettings(),
                   "subtitles": [
                     L10n.of(context).settingsAiServices,
@@ -149,6 +265,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 "title": ModuStrings.text(
                     context, '离线本地模型设置', 'Offline local model settings'),
                 "icon": Icons.hub_outlined,
+                "categoryId": 'models',
                 "sections": const ModelSettings(),
                 "subtitles": [
                   ModuStrings.text(context, '向量模型 · OCR 模型 · 下载来源',
@@ -158,6 +275,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               {
                 "title": L10n.of(context).settingsNarrate,
                 "icon": EvaIcons.headphones,
+                "categoryId": 'narrate',
                 "sections": const NarrateSettings(),
                 "subtitles": [
                   L10n.of(context).settingsNarrateVoice,
@@ -167,6 +285,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               {
                 "title": ModuStrings.text(context, '同步与备份', 'Sync and backup'),
                 "icon": Icons.sync_outlined,
+                "categoryId": 'sync',
                 "sections": const SyncSetting(),
                 "subtitles": [
                   L10n.of(context).settingsSyncWebdav,
@@ -178,6 +297,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 "title": ModuStrings.text(
                     context, '远程书库设置', 'Remote library settings'),
                 "icon": Icons.folder_shared_outlined,
+                "categoryId": 'remoteLibrary',
                 "sections": const RemoteLibrarySettings(),
                 "subtitles": [
                   ModuStrings.text(
@@ -187,6 +307,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               {
                 "title": L10n.of(context).settingsTranslate,
                 "icon": Icons.translate_outlined,
+                "categoryId": 'translate',
                 "sections": const TranslateSetting(),
                 "subtitles": [
                   ModuStrings.text(
@@ -197,6 +318,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
                 {
                   "title": ModuStrings.text(context, '插件', 'Plugins'),
                   "icon": Icons.extension_outlined,
+                  "categoryId": 'plugins',
                   "sections": const ExperimentalSettings(),
                   "subtitles": [
                     ModuStrings.text(context, '插件管理 · 本机调试',
@@ -206,6 +328,7 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               {
                 "title": L10n.of(context).settingsAdvanced,
                 "icon": Icons.shield_outlined,
+                "categoryId": 'advanced',
                 "sections": const AdvancedSetting(),
                 "subtitles": [
                   L10n.of(context).storage,
@@ -299,7 +422,12 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
               );
             }
 
-            if (Prefs().appLayoutMode.usesWideLayout(constraints.maxWidth)) {
+            final isWide =
+                Prefs().appLayoutMode.usesWideLayout(constraints.maxWidth);
+            // Apply any pending settings-search jump now that the category list
+            // is built and it is safe to push a route or swap the detail pane.
+            _scheduleJump(settings, !isWide);
+            if (isWide) {
               return Row(
                 children: [
                   Expanded(

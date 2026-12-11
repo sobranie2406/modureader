@@ -11,6 +11,7 @@ int _connectionCheck = 0;
 AbstractSettingsTile webdavSwitch(
     BuildContext context, Function setState, WidgetRef ref) {
   return SettingsTile.switchTile(
+    key: const ValueKey('sync-cloud-enable'),
     leading: const Icon(Icons.cached),
     initialValue: Prefs().webdavStatus,
     onToggle: (bool value) async {

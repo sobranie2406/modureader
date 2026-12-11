@@ -169,6 +169,7 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
         return const CircularProgressIndicator.adaptive();
       }
       return ElevatedButton(
+        key: const ValueKey('storage-clear-cache'),
         onPressed: () async {
           final confirmed = await showDialog<bool>(
               animationStyle: AppMotion.style,
@@ -212,22 +213,26 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
             child: Column(
               children: [
                 ListTile(
+                  key: const ValueKey('storage-total-size'),
                   title: Text(L10n.of(context).storageTotalSize),
                   trailing:
                       fileSizeTriling(storageInfoAsync.value?.totalSizeStr),
                 ),
                 ListTile(
+                  key: const ValueKey('storage-database-file'),
                   title: Text(L10n.of(context).storageDatabaseFile),
                   trailing:
                       fileSizeTriling(storageInfoAsync.value?.databaseSizeStr),
                 ),
                 ListTile(
+                  key: const ValueKey('storage-log-file'),
                   title: Text(L10n.of(context).storageLogFile),
                   trailing: fileSizeTriling(storageInfoAsync.value?.logSizeStr),
                 ),
                 Column(
                   children: [
                     ListTile(
+                      key: const ValueKey('storage-local-models'),
                       title: Text(
                           ModuStrings.text(context, '本地模型', 'Local models')),
                       trailing: fileSizeTriling(
@@ -238,12 +243,14 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
                       child: Column(
                         children: [
                           ListTile(
+                            key: const ValueKey('storage-vector-model'),
                             title: Text(ModuStrings.text(
                                 context, '向量模型', 'Vector model')),
                             trailing: fileSizeTriling(
                                 storageInfoAsync.value?.modelSizeStr),
                           ),
                           ListTile(
+                            key: const ValueKey('storage-ocr-model'),
                             title: Text(ModuStrings.text(
                                 context, 'OCR 模型', 'OCR model')),
                             trailing: fileSizeTriling(
@@ -258,26 +265,31 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
                   (
                     '书籍向量索引',
                     'Book vector index',
-                    storageInfoAsync.value?.indexSize
+                    storageInfoAsync.value?.indexSize,
+                    'storage-book-vector-index'
                   ),
                   (
                     'AI 对话历史',
                     'AI chat history',
-                    storageInfoAsync.value?.aiHistorySize
+                    storageInfoAsync.value?.aiHistorySize,
+                    'storage-ai-chat-history'
                   ),
                   (
                     '阅读背景',
                     'Reading backgrounds',
-                    storageInfoAsync.value?.backgroundSize
+                    storageInfoAsync.value?.backgroundSize,
+                    'storage-reading-backgrounds'
                   ),
                 ])
                   ListTile(
+                    key: ValueKey(item.$4),
                     title: Text(ModuStrings.text(context, item.$1, item.$2)),
                     trailing: fileSizeTriling(item.$3 == null
                         ? null
                         : storageInfoAsync.value!.formatSize(item.$3!)),
                   ),
                 ListTile(
+                  key: const ValueKey('storage-cache-file'),
                   title: Text(L10n.of(context).storageCacheFile),
                   trailing:
                       cacheSizeTriling(storageInfoAsync.value?.cacheSizeStr),
@@ -285,6 +297,7 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
                 Column(
                   children: [
                     ListTile(
+                      key: const ValueKey('storage-data-file'),
                       title: Text(L10n.of(context).storageDataFile),
                       trailing: fileSizeTriling(
                           storageInfoAsync.value?.dataFilesSizeStr),
@@ -294,16 +307,19 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
                       child: Column(
                         children: [
                           ListTile(
+                            key: const ValueKey('storage-book-file'),
                             title: Text(L10n.of(context).storageBookFile),
                             trailing: fileSizeTriling(
                                 storageInfoAsync.value?.booksSizeStr),
                           ),
                           ListTile(
+                            key: const ValueKey('storage-cover-file'),
                             title: Text(L10n.of(context).storageCoverFile),
                             trailing: fileSizeTriling(
                                 storageInfoAsync.value?.coverSizeStr),
                           ),
                           ListTile(
+                            key: const ValueKey('storage-font-file'),
                             title: Text(L10n.of(context).storageFontFile),
                             trailing: fileSizeTriling(
                                 storageInfoAsync.value?.fontSizeStr),

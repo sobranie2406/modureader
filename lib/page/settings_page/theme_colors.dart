@@ -305,6 +305,7 @@ class _ThemeColorsPageState extends State<ThemeColorsPage> {
                       Text(ModuStrings.text(context, '明暗模式', 'Light or dark')),
                   tiles: [
                     const CustomSettingsTile(
+                      key: ValueKey('theme-mode'),
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(20, 8, 20, 8),
                         child: ChangeThemeMode(),
