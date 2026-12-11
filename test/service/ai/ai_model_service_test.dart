@@ -92,6 +92,52 @@ void main() {
       );
     });
 
+    test('keeps only chat-completions models from AI/ML API', () async {
+      final catalog = jsonEncode({
+        'object': 'list',
+        'data': [
+          {'id': 'openai/gpt-4o-mini', 'type': 'openai/chat-completions'},
+          {'id': 'openai/gpt-4o-mini', 'type': 'anthropic/messages'},
+          {'id': 'flux/schnell', 'type': 'openai/image-generations'},
+          {'id': 'google/veo-3', 'type': 'internal/video-generations/submit'},
+          {'id': 'deepseek/deepseek-chat', 'type': 'openai/chat-completions'},
+        ],
+      });
+      final requested = <Uri>[];
+      final client = MockClient((request) async {
+        requested.add(request.url);
+        expect(request.headers['Authorization'], 'Bearer secret');
+        return http.Response(catalog, 200);
+      });
+
+      expect(
+        await fetchAiModels(
+          url: 'https://api.aimlapi.com/v1/chat/completions',
+          apiKey: 'secret',
+          client: client,
+        ),
+        ['deepseek/deepseek-chat', 'openai/gpt-4o-mini'],
+      );
+      expect(requested.single.toString(), 'https://api.aimlapi.com/v1/models');
+
+      // Look-alike hosts keep the full list.
+      for (final url in [
+        'https://api.aimlapi.com.example.net/v1/chat/completions',
+        'https://proxy.example/api.aimlapi.com/v1/chat/completions',
+      ]) {
+        expect(
+          await fetchAiModels(url: url, apiKey: 'secret', client: client),
+          [
+            'deepseek/deepseek-chat',
+            'flux/schnell',
+            'google/veo-3',
+            'openai/gpt-4o-mini',
+          ],
+          reason: url,
+        );
+      }
+    });
+
     test('rejects invalid provider URLs before making a request', () {
       expect(
         () => buildAiModelsRequest(

@@ -32,6 +32,7 @@ void main() {
       'https://api.xiaomimimo.com/v1': ProviderBrand.mimo,
       'https://www.doubao.com/': ProviderBrand.doubao,
       'https://api.x.ai/v1': ProviderBrand.grok,
+      'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -46,6 +47,7 @@ void main() {
       '通义千问': ProviderBrand.qwen,
       '硅基流动': ProviderBrand.siliconflow,
       'DeepSeek (OpenAI compatible)': ProviderBrand.deepseek,
+      'AI/ML API': ProviderBrand.aimlapi,
     }.entries) {
       expect(
           resolveProviderBrand(
