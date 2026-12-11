@@ -15,6 +15,8 @@ import urllib.request
 from windows_runtime import prepare_windows_runtime, verify_crt
 from verify_mobile import verify_apple_bundle
 
+LINUX_DESKTOP_ICON = Path(__file__).resolve().parents[2] / 'linux/resources/modureader.png'
+
 
 def command(*args, **kwargs):
     return subprocess.check_output([str(a) for a in args], text=True, **kwargs).strip()
@@ -362,7 +364,7 @@ def build_deb(bundle, arch, version, output, work, build_number=None):
                   }.items()) + '</mime-info>\n', encoding='utf-8')
     icons = root / 'usr/share/pixmaps'
     icons.mkdir(parents=True)
-    shutil.copy2(app / 'data/flutter_assets/assets/icon/modu-app-icon.png', icons / 'modureader.png')
+    shutil.copy2(LINUX_DESKTOP_ICON, icons / 'modureader.png')
     binaries = root / 'usr/bin'
     binaries.mkdir(parents=True)
     (binaries / 'modureader').symlink_to('/opt/modureader/modu')
@@ -530,7 +532,7 @@ def build_linux_appimage(bundle, version, output, runtime_path, wpe_prefix):
             encoding='utf-8')
         run.chmod(0o755)
         write_linux_desktop_entry(appdir / 'modureader.desktop', 'AppRun')
-        shutil.copy2(app / 'data/flutter_assets/assets/icon/modu-app-icon.png', appdir / 'modureader.png')
+        shutil.copy2(LINUX_DESKTOP_ICON, appdir / 'modureader.png')
         (appdir / '.DirIcon').symlink_to('modureader.png')
         verify_payload(app, 'linux', 'x64')
 
