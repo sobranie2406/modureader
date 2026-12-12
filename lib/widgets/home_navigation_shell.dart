@@ -7,6 +7,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/page/home_page/ai_page.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/utils/env_var.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/home_navigation_metrics.dart';
 import 'package:flutter/cupertino.dart';
@@ -64,6 +65,25 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
   EdgeInsets? _homeViewPadding;
   Size? _homeViewport;
   bool _holdingSystemInsets = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // A search hit for a setting asks the shell to select the Settings tab.
+    // SubMoreSettings consumes the target itself (category + tile scroll).
+    settingsJumpNotifier.addListener(_onSettingsJump);
+  }
+
+  @override
+  void dispose() {
+    settingsJumpNotifier.removeListener(_onSettingsJump);
+    super.dispose();
+  }
+
+  void _onSettingsJump() {
+    if (settingsJumpNotifier.value == null || !mounted) return;
+    setState(() => _currentTab = HomeNavigationDestination.settings);
+  }
 
   MediaQueryData _stableHomeInsets(MediaQueryData media, bool isCurrent) {
     final previous = _homeViewport;

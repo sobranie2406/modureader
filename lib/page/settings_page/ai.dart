@@ -34,10 +34,12 @@ class _AISettingsState extends ConsumerState<AISettings> {
     final enabledToolIds = Prefs().enabledAiToolIds;
 
     final toolsTile = CustomSettingsTile(
+      key: const ValueKey('ai-tools'),
       child: Column(
         children: [
           for (final tool in toolDefs)
             SettingsTile.switchTile(
+              key: ValueKey('ai-tool-${tool.id}'),
               initialValue: enabledToolIds.contains(tool.id),
               onToggle: (value) {
                 final next = Set<String>.from(enabledToolIds);
@@ -55,6 +57,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
+              key: const ValueKey('ai-tools-reset'),
               onPressed: () {
                 Prefs().resetEnabledAiTools();
                 setState(() {});
@@ -71,6 +74,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
         title: Text(L10n.of(context).settingsAiServices),
         tiles: [
           SettingsTile.navigation(
+            key: const ValueKey('ai-provider-center'),
             title: Text(l10n.settingsAiProviders),
             descriptionAsHelp: false,
             description: _buildProviderDescription(),
@@ -84,6 +88,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
             },
           ),
           CustomSettingsTile(
+              key: const ValueKey('ai-rpm'),
               child: _AiRpmTile(setState: () => setState(() {}))),
           // SettingsTile.navigation(
           //   leading: const Icon(Icons.chat),
@@ -153,6 +158,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
         title: Text(ModuStrings.text(context, 'AI 对话历史', 'AI chat history')),
         tiles: [
           CustomSettingsTile(
+            key: const ValueKey('ai-chat-history'),
             child: ListTile(
               title: SettingHelp(
                   title: Text(
@@ -182,6 +188,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
   AbstractSettingsTile aiChatDisplayModeTile() {
     final l10n = L10n.of(context);
     return CustomSettingsTile(
+      key: const ValueKey('ai-chat-display-mode'),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -234,6 +241,7 @@ class _AISettingsState extends ConsumerState<AISettings> {
   AbstractSettingsTile aiPanelPositionTile() {
     final l10n = L10n.of(context);
     return CustomSettingsTile(
+      key: const ValueKey('ai-panel-position'),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(

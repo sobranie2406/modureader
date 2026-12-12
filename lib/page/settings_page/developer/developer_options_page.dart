@@ -22,6 +22,7 @@ class DeveloperOptionsPage extends StatelessWidget {
                 title: const Text('Developer settings'),
                 padding: EdgeInsets.zero,
                 child: SwitchListTile(
+                  key: const ValueKey('developer-enable-developer-options'),
                   title: const Text('Enable Developer Options'),
                   subtitle: const Text(
                       'Toggle off to hide developer entries in settings'),

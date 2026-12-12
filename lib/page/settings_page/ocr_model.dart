@@ -258,9 +258,11 @@ class _OcrModelSettingsState extends State<OcrModelSettings> {
   Widget build(BuildContext context) => settingsSections(sections: [
         SettingsSection(title: Text(t('OCR 模型', 'OCR model')), tiles: [
           const CustomSettingsTile(
+              key: ValueKey('ocr-precache'),
               child: Padding(
                   padding: EdgeInsets.all(16), child: OcrPrecacheSettings())),
           CustomSettingsTile(
+              key: const ValueKey('ocr-help'),
               child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: SettingHelp(

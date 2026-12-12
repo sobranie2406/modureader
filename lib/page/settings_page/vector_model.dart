@@ -243,6 +243,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
           title: Text(ModuStrings.text(context, '向量模型', 'Vector model')),
           tiles: [
             SettingsTile.switchTile(
+              key: const ValueKey('vector-model-enabled'),
               initialValue: prefs.vectorModelEnabled,
               onToggle: (value) {
                 prefs.vectorModelEnabled = value;
@@ -254,6 +255,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   'Used by semantic search and hybrid RAG retrieval')),
             ),
             SettingsTile.switchTile(
+              key: const ValueKey('vector-auto-vectorize-on-import'),
               initialValue: prefs.autoVectorizeOnImport,
               enabled: prefs.vectorModelEnabled,
               onToggle: (value) {
@@ -266,6 +268,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   "Build an index in the background after importing a book.")),
             ),
             CustomSettingsTile(
+              key: const ValueKey('vector-stop-vectorization'),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -290,6 +293,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
             title: Text(_label('本地模型', 'Local models')),
             tiles: [
               CustomSettingsTile(
+                key: const ValueKey('vector-local-unsupported'),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(_label(
@@ -486,6 +490,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                           ModuStrings.text(context, '删除模型', 'Delete model')),
                     ),
                   AnxButton.text(
+                    key: ValueKey('test-inference-${model.id}'),
                     isLoading: testing,
                     onPressed: _importingId != null || testing || deleting
                         ? null
@@ -495,6 +500,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   ),
                   const SizedBox(width: 8),
                   AnxButton.outlined(
+                    key: ValueKey('use-model-${model.id}'),
                     onPressed: _importingId != null || selected || deleting
                         ? null
                         : () {
@@ -511,6 +517,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   ),
                 ] else
                   AnxButton.outlined(
+                    key: ValueKey('download-and-use-model-${model.id}'),
                     isLoading: progress != null,
                     onPressed: _importingId == null &&
                             _downloadProgress.isEmpty &&

@@ -96,10 +96,27 @@ void main() {
     expect(find.byKey(const ValueKey('search-section-books')), findsOneWidget);
     expect(find.byKey(const ValueKey('search-section-notes')), findsNothing);
 
-    // Nothing selected is announced instead of silently searching everything.
-    final callsBefore = repository.calls.length;
+    // All three sources default on, including Settings.
+    await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
+    await tester.pumpAndSettle();
+    expect(chipSelected(tester, 'search-scope-settings'), isTrue);
+    expect(find.byKey(const ValueKey('search-section-settings')), findsOneWidget);
+
+    // Unchecking all three sources announces the empty state instead of
+    // silently searching everything. Only the final uncheck (leaving nothing
+    // selected) must skip the repository; unchecking books while notes remain
+    // still searches those notes.
     await tester.tap(find.byKey(const ValueKey('search-scope-books')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
+    await tester.pumpAndSettle();
+    expect(chipSelected(tester, 'search-scope-books'), isFalse);
+    expect(chipSelected(tester, 'search-scope-notes'), isFalse);
+    expect(chipSelected(tester, 'search-scope-settings'), isTrue);
+    final callsBefore = repository.calls.length;
+    await tester.tap(find.byKey(const ValueKey('search-scope-settings')));
+    await tester.pumpAndSettle();
+    expect(chipSelected(tester, 'search-scope-settings'), isFalse);
     expect(find.byKey(const ValueKey('search-scope-empty')), findsOneWidget);
     expect(repository.calls.length, callsBefore);
     expect(tester.takeException(), isNull);

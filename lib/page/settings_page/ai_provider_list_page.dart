@@ -24,6 +24,7 @@ class AiProviderListPage extends ConsumerWidget {
         title: Text(l10n.settingsAiProviders),
         actions: [
           IconButton(
+            key: const ValueKey('ai-provider-add'),
             icon: const Icon(Icons.add),
             onPressed: () => _addProvider(context, ref),
             tooltip: l10n.settingsAiProvidersAdd,
@@ -43,6 +44,7 @@ class AiProviderListPage extends ConsumerWidget {
             final tile = FilledContainer(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: ListTile(
+                key: ValueKey('ai-provider-list-tile-${provider.id}'),
                 leading: AiProviderLogo(provider: provider),
                 title: Text(provider.title),
                 subtitle: Column(
@@ -74,6 +76,8 @@ class AiProviderListPage extends ConsumerWidget {
                       )
                     else
                       TextButton(
+                        key: ValueKey(
+                            'ai-provider-set-default-${provider.id}'),
                         onPressed: provider.enabled
                             ? () {
                                 ref
@@ -85,6 +89,7 @@ class AiProviderListPage extends ConsumerWidget {
                       ),
                     const SizedBox(width: 8),
                     Switch(
+                      key: ValueKey('ai-provider-enabled-${provider.id}'),
                       value: provider.enabled,
                       onChanged: (value) {
                         ref
