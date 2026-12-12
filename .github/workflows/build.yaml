@@ -443,6 +443,44 @@ jobs:
                 python3 /verify_linux_appimage.py ./Modu.AppImage "$framebuffer_dir/Xvfb_screen0"
             '
 
+  # Only export the SDK after this exact AppImage passed all three readers.
+  archive_appimage_webkit:
+    needs: linux_appimage_smoke
+    if: >-
+      always() && !cancelled() && needs.linux_appimage_smoke.result == 'success' &&
+      !inputs.appimage_smoke_run_id && inputs.release_tag != ''
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 10
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: /opt/modu-wpe
+          key: appimage-wpe-ubuntu24-x64-${{ hashFiles('scripts/release/build_appimage_wpe.py', 'scripts/release/*appimage*.patch') }}
+          fail-on-cache-miss: true
+      - name: Preserve SDK links and check the embedded recipe
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in build_appimage_wpe.py wpe-appimage-relocation.patch; do
+            cmp "scripts/release/$f" "/opt/modu-wpe/share/doc/modu-wpe/$f"
+          done
+          test -s /opt/modu-wpe/lib/libWPEWebKit-2.0.so.1
+          test -x /opt/modu-wpe/libexec/wpe-webkit-2.0/WPEWebProcess
+          tar -C /opt/modu-wpe -czf "$GITHUB_WORKSPACE/wpe-sdk.tar.gz" .
+          sha256sum wpe-sdk.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wpe-sdk-ubuntu24-x64-clang18-lld18-${{ hashFiles('scripts/release/build_appimage_wpe.py', 'scripts/release/*appimage*.patch') }}
+          path: wpe-sdk.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
+
   android:
     needs: [targets, models]
     if: needs.targets.outputs.android == 'true'
