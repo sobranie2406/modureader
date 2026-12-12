@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/app_icons.dart';
 import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
@@ -32,6 +35,16 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(AppIcons.channel, null);
     messenger.setMockMethodCallHandler(windows, null);
+  });
+
+  test('Android icon has a transparent gap between MODU and the book', () {
+    final file =
+        File('android/app/src/main/res/mipmap-nodpi/ic_launcher_artwork.webp');
+    final art = img.decodeWebP(file.readAsBytesSync())!;
+    num alpha(double x, double y) =>
+        art.getPixel((art.width * x).floor(), (art.height * y).floor()).a;
+    expect(alpha(.5, .4), lessThan(16));
+    expect(alpha(.4, .6), greaterThan(240));
   });
 
   test('each palette and scene resolves to an installed icon', () {

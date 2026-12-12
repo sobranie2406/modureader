@@ -46,7 +46,20 @@ class AppIconsTest(unittest.TestCase):
             alias = launchers['.Launcher' + color.title()]
             self.assertEqual(alias.get(ANDROID + 'targetActivity'), '.IconLauncher')
             self.assertEqual(alias.get(ANDROID + 'icon'), '@mipmap/launcher_' + color)
-            resource = android / 'res/mipmap-anydpi-v26' / f'launcher_{color}.xml'
-            for layer in ElementTree.parse(resource).getroot():
-                name = layer.get(ANDROID + 'drawable').removeprefix('@mipmap/')
-                self.assertTrue(list((android / 'res/mipmap-nodpi').glob(name + '.*')))
+
+    def test_android_adaptive_icons_share_one_foreground(self):
+        res = ROOT / 'android/app/src/main/res'
+        foreground = res / 'mipmap-nodpi/ic_launcher_foreground.xml'
+        self.assertEqual(list(res.glob('mipmap-*/ic_launcher_foreground.*')), [foreground])
+        self.assertEqual(ElementTree.parse(foreground).getroot().get(ANDROID + 'drawable'),
+                         '@mipmap/ic_launcher_artwork')
+        self.assertTrue((res / 'mipmap-nodpi/ic_launcher_artwork.webp').is_file())
+        icons = {'ic_launcher', 'ic_launcher_round'} | {'launcher_' + c for c in COLORS}
+        for name in icons:
+            with self.subTest(icon=name):
+                icon = ElementTree.parse(res / 'mipmap-anydpi-v26' / f'{name}.xml')
+                self.assertEqual(icon.find('foreground').get(ANDROID + 'drawable'),
+                                 '@mipmap/ic_launcher_foreground')
+                bg = 'ic_launcher_background' if name.startswith('ic_') else name + '_bg'
+                self.assertEqual(icon.find('background').get(ANDROID + 'drawable'), '@mipmap/' + bg)
+                self.assertTrue(list(res.glob(f'mipmap-*/{bg}.png')))
