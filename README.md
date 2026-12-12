@@ -2,14 +2,27 @@
   <img src="docs/images/showcase/v1.3.0/modu.png" width="84" alt="默读">
 </p>
 <h1 align="center">默读 · Modu Reader</h1>
-<p align="center">开源、跨平台的电子书与 PDF 阅读器。</p>
-<a id="downloads"></a>
 <p align="center">
-  <a href="https://github.com/sobranie2406/modureader/releases/latest"><strong>下载最新版</strong></a> ·
-  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee 镜像</a> ·
   <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
 </p>
-<p align="center">Android · iOS · 鸿蒙 · macOS · Windows · Linux</p>
+
+<p align="center">开源、跨平台的阅读器。整理书库，专注阅读，用 OCR、标注、翻译、听书和 AI 读懂每一本书。</p>
+
+<p align="center">
+  <a href="https://github.com/sobranie2406/modureader/releases/latest"><img src="https://img.shields.io/github/v/release/sobranie2406/modureader?style=flat-square&amp;color=356858" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-536878?style=flat-square" alt="GPL-3.0-or-later"></a>
+  <a href="#downloads"><img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux%20%C2%B7%20HarmonyOS-6d756c?style=flat-square" alt="Android, iOS, macOS, Windows, Linux and HarmonyOS"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/sobranie2406/modureader/releases/latest"><b>下载最新版</b></a> ·
+  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee 镜像</a> ·
+  <a href="#features">功能一览</a> ·
+  <a href="docs/SETTINGS_zh.md">设置指南</a> ·
+  <a href="docs/README.md">文档目录</a> ·
+  <a href="https://t.me/Modureader">Telegram 频道</a> ·
+  <a href="https://t.me/ModuReaderDiscussion">Telegram 讨论群</a> ·
+  <a href="https://github.com/sobranie2406/modureader/issues">问题反馈</a>
+</p>
 
 <a id="features"></a><a id="ai"></a><a id="reading"></a>
 
@@ -70,6 +83,8 @@
 ![主题配色。同一书页在晴空、暖橙和藏蓝主题下的效果，以及七款应用图标。](docs/images/showcase/v1.3.0/palettes-zh.webp)
 
 <p align="center">选个主题，自己调背景、文字和卡片的颜色。<br>书页和应用图标都可以跟随主题。</p>
+
+<a id="downloads"></a>
 
 ## 格式与文档
 

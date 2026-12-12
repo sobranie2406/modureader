@@ -2,14 +2,27 @@
   <img src="docs/images/showcase/v1.3.0/modu.png" width="84" alt="Modu">
 </p>
 <h1 align="center">Modu Reader</h1>
-<p align="center">An open-source ebook and PDF reader for mobile and desktop.</p>
-<a id="downloads"></a>
 <p align="center">
-  <a href="https://github.com/sobranie2406/modureader/releases/latest"><strong>Download</strong></a> ·
-  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee mirror</a> ·
   <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
 </p>
-<p align="center">Android · iOS · HarmonyOS · macOS · Windows · Linux</p>
+
+<p align="center">An open-source, cross-platform reader. Organize your library, enjoy your books, and explore them with OCR, notes, translation, read-aloud and AI.</p>
+
+<p align="center">
+  <a href="https://github.com/sobranie2406/modureader/releases/latest"><img src="https://img.shields.io/github/v/release/sobranie2406/modureader?style=flat-square&amp;color=356858" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-536878?style=flat-square" alt="GPL-3.0-or-later"></a>
+  <a href="#downloads"><img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux%20%C2%B7%20HarmonyOS-6d756c?style=flat-square" alt="Android, iOS, macOS, Windows, Linux and HarmonyOS"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/sobranie2406/modureader/releases/latest"><b>Download</b></a> ·
+  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee mirror</a> ·
+  <a href="#features">Features</a> ·
+  <a href="docs/SETTINGS.md">Settings guide</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://t.me/Modureader">Telegram channel</a> ·
+  <a href="https://t.me/ModuReaderDiscussion">Telegram group</a> ·
+  <a href="https://github.com/sobranie2406/modureader/issues">Feedback</a>
+</p>
 
 <a id="features"></a><a id="ai"></a><a id="reading"></a>
 
@@ -64,6 +77,8 @@
 ![The same page in Daylight sky, Warm dusk and Deep night, with seven app icon colors.](docs/images/showcase/v1.3.0/palettes-en.webp)
 
 <p align="center">Choose a theme or set your own colors for backgrounds, text and cards.<br>Apply the palette to your books and let the app icon follow your theme.</p>
+
+<a id="downloads"></a>
 
 ## Features and formats
 
