@@ -67,15 +67,12 @@ void main() {
     }
 
     await tap('阅读主题');
-    for (final name in ['原色', '米黄', '护眼绿', '浅灰', '深灰', '纯黑', '自定义']) {
+    for (final name in ['原色', '浅灰', '纯黑', '自定义']) {
       await tap(name);
     }
     expect(saved.map((v) => v.theme.preset), [
       PdfThemePreset.original,
-      PdfThemePreset.sepia,
-      PdfThemePreset.green,
       PdfThemePreset.gray,
-      PdfThemePreset.dark,
       PdfThemePreset.black,
       PdfThemePreset.custom
     ]);
@@ -105,20 +102,36 @@ void main() {
     final global = prefs.readTheme.toJson();
     await tap('跟随阅读配色');
     expect(saved.last.theme.preset, PdfThemePreset.reader);
-    await tap('默读主题');
-    expect(find.text('白天 · 晴空'), findsOneWidget);
+    expect(find.byType(SimpleDialog), findsNothing);
+    for (final preset in builtInThemePresets) {
+      expect(find.text(preset.name), findsOneWidget);
+    }
+    await tap('水墨书香');
+    expect(saved.last.theme.palette?.dark, isFalse);
+    await tap('清新护眼');
+    expect(saved.last.theme.palette?.id, 'green');
+    expect(saved.last.theme.paper, 0xe2f4e5);
+    final beforeVariant = saved.length;
     await tap('深色');
+    expect(saved.length, beforeVariant);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
     await tap('水墨书香');
     expect(saved.last.theme.preset, PdfThemePreset.modu);
     expect(saved.last.theme.palette,
         (id: 'ink', dark: true, paper: 0x231917, ink: 0xeeddcc));
     expect(find.text('水墨书香 · 深色'), findsOneWidget);
-    await tap('默读主题');
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     await tap('浅色');
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
     await tap('我的淡紫');
     expect(saved.last.theme.palette?.id, 'test-purple');
     expect(find.textContaining('Episteme'), findsNothing);
     for (final name in [
+      '纯色',
+      '纸张配色',
+      '米黄',
+      '护眼绿',
+      '深灰',
       '亮白',
       '暗夜',
       '暖黄',
@@ -131,16 +144,8 @@ void main() {
       '织物',
       '复古'
     ]) {
-      expect(find.text(name), findsOneWidget);
+      expect(find.text(name), findsNothing);
     }
-    await tap('岩灰');
-    expect(saved.last.theme.preset, PdfThemePreset.episteme);
-    expect(saved.last.theme.paper, 0x2e3440);
-    expect(saved.last.theme.ink, 0xeceff4);
-    expect(find.textContaining('Episteme'), findsNothing);
-    await tap('复古');
-    expect(saved.last.theme.paper, 0xf6ecd8);
-    expect(saved.last.theme.ink, 0x2f2118);
     expect(prefs.themePresetId, active);
     expect(prefs.readTheme.toJson(), global);
     await tap('反色');
@@ -159,6 +164,36 @@ void main() {
     expect(saved.last.theme.customPaper, 0xfef4de);
     expect(Prefs().readingNightMode, night);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('existing PDF colors remain readable until the user changes them',
+      (tester) async {
+    final saved = <PdfReadingView>[];
+    final legacy = PdfPageTheme.fromJson({
+      'preset': 'episteme',
+      'paletteId': 'Fabric',
+      'paper': 0x262626,
+      'ink': 0xe8e2d8,
+      'preserveImages': true,
+    });
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: PdfReadingControls(
+                    isPdf: true,
+                    initial: PdfReadingView(theme: legacy),
+                    save: (v) async => saved.add(v))))));
+    await tester.tap(find.text('Reading theme'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fabric'), findsOneWidget);
+    expect(find.textContaining('Episteme'), findsNothing);
+    expect(saved, isEmpty);
+    await tester.ensureVisible(find.text('Fresh green'));
+    await tester.tap(find.text('Fresh green'));
+    await tester.pumpAndSettle();
+    expect(saved.single.theme.palette?.id, 'green');
+    expect(saved.single.theme.preserveImages, isTrue);
+    expect(find.text('Fabric'), findsNothing);
   });
 
   testWidgets('PDF theme fits a narrow screen with enlarged text',
@@ -180,11 +215,8 @@ void main() {
     await tester.tap(find.text('Reading theme'));
     await tester.pumpAndSettle();
     expect(find.text('Invert luma (symmetric)'), findsOneWidget);
-    final palettes = find.text('Modu themes');
-    await tester.ensureVisible(palettes);
-    await tester.pumpAndSettle();
-    await tester.tap(palettes);
-    await tester.pumpAndSettle();
+    expect(find.text('Modu themes'), findsOneWidget);
+    expect(find.byType(SimpleDialog), findsNothing);
     expect(find.text('Fresh green'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

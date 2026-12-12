@@ -25,7 +25,7 @@ export function resolvePdfTheme(value, night, readerColors) {
 }
 
 // A single filter also covers subsequently decoded zoom tiles, without a pixel readback.
-function paperFilter(doc, theme) {
+function paperFilter(doc, theme, id) {
     const ns = 'http://www.w3.org/2000/svg'
     const svg = doc.createElementNS(ns, 'svg')
     svg.setAttribute('width', '0')
@@ -33,7 +33,7 @@ function paperFilter(doc, theme) {
     svg.style.position = 'absolute'
     svg.setAttribute('aria-hidden', 'true')
     const filter = doc.createElementNS(ns, 'filter')
-    filter.id = 'modu-pdf-paper'
+    filter.id = id
     filter.setAttribute('color-interpolation-filters', 'sRGB')
     const matrix = doc.createElementNS(ns, 'feColorMatrix')
     const ink = channels(theme.ink)
@@ -185,8 +185,10 @@ export function applyPdfTheme(doc, theme, analyze) {
     sheet.id = 'modu-pdf-night-mode'
     const state = { key, sheet, theme }
     pages.set(doc, state)
-    if (theme.mode === 'paper') state.svg = paperFilter(doc, theme)
-    const filter = state.svg ? 'url(#modu-pdf-paper)' : 'invert(1)'
+    // WebKit reuses the previous color matrix if a replacement filter has the same URL.
+    const id = 'modu-pdf-paper-' + theme.paper + '-' + theme.ink
+    if (theme.mode === 'paper') state.svg = paperFilter(doc, theme, id)
+    const filter = state.svg ? 'url(#' + id + ')' : 'invert(1)'
     sheet.textContent = 'html, body { background: rgb(' + channels(theme.paper).join(',') + ') !important; }' +
         'img[data-document-base], img[data-document-detail] { filter: ' + filter + '; }' +
         '[data-manga-layer] { filter: ' + filter + ' !important; }'

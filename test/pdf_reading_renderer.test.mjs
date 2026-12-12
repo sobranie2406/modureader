@@ -1060,9 +1060,12 @@ test('PDF paper themes follow single, spread and scroll frames without replacing
             assert.equal(h.renderer.setPdfView({...view, theme}), true);
             h.renderer.setPdfNightMode(true);
             assert.equal(h.renderer.style.backgroundColor, 'rgb(255, 241, 212)');
+            const paperFilters = new Map();
             for (const {doc} of original) {
                 assert.ok(h.renderer.getContents().some(c => c.doc === doc));
-                assert.equal(doc.querySelectorAll('#modu-pdf-paper').length, 1);
+                const filters = doc.querySelectorAll('filter[id^="modu-pdf-paper"]');
+                assert.equal(filters.length, 1);
+                paperFilters.set(doc, filters[0].id);
                 const matrix = doc.querySelector('feColorMatrix').getAttribute('values').split(' ').map(Number);
                 assert.equal(matrix.length, 20);
                 for (const [i, ink, paper] of [[0, 67, 255], [5, 47, 241], [10, 28, 212]]) {
@@ -1070,8 +1073,20 @@ test('PDF paper themes follow single, spread and scroll frames without replacing
                     assert.equal(Math.round(matrix.slice(i, i+5).reduce((a,b) => a+b) * 255), paper);
                 }
                 const style = el => doc.defaultView.getComputedStyle(el);
-                assert.equal(style(doc.querySelector('img')).filter, 'url(#modu-pdf-paper)');
+                assert.equal(style(doc.querySelector('img')).filter, 'url(#' + filters[0].id + ')');
                 assert.equal(style(doc.querySelector('.textLayer')).filter, '');
+            }
+            // WebKit can keep painting the previous matrix when the filter URL stays the same.
+            for (const next of [{...theme, paper: 0xdcebd7}, {...theme, paper: 0xdcebd7, ink: 0x213b2a}]) {
+                assert.equal(h.renderer.setPdfView({...view, theme: next}), true);
+                for (const [doc, previous] of paperFilters) {
+                    const id = doc.querySelector('filter[id^="modu-pdf-paper"]').id;
+                    assert.notEqual(id, previous);
+                    assert.equal(doc.getElementById(previous), null);
+                    const img = doc.querySelector('img[data-document-base]');
+                    assert.equal(doc.defaultView.getComputedStyle(img).filter, 'url(#' + id + ')');
+                    paperFilters.set(doc, id);
+                }
             }
             assert.deepEqual(h.renderer.pdfRegionLocation, location);
             assert.equal(renders, before);
@@ -1083,7 +1098,7 @@ test('PDF paper themes follow single, spread and scroll frames without replacing
             assert.deepEqual(h.renderer.pdfRegionLocation, location);
             assert.equal(renders, before);
             h.renderer.setPdfView({...view, theme: {preset: 'original'}});
-            for (const {doc} of original) assert.equal(doc.querySelector('#modu-pdf-paper, #modu-pdf-night-mode'), null);
+            for (const {doc} of original) assert.equal(doc.querySelector('filter[id^="modu-pdf-paper"], #modu-pdf-night-mode'), null);
             h.renderer.setPdfNightMode(false);
         }
     } finally {h.close()}

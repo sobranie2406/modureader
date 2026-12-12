@@ -4,9 +4,8 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/widgets/common/color_picker_sheet.dart';
 import 'package:modu_reader/widgets/reading_page/document_panel_widgets.dart';
+import 'package:modu_reader/widgets/reading_page/pdf_theme_palette.dart';
 import 'package:modu_reader/widgets/reading_page/reader_menu_group.dart';
-import 'package:modu_reader/widgets/reading_page/pdf_palette_dialog.dart';
-import 'package:modu_reader/widgets/reading_page/reader_menu_appearance.dart';
 
 class PdfThemeControls extends StatelessWidget {
   const PdfThemeControls(
@@ -72,86 +71,6 @@ class PdfThemeControls extends StatelessWidget {
               : (_) => onChanged!(theme.copyWith(preset: preset)),
         );
 
-    Widget colorGroup(String title, List<PdfPageTheme> options) {
-      final colors = Theme.of(context).colorScheme;
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(height: 12),
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        LayoutBuilder(builder: (context, box) {
-          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          final columns = box.maxWidth >= 600 * scale
-              ? 6
-              : box.maxWidth >= 264 * scale
-                  ? 3
-                  : 2;
-          return Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final option in options)
-              Builder(builder: (context) {
-                final selected = theme.preset == option.preset &&
-                    theme.palette?.id == option.palette?.id;
-                final ink = rgb(option.ink);
-                final label =
-                    labels[option.preset] ?? pdfPaletteLabel(context, option);
-                return SizedBox(
-                  width: (box.maxWidth - 8 * (columns - 1)) / columns,
-                  child: Semantics(
-                    selected: selected,
-                    button: true,
-                    enabled: onChanged != null,
-                    child: Material(
-                      color: rgb(option.paper),
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                            color: selected
-                                ? colors.primary
-                                : colors.outlineVariant,
-                            width: selected ? 2 : 0.7),
-                      ),
-                      child: InkWell(
-                        onTap:
-                            onChanged == null ? null : () => onChanged!(option),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 6),
-                          alignment: Alignment.center,
-                          child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (selected) ...[
-                                  Icon(Icons.check_rounded,
-                                      size: 16, color: ink),
-                                  const SizedBox(width: 3)
-                                ],
-                                Flexible(
-                                    child: Text(label,
-                                        textAlign: TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge
-                                            ?.copyWith(color: ink))),
-                              ]),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-          ]);
-        }),
-      ]);
-    }
-
-    PdfPageTheme extra(String id) {
-      final value = pdfSolidColors[id] ?? pdfPaperColors[id]!;
-      return theme.copyWith(
-          preset: PdfThemePreset.episteme,
-          palette: (id: id, dark: false, paper: value.$2, ink: value.$3));
-    }
-
     final follow = theme.preset == PdfThemePreset.auto;
     return ReaderMenuGroup(
         child: ExpansionTile(
@@ -168,46 +87,10 @@ class PdfThemeControls extends StatelessWidget {
         Wrap(spacing: 8, runSpacing: 4, children: [
           presetChip(PdfThemePreset.auto),
           presetChip(PdfThemePreset.reader),
-        ]),
-        colorGroup(text('纯色', 'Solid colors'), [
-          theme.copyWith(preset: PdfThemePreset.original),
-          extra('Light'),
-          theme.copyWith(preset: PdfThemePreset.gray),
-          theme.copyWith(preset: PdfThemePreset.sepia),
-          extra('Sepia'),
-          theme.copyWith(preset: PdfThemePreset.green),
-          extra('Slate'),
-          theme.copyWith(preset: PdfThemePreset.dark),
-          extra('Dark'),
-          theme.copyWith(preset: PdfThemePreset.black),
-          extra('OLED'),
-          theme.copyWith(preset: PdfThemePreset.custom),
-        ]),
-        colorGroup(text('纸张配色', 'Paper colors'),
-            pdfPaperColors.keys.map(extra).toList()),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 4, children: [
-          OutlinedButton.icon(
-            icon: Icon(
-                theme.preset == PdfThemePreset.modu
-                    ? Icons.check
-                    : Icons.palette_outlined,
-                size: 18),
-            label: Text(text('默读主题', 'Modu themes')),
-            onPressed: onChanged == null
-                ? null
-                : () async {
-                    final palette = await showReaderDialog<PdfPalette>(
-                        context: context,
-                        builder: (_) => PdfPaletteDialog(theme: theme));
-                    if (context.mounted && palette != null) {
-                      onChanged!(theme.copyWith(
-                          preset: PdfThemePreset.modu, palette: palette));
-                    }
-                  },
-          ),
           presetChip(PdfThemePreset.reverse),
         ]),
+        const SizedBox(height: 8),
+        PdfThemePalette(theme: theme, onChanged: onChanged, labels: labels),
         if (theme.preset == PdfThemePreset.reader)
           Text(
               text('随本书阅读配色及夜间模式更新',
