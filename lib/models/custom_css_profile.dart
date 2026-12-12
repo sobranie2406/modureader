@@ -174,5 +174,6 @@ class CustomCssSelection {
 // Local-only mapping: do not transfer numeric database IDs to another device.
 // Creation time prevents a reused ID from inheriting an unrelated book's CSS;
 // changing the title or replacing the file does not lose this preference.
-String customCssBookKey(Book book) =>
-    '${book.id}:${book.createTime.toUtc().microsecondsSinceEpoch}';
+String customCssBookKey(Book book) => bookStorageKey(book.id, book.createTime);
+String bookStorageKey(int id, DateTime created) =>
+    '$id:${created.toUtc().microsecondsSinceEpoch}';

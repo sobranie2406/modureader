@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/sync/sync_client_base.dart';
@@ -8,7 +9,20 @@ import 'package:modu_reader/service/sync/sync_paths.dart';
 /// Explicit deletion intents, scoped to one backend. Never infer from absence.
 class BookCloudDeletions {
   BookCloudDeletions(this.file);
+  factory BookCloudDeletions.local() =>
+      BookCloudDeletions(File(getBasePath('book_cloud_deletions.json')));
   final File file;
+  static bool _matches(Map<String, dynamic> row, Book book) =>
+      row['path'] == book.filePath ||
+      (book.md5?.isNotEmpty == true && row['md5'] == book.md5);
+
+  Future<void> cancel(Iterable<Book> books) async {
+    if (!await file.exists()) return;
+    await _change((rows) async {
+      rows.removeWhere((row) => books.any((book) => _matches(row, book)));
+    });
+  }
+
   static Future<void> _pending = Future.value();
   Future<void> _change(
       Future<void> Function(List<Map<String, dynamic>>) action) {
@@ -28,25 +42,31 @@ class BookCloudDeletions {
     return next;
   }
 
-  Future<void> enqueue(SyncClientBase client, Iterable<Book> books) =>
-      _change((rows) async {
-        final endpoint = jsonEncode(client.syncIdentity);
-        for (final book in books) {
-          if (!PrivateLibrary.instance.canSyncBook(book)) continue;
-          rows.removeWhere(
-              (r) => r['endpoint'] == endpoint && r['path'] == book.filePath);
-          rows.add({
-            'endpoint': endpoint,
-            'path': book.filePath,
-            'cover': book.coverPath,
-            'md5': book.md5
-          });
+  Future<void> enqueue(SyncClientBase client, Iterable<Book> books) {
+    final endpoint = jsonEncode(client.syncIdentity);
+    return _change((rows) async {
+      for (final book in books) {
+        if (!PrivateLibrary.instance.canSyncBook(book)) continue;
+        if (!book.isDeleted) {
+          throw StateError('Expected a committed deletion');
         }
-      });
+        rows.removeWhere((r) => r['endpoint'] == endpoint && _matches(r, book));
+        rows.add({
+          'endpoint': endpoint,
+          'path': book.filePath,
+          'cover': book.coverPath,
+          'md5': book.md5,
+          'deletedAt': book.updateTime.toIso8601String(),
+        });
+      }
+    });
+  }
 
   /// Call only after a successful merged database publication. Retain intents
   /// after success too: a late offline upload must be cleaned on a later sync.
-  Future<void> apply(SyncClientBase client, List<Book> books) =>
+  Future<void> apply(SyncClientBase client, List<Book> books,
+          {void Function()? onUnverified,
+          Future<bool> Function(Book, String)? stillDeleted}) =>
       _change((rows) async {
         final endpoint = jsonEncode(client.syncIdentity);
         final cancelled = <Map<String, dynamic>>{};
@@ -56,19 +76,26 @@ class BookCloudDeletions {
           bool allowed() => PrivateLibrary.instance
               .canSyncSource(md5: hash is String ? hash : null, filePath: path);
           if (!allowed()) continue;
-          final same = books.where(
-              (b) => b.filePath == path || (hash != null && b.md5 == hash));
-          if (same.isEmpty) continue;
-          if (same.any((book) => !PrivateLibrary.instance.canSyncBook(book))) {
+          // Older queues learned the generation on first sync, too late to prove consent.
+          if (row['deletedAt'] is! String) {
+            cancelled.add(row);
+            onUnverified?.call();
             continue;
           }
-          final generation = same.first.updateTime.millisecondsSinceEpoch;
-          if (same.any((b) => !b.isDeleted) ||
-              (row['generation'] != null && row['generation'] != generation)) {
+          final same = books.where((book) => _matches(row, book));
+          if (same.isEmpty ||
+              same.any((b) =>
+                  !b.isDeleted ||
+                  b.filePath != path ||
+                  b.md5 != hash ||
+                  b.coverPath != row['cover'] ||
+                  b.updateTime.toIso8601String() != row['deletedAt'])) {
             cancelled.add(row);
             continue;
           }
-          row['generation'] = generation;
+          if (same.any((book) => !PrivateLibrary.instance.canSyncBook(book))) {
+            continue;
+          }
           for (final asset in [path, row['cover'] as String]) {
             bool assetAllowed() =>
                 allowed() &&
@@ -98,7 +125,12 @@ class BookCloudDeletions {
               throw const FormatException(
                   'Refusing to delete a remote directory');
             }
-            await client.remove(remote);
+            if (stillDeleted != null &&
+                !await stillDeleted(same.first, asset)) {
+              cancelled.add(row);
+              break;
+            }
+            if (assetAllowed()) await client.remove(remote);
           }
         }
         rows.removeWhere(cancelled.contains);

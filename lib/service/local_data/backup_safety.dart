@@ -1,11 +1,25 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:modu_reader/models/custom_css_profile.dart';
+import 'package:modu_reader/service/book_local_sources.dart';
+import 'package:modu_reader/service/ocr/document_reflow_store.dart';
+import 'package:modu_reader/service/read_only_book_file.dart';
 import 'package:modu_reader/service/remote_library/ftp_connection.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-const backupDirectories = {'file', 'cover', 'font', 'bgimg', 'databases', 'ai'};
+const backupDirectories = {
+  'file',
+  'cover',
+  'font',
+  'bgimg',
+  'databases',
+  'ai',
+  DocumentReflowStore.folder
+};
 const backupPrefsFiles = {'modu_shared_prefs.json', 'anx_shared_prefs.json'};
 
 /// Validate the entire archive before extracting any entry. No links, path
@@ -21,6 +35,9 @@ void validateBackupArchive(Archive archive) {
         entry.isSymbolicLink ||
         p.posix.isAbsolute(name) ||
         name.contains(':') ||
+        (parts.first == DocumentReflowStore.folder &&
+            !RegExp(r'^document-reflow-v1/[0-9a-f]{64}/book\.json$')
+                .hasMatch(name)) ||
         parts.any((part) => part == '..' || part == '.') ||
         !(backupDirectories.contains(parts.first) ||
             backupPrefsFiles.contains(name))) {
@@ -46,10 +63,13 @@ Future<Map<String, dynamic>?> readBackupPreferences(Directory source) async {
   return null;
 }
 
-Future<void> validateBackupDatabase(Directory source,
+typedef BackupBook = ({String path, String? hash, String? key, String? cover});
+
+/// Use the filtered snapshot as the file list. Local locators never go into the ZIP.
+Future<List<BackupBook>> readBackupBooks(File snapshot,
     {DatabaseFactory? factory, int? maxSchemaVersion}) async {
   final db = await (factory ?? databaseFactory).openDatabase(
-    p.join(source.path, 'databases', 'app_database.db'),
+    snapshot.path,
     options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
   );
   try {
@@ -74,8 +94,8 @@ Future<void> validateBackupDatabase(Directory source,
     })) {
       throw const FormatException('不是兼容的默读书库数据库');
     }
-    for (final row in await db
-        .rawQuery('SELECT file_path, cover_path, is_deleted FROM tb_books')) {
+    final books = <BackupBook>[];
+    for (final row in await db.query('tb_books')) {
       for (final column in ['file_path', 'cover_path']) {
         final value = row[column];
         if (value == null || value == '') continue;
@@ -83,21 +103,156 @@ Future<void> validateBackupDatabase(Directory source,
         if (value is! String ||
             !value.startsWith(prefix) ||
             value.contains('\\') ||
-            value.split('/').any((part) => part == '..' || part == '.') ||
+            value
+                .split('/')
+                .any((part) => part.isEmpty || part == '..' || part == '.') ||
+            value.contains(RegExp(r'[\x00-\x1f]')) ||
             value.contains(':')) {
           throw const FormatException('备份数据库包含不安全的书籍路径');
         }
       }
+      if (row['is_deleted'] == 1) continue;
       final bookPath = row['file_path'];
-      if (row['is_deleted'] != 1 &&
-          bookPath is String &&
-          bookPath.isNotEmpty &&
-          !await File(p.join(source.path, bookPath)).exists()) {
-        throw const FormatException('备份缺少书籍文件，已停止恢复。请在原设备下载完整书籍后重新导出。');
+      if (bookPath is! String || bookPath.split('/').length != 2) {
+        throw const FormatException('备份缺少有效书籍路径');
       }
+      final id = row['id'];
+      final created = DateTime.tryParse(row['create_time']?.toString() ?? '');
+      books.add((
+        path: bookPath,
+        hash: row['file_md5'] as String?,
+        key: id is int && created != null ? bookStorageKey(id, created) : null,
+        cover: row['cover_path'] as String?
+      ));
     }
+    return books;
   } finally {
     await db.close();
+  }
+}
+
+Future<void> _verifyBook(File file, BackupBook book) async {
+  if (!await file.exists() || await file.length() == 0) {
+    throw FormatException('缺少书籍文件或内容为空（${book.path}），请重新关联或下载后再导出。');
+  }
+  final expected = book.hash;
+  if (expected != null &&
+      RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(expected) &&
+      (await md5.bind(file.openRead()).first).toString() !=
+          expected.toLowerCase()) {
+    throw FormatException('书籍文件校验失败（${book.path}），请核对原文件并重新导出。');
+  }
+}
+
+Future<void> _verifyRestore((String, List<BackupBook>) data) async {
+  final (root, books) = data;
+  for (final book in books) {
+    await _verifyBook(File(p.join(root, book.path)), book);
+    final key = book.key;
+    if (key != null) {
+      final file = File(
+          p.join(root, DocumentReflowStore.relativePath(key), 'book.json'));
+      if (await file.exists()) {
+        await DocumentReflowStore(key, directory: Directory(root))
+            .syncSnapshot();
+      }
+    }
+  }
+}
+
+Future<List<BackupBook>> validateBackupDatabase(Directory source,
+    {DatabaseFactory? factory, int? maxSchemaVersion}) async {
+  final books = await readBackupBooks(
+      File(p.join(source.path, 'databases', 'app_database.db')),
+      factory: factory,
+      maxSchemaVersion: maxSchemaVersion);
+  await compute(_verifyRestore, (source.path, books));
+  return books;
+}
+
+typedef BackupInput = ({BackupBook book, String source, bool linked});
+
+Future<List<BackupInput>> resolveBackupInputs(
+    List<BackupBook> books, String library,
+    {Set<String>? allowed}) async {
+  if (BookSources.store == null) throw StateError('无法读取本机书籍来源');
+  final inputs = <BackupInput>[];
+  final missing = <String>[];
+  for (final book in books) {
+    if (allowed != null && !allowed.contains(book.path)) {
+      throw const FormatException('书籍文件与私密书籍共用，请核对后再导出。');
+    }
+    final source = BookSources.resolve(book.hash, book.path, library) ??
+        p.join(library, book.path);
+    if (BookSources.isRemoved(book.hash, book.path) ||
+        !await File(source).exists()) {
+      missing.add(p.basename(book.path));
+      continue;
+    }
+    inputs.add((
+      book: book,
+      source: source,
+      linked: BookSources.isLinked(book.hash, book.path)
+    ));
+  }
+  if (missing.isNotEmpty) {
+    throw FormatException(
+        '有 ${missing.length} 本书缺少文件，请重新关联或下载后再导出。\n${missing.join('\n')}');
+  }
+  return inputs;
+}
+
+Future<bool> regularBackupFile(String root, String relative) async {
+  var current = root;
+  final parts = relative.split('/');
+  for (var i = 0; i < parts.length; i++) {
+    current = p.join(current, parts[i]);
+    if (await FileSystemEntity.type(current, followLinks: false) !=
+        (i == parts.length - 1
+            ? FileSystemEntityType.file
+            : FileSystemEntityType.directory)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+Future<void> writeBackupBooks(ZipFileEncoder encoder, List<BackupInput> inputs,
+    String library, String support, String tempPath) async {
+  final added = <String>{};
+  for (final input in inputs) {
+    final book = input.book;
+    Directory? work;
+    try {
+      var file = File(input.source);
+      if (input.linked) {
+        // A linked file may only be readable through its granted descriptor.
+        work = await Directory(tempPath).createTemp('modu-export-');
+        file = await readOnlyBookFile(input.source)
+            .copy(p.join(work.path, 'book'));
+      } else {
+        final relative =
+            p.relative(file.path, from: library).replaceAll('\\', '/');
+        if (!relative.startsWith('file/') ||
+            relative.split('/').length != 2 ||
+            !await regularBackupFile(library, relative)) {
+          throw FormatException('书籍文件不可用（${book.path}）');
+        }
+      }
+      await _verifyBook(file, book);
+      if (added.add(book.path)) await encoder.addFile(file, book.path);
+    } finally {
+      await work?.delete(recursive: true);
+    }
+    if (book.key != null) {
+      final relative =
+          '${DocumentReflowStore.relativePath(book.key!)}/book.json';
+      if (added.add(relative) && await regularBackupFile(support, relative)) {
+        await DocumentReflowStore(book.key!, directory: Directory(support))
+            .syncSnapshot();
+        await encoder.addFile(File(p.join(support, relative)), relative);
+      }
+    }
   }
 }
 
@@ -115,16 +270,35 @@ class BackupDirectoryTransaction {
       if (!backupDirectories.contains(entry.key)) {
         throw ArgumentError('Unknown backup directory');
       }
-      final incoming = Directory(p.join(source.path, entry.key));
-      if (!await incoming.exists()) continue;
-      await entry.value.parent.create(recursive: true);
-      final work =
-          await entry.value.parent.createTemp('.modu-restore-${entry.key}-');
-      _work.add(work);
-      final staging = Directory(p.join(work.path, 'incoming'));
-      await _copy(incoming, staging);
-      _staged[entry.value] = staging;
+      if (entry.key == DocumentReflowStore.folder) {
+        throw ArgumentError('Stage only the restored OCR books');
+      }
+      await _stage(Directory(p.join(source.path, entry.key)), entry.value);
     }
+  }
+
+  Future<void> stageReflow(
+      Directory source, Directory support, List<BackupBook> books) async {
+    for (final book in books) {
+      if (book.key == null) continue;
+      final relative = DocumentReflowStore.relativePath(book.key!);
+      if (!await regularBackupFile(source.path, '$relative/book.json')) {
+        continue;
+      }
+      await _stage(Directory(p.join(source.path, relative)),
+          Directory(p.join(support.path, relative)));
+    }
+  }
+
+  Future<void> _stage(Directory incoming, Directory target) async {
+    if (!await incoming.exists()) return;
+    await target.parent.create(recursive: true);
+    final work = await target.parent
+        .createTemp('.modu-restore-${p.basename(target.path)}-');
+    _work.add(work);
+    final staging = Directory(p.join(work.path, 'incoming'));
+    await _copy(incoming, staging);
+    _staged[target] = staging;
   }
 
   Future<void> commit({required Future<void> Function() applySettings}) async {

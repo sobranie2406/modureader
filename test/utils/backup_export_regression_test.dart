@@ -64,6 +64,14 @@ void main() {
       'tempPath': root.path,
       'prefsBackupFilePath': prefs.path,
       'snapshotPath': db.path,
+      'books': [
+        (
+          book: (path: 'file/test.epub', hash: null, key: null, cover: null),
+          source: book.path,
+          linked: false
+        )
+      ],
+      'supportPath': doc.path,
     });
     final archive = ZipDecoder().decodeBytes(await File(zip).readAsBytes());
     expect(archive.findFile('databases/app_database.db'), isNotNull);
@@ -100,6 +108,19 @@ void main() {
       'tempPath': root.path,
       'prefsBackupFilePath': prefs.path,
       'snapshotPath': snapshot.path,
+      'books': [
+        (
+          book: (
+            path: 'file/public.epub',
+            hash: null,
+            key: null,
+            cover: 'cover/public.png'
+          ),
+          source: '${doc.path}/file/public.epub',
+          linked: false
+        )
+      ],
+      'supportPath': doc.path,
       'publicBookAssets': [
         'file/public.epub',
         'cover/public.png',

@@ -201,6 +201,21 @@ test('headless PDF cover rendering uses print intent and finite dimensions', asy
   assert.equal(book.toc.length, 1)
 })
 
+test('local PDF import uses range requests and skips the full outline', async () => {
+  const url = 'http://127.0.0.1:8080/book/' + '0'.repeat(64) + '.pdf'
+  globalThis.pdfjsLib = { getDocument: options => {
+    assert.deepEqual(options, { url, disableStream: true, disableAutoFetch: true, rangeChunkSize: 256 * 1024 })
+    return { promise: Promise.resolve({
+      numPages: 5000, getMetadata: async () => ({ info: { Title: 'Large document' } }),
+      getOutline: () => assert.fail('metadata should not load bookmarks'),
+    }) }
+  } }
+  const book = await makePDF(url, { metadataOnly: true })
+  assert.equal(book.metadata.title, 'Large document')
+  assert.equal(typeof book.getCover, 'function')
+  assert.equal(book.indexToc, undefined)
+})
+
 test('actual PDF.js extracts the audited normal fixture and rejects encrypted/broken samples', async () => {
   const require = createRequire(import.meta.url)
   globalThis.pdfjsLib = require('../assets/foliate-js/src/vendor/pdfjs/pdf.js')
@@ -322,4 +337,15 @@ test('printed PDF contents can span pages before the first real chapter', async 
   assert.deepEqual(await detectPdfPageNumbering(source([
     ['Contents'], ['Chapter 1 ........ 1', 'Chapter 2 ........ 41'],
   ])), {})
+  const prose = ['这篇序言要介绍本书的写作缘起以及大量历史文献的收集过程，经过了多次校对和修订。',
+    '在整理本书时，编者得到了许多学者和同事的帮助，在这里向他们一并致以诚挚的感谢。']
+  for (const number of ['……59', '59']) {
+    assert.deepEqual(await detectPdfPageNumbering(source([
+      ['书名'], ['目录', '前言……i', '出发……1', '归来……32'], ['第三章 某个故事', number],
+      ['前言', ...prose], prose, ['出发', '故事开始'],
+    ])), { contentsStart: 2, bodyStart: 6 })
+  }
+  assert.deepEqual(await detectPdfPageNumbering(source([[], [], [], []]), [
+    { label: '目錄', startPage: 2 }, { label: '第一節', startPage: 4 },
+  ]), { contentsStart: 2, bodyStart: 4 })
 })

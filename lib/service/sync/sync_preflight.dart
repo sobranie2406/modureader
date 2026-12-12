@@ -10,8 +10,9 @@ typedef SyncDelay = Future<void> Function(Duration);
 class SyncNetworkUnavailable implements Exception {}
 
 bool isTemporarySyncError(Object error) {
-  if (error is PlatformException && error.code == 'icloud_temporary')
+  if (error is PlatformException && error.code == 'icloud_temporary') {
     return true;
+  }
   if (error is SyncNetworkUnavailable ||
       error is SocketException ||
       error is TimeoutException) {

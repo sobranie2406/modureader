@@ -71,14 +71,29 @@ class BookLocalSources {
   Future<void> remove(String? md5, String legacyPath) =>
       _change(identity(md5, legacyPath), null);
 
-  Future<void> _change(String key, Map<String, String>? entry) {
+  Future<void> _change(String key, Map<String, String>? entry) =>
+      _update((updated) {
+        if (entry == null) {
+          updated.remove(key);
+        } else {
+          updated[key] = entry;
+        }
+      });
+
+  /// Last step of restore. Publish every verified binding in one atomic rename.
+  Future<void> restoreInternal(Map<String, String> bindings) =>
+      _update((updated) {
+        for (final item in bindings.entries) {
+          final value = {'kind': 'internal', 'locator': item.value};
+          _validate(value);
+          updated[item.key] = value;
+        }
+      });
+
+  Future<void> _update(void Function(Map<String, Map<String, String>>) change) {
     final next = _writes.then((_) async {
       final updated = Map<String, Map<String, String>>.from(_entries);
-      if (entry == null) {
-        updated.remove(key);
-      } else {
-        updated[key] = entry;
-      }
+      change(updated);
       await file.parent.create(recursive: true);
       final temporary = File('${file.path}.tmp');
       await temporary.writeAsString(

@@ -7,38 +7,44 @@ class PdfReadingStateStore {
   PdfReadingStateStore(this.prefs);
   final SharedPreferences prefs;
   static const key = 'pdfReadingStates';
+  static const prefix = '$key.v2.';
+  static final _pending = Expando<Map<String, _Batch>>();
   static Future<void> _writes = Future.value();
 
-  bool hasSavedMode(String bookKey) {
+  Map<String, dynamic>? _decode(String bookKey) {
     try {
-      final value = jsonDecode(prefs.getString(key) ?? '{}')[bookKey];
-      return value is Map && value['enabled'] is bool;
-    } catch (_) {
-      return false;
+      final raw = prefs.getString('$prefix$bookKey');
+      // Lazy migration keeps the original collection intact, including corrupt data.
+      final value = raw != null
+          ? jsonDecode(raw)
+          : jsonDecode(prefs.getString(key) ?? '{}')[bookKey];
+      if (value is Map<String, dynamic> && value['enabled'] is bool) {
+        return value;
+      }
+    } on Object {
+      return null;
     }
+    return null;
   }
 
-  Map<String, dynamic> read(String bookKey) {
-    try {
-      final value = jsonDecode(prefs.getString(key) ?? '{}')[bookKey];
-      if (value is Map && value['enabled'] is bool) {
-        return Map<String, dynamic>.from(value);
-      }
-    } catch (_) {}
-    return {'enabled': false};
-  }
+  bool hasSavedMode(String bookKey) => _decode(bookKey) != null;
+  Map<String, dynamic> read(String bookKey) =>
+      _decode(bookKey) ?? {'enabled': false};
 
   Future<void> setEnabled(String bookKey, bool enabled) =>
       _update(bookKey, {'enabled': enabled, 'position': null, 'cfi': null});
 
   Object? readPageBreaks(String bookKey) => read(bookKey)['pageBreaks'];
 
-  Future<void> savePageBreaks(String bookKey, List<Map<String, dynamic>>? breaks) =>
+  Future<void> savePageBreaks(
+          String bookKey, List<Map<String, dynamic>>? breaks) =>
       _update(bookKey, {'pageBreaks': breaks});
 
-  PdfReadingView readView(String bookKey) {
+  PdfReadingView readView(String bookKey) => _view(read(bookKey));
+
+  PdfReadingView _view(Map<String, dynamic> entry) {
     try {
-      return PdfReadingView.fromJson(read(bookKey)['view']);
+      return PdfReadingView.fromJson(entry['view']);
     } catch (_) {
       return const PdfReadingView();
     }
@@ -96,45 +102,81 @@ class PdfReadingStateStore {
 
   Future<void> _update(String bookKey, Map<String, dynamic> patch) {
     if (bookKey.isEmpty) throw ArgumentError('Empty document identity');
+    final pending = _pending[prefs] ??= {};
+    final current = pending[bookKey];
+    if (current != null) {
+      current.patches.add(patch);
+      return current.done;
+    }
+    final patches = [patch];
     final operation = _writes.then((_) async {
-      final previous = prefs.getString(key);
-      final decoded = jsonDecode(previous ?? '{}');
-      if (decoded is! Map) throw const FormatException('Invalid PDF states');
-      final all = Map<String, dynamic>.from(decoded);
-      final entry = {...read(bookKey), ...patch};
-      final position = patch['position'];
-      if (position is Map &&
-          position['zoom'] is num &&
-          position['signature'] != 'original-target') {
-        if (position['signature'] != 'pdf-spread') {
-          entry['pageViews'] = {
-            if (entry['pageViews'] is Map)
-              ...Map<String, dynamic>.from(entry['pageViews']),
-            '${position['page']}:${position['panel']}': position,
-          };
-        }
-        entry['view'] = {
-          ...readView(bookKey).toJson(),
-          'zoom': position['zoom'],
-        };
+      pending.remove(bookKey);
+      final name = '$prefix$bookKey';
+      final previous = prefs.getString(name);
+      final decoded = _decode(bookKey);
+      if (previous != null &&
+          decoded == null &&
+          !await prefs.setString('${prefix}corrupt.$bookKey', previous)) {
+        throw StateError('Cannot back up damaged PDF state');
       }
-      all[bookKey] = entry;
+      final entry = decoded ?? <String, dynamic>{'enabled': false};
+      final pages = entry['pageViews'];
+      if (pages is Map) {
+        pages.removeWhere((_, value) => _defaultView(value));
+      }
+      for (final change in patches) {
+        entry.addAll(change);
+        final position = change['position'];
+        if (position is! Map ||
+            position['zoom'] is! num ||
+            position['signature'] == 'original-target') {
+          continue;
+        }
+        if (position['signature'] != 'pdf-spread') {
+          final views = entry['pageViews'] is Map
+              ? entry['pageViews'] as Map
+              : <String, dynamic>{};
+          final id = '${position['page']}:${position['panel']}';
+          if (_defaultView(position)) {
+            views.remove(id);
+          } else {
+            views[id] = position;
+          }
+          if (views.isNotEmpty) entry['pageViews'] = views;
+        }
+        entry['view'] = {..._view(entry).toJson(), 'zoom': position['zoom']};
+      }
+      if (entry['pageViews'] is Map && (entry['pageViews'] as Map).isEmpty) {
+        entry.remove('pageViews');
+      }
+      final encoded = jsonEncode(entry);
+      if (previous == encoded) return;
       try {
-        if (!await prefs.setString(key, jsonEncode(all))) {
+        if (!await prefs.setString(name, encoded)) {
           throw StateError('PDF reading position save failed');
         }
       } catch (_) {
         try {
           if (previous == null) {
-            await prefs.remove(key);
+            await prefs.remove(name);
           } else {
-            await prefs.setString(key, previous);
+            await prefs.setString(name, previous);
           }
         } catch (_) {}
         rethrow;
       }
     });
+    pending[bookKey] = (patches: patches, done: operation);
     _writes = operation.catchError((_) {});
     return operation;
   }
+
+  static bool _defaultView(dynamic value) {
+    if (value is! Map || value['zoom'] != 1) return false;
+    final center = value['center'];
+    return center == null ||
+        (center is Map && center['x'] == .5 && center['y'] == .5);
+  }
 }
+
+typedef _Batch = ({List<Map<String, dynamic>> patches, Future<void> done});

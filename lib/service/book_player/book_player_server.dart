@@ -143,7 +143,7 @@ class Server {
     }
   }
 
-  shelf.Response _handleBookRequest(shelf.Request request) {
+  Future<shelf.Response> _handleBookRequest(shelf.Request request) async {
     final file = _files.resolve(request.url.path.substring(5));
     if (file == null) {
       return shelf.Response.notFound('Book not found');
@@ -155,7 +155,37 @@ class Server {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
     };
-    return shelf.Response.ok(file.openRead(), headers: headers);
+    final length = await file.length();
+    headers['Accept-Ranges'] = 'bytes';
+    final range = request.headers['range'];
+    var start = 0, end = length;
+    if (range != null) {
+      final match = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(range);
+      final left = match?.group(1);
+      final right = match?.group(2);
+      start = left == ''
+          ? (length - (int.tryParse(right!) ?? 0)).clamp(0, length)
+          : int.tryParse(left ?? '') ?? -1;
+      if (left != '' && right != null && right.isNotEmpty) {
+        final last = int.tryParse(right);
+        end = last == null
+            ? 0
+            : last >= length
+                ? length
+                : last + 1;
+      }
+      if (start < 0 || start >= end) {
+        return shelf.Response(416,
+            headers: {...headers, 'Content-Range': 'bytes */$length'});
+      }
+      headers['Content-Range'] = 'bytes $start-${end - 1}/$length';
+    }
+    headers['Content-Length'] = '${end - start}';
+    return shelf.Response(range == null ? 200 : 206,
+        body: request.method == 'HEAD'
+            ? const Stream<List<int>>.empty()
+            : file.openRead(start, end),
+        headers: headers);
   }
 
   Future<shelf.Response> _handleBgimgRequest(shelf.Request request) async {

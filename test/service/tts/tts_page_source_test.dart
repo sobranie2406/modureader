@@ -48,6 +48,18 @@ void main() {
     OnlineTts.clearCachedAudio();
   });
 
+  test('decimals, abbreviations and closing quotes preserve sentence offsets',
+      () {
+    const text = '增长了3.14%。下一句。“Dr. Mo paid 1.25.” Ends.';
+    final page = TtsPageSource(text, chapter: '');
+    expect(page.collect(10).map((s) => s.text),
+        ['增长了3.14%。', '下一句。', '“Dr. Mo paid 1.25.”', 'Ends.']);
+    page.seekToOffset(text.indexOf('14'));
+    expect(page.currentText(), '增长了3.14%。');
+    page.seekToOffset(text.indexOf('25'));
+    expect(page.currentText(), '“Dr. Mo paid 1.25.”');
+  });
+
   test('selection seeks to its sentence and stops at the same page end', () {
     const text = '第一句。\n\n𠀀第二句！第三句？';
     final page = TtsPageSource(text, chapter: 'Page 4');

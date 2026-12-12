@@ -117,7 +117,7 @@ void main() {
     await tap('浅色');
     await tap('我的淡紫');
     expect(saved.last.theme.palette?.id, 'test-purple');
-    await tap('Episteme Reader');
+    expect(find.textContaining('Episteme'), findsNothing);
     for (final name in [
       '亮白',
       '暗夜',
@@ -137,7 +137,7 @@ void main() {
     expect(saved.last.theme.preset, PdfThemePreset.episteme);
     expect(saved.last.theme.paper, 0x2e3440);
     expect(saved.last.theme.ink, 0xeceff4);
-    await tap('Episteme Reader');
+    expect(find.textContaining('Episteme'), findsNothing);
     await tap('复古');
     expect(saved.last.theme.paper, 0xf6ecd8);
     expect(saved.last.theme.ink, 0x2f2118);

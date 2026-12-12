@@ -20,12 +20,32 @@ class TtsPipeline {
   }
 
   static List<String> _split(String text) {
-    final matches = RegExp(r'.+?(?:[。！？.!?]|$)', dotAll: true)
-        .allMatches(text)
-        .map((match) => match.group(0)!.trim())
-        .where((sentence) => sentence.isNotEmpty)
-        .toList();
-    return matches;
+    final sentences = <String>[];
+    var start = 0;
+    final punctuation = RegExp(r'''[。！？!?\.]+[”’」』"']*''');
+    final abbreviation = RegExp(
+        r'\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|e\.g|i\.e|(?:[a-z]\.)+[a-z])\.$',
+        caseSensitive: false);
+    for (final match in punctuation.allMatches(text)) {
+      if (match.group(0) == '.' && match.start > 0 && match.end < text.length) {
+        final left = text[match.start - 1], right = text[match.end];
+        if (RegExp(r'\d').hasMatch(left) && RegExp(r'\d').hasMatch(right)) {
+          continue;
+        }
+        if (RegExp('[A-Za-z]').hasMatch(left) &&
+            (RegExp('[A-Za-z]').hasMatch(right) ||
+                abbreviation.hasMatch(text.substring(
+                    (match.end - 16).clamp(0, match.end), match.end)))) {
+          continue;
+        }
+      }
+      final part = text.substring(start, match.end).trim();
+      if (part.isNotEmpty) sentences.add(part);
+      start = match.end;
+    }
+    final tail = text.substring(start).trim();
+    if (tail.isNotEmpty) sentences.add(tail);
+    return sentences;
   }
 }
 

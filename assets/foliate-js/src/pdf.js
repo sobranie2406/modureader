@@ -591,9 +591,11 @@ const makeTOCItem = item => ({
     subitems: item.items.length ? item.items.map(makeTOCItem) : null,
 })
 
-export const makePDF = async file => {
-    const data = new Uint8Array(await file.arrayBuffer())
-    const pdf = await pdfjsLib.getDocument({ data }).promise
+export const makePDF = async (file, { metadataOnly = false } = {}) => {
+    const source = typeof file === 'string'
+        ? { url: file, disableStream: true, disableAutoFetch: true, rangeChunkSize: 256 * 1024 }
+        : { data: new Uint8Array(await file.arrayBuffer()) }
+    const pdf = await pdfjsLib.getDocument(source).promise
 
     const book = { rendition: { layout: 'pre-paginated' } }
     book.documentAnalysis = createPdfAnalysis(pdf, pdfjsLib.OPS)
@@ -614,6 +616,8 @@ export const makePDF = async file => {
         author: info?.Author,
     }
 
+    book.getCover = async () => renderPage(await pdf.getPage(1), true)
+    if (metadataOnly) return book
     const outline = await pdf.getOutline()
     book.indexToc = Array.from({ length: pdf.numPages }, (_, i) => ({
         id: `page-${i + 1}`, label: `第 ${i + 1} 页`, href: `pdf-page:${i}`,
@@ -699,7 +703,6 @@ export const makePDF = async file => {
         return [index, null]
     }
     book.getTOCFragment = doc => doc.documentElement
-    book.getCover = async () => renderPage(await pdf.getPage(1), true)
     // PDF outline destinations may be named or indirect references, not section
     // hrefs. Resolve them once so the synchronous reader TOC has real positions.
     const locateTOC = async items => {

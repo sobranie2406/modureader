@@ -178,9 +178,32 @@ void main() {
         throwsFormatException);
     await prefs.setString(PdfReadingStateStore.key, 'corrupt');
     expect(store.read('a')['enabled'], false);
-    await expectLater(store.setEnabled('a', true), throwsFormatException);
+    await store.setEnabled('a', true);
+    expect(store.read('a')['enabled'], true);
     expect(prefs.getString(PdfReadingStateStore.key), 'corrupt');
   });
+  test('lazy migration prunes default views and isolates broken records',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    const prefix = PdfReadingStateStore.prefix;
+    const legacy =
+        '{"a":{"enabled":true,"pageViews":{"1:0":{"zoom":1},"1:1":{"zoom":2}}},"b":{"enabled":true}}';
+    await prefs.setString(PdfReadingStateStore.key, legacy);
+    final store = PdfReadingStateStore(prefs);
+    await store.savePosition('a', 'cfi', {
+      ...position,
+      'zoom': 1,
+      'center': {'x': .5, 'y': .5}
+    });
+    expect((store.read('a')['pageViews'] as Map).keys, ['1:1']);
+    expect(prefs.getString(PdfReadingStateStore.key), legacy);
+    expect(store.hasSavedMode('b'), isTrue);
+    await prefs.setString('${prefix}a', '[');
+    await store.setEnabled('a', false);
+    expect(prefs.getString('${prefix}corrupt.a'), '[');
+    expect(store.read('b')['enabled'], true);
+  });
+
   test(
       'global import/export never transfers PDF device-local mode or positions',
       () async {
@@ -189,7 +212,13 @@ void main() {
     await store.setEnabled('a', true);
     expect(await Prefs().buildPrefsBackupMap(),
         isNot(contains(PdfReadingStateStore.key)));
+    expect(
+        (await Prefs().buildPrefsBackupMap())
+            .keys
+            .where((k) => k.startsWith(PdfReadingStateStore.prefix)),
+        isEmpty);
     await Prefs().applyPrefsBackupMap({
+      '${PdfReadingStateStore.prefix}a': {'type': 'string', 'value': '{}'},
       PdfReadingStateStore.key: {'type': 'string', 'value': '{}'}
     });
     expect(store.read('a')['enabled'], true);

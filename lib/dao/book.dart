@@ -226,6 +226,40 @@ class BookDao extends BaseDao {
     );
   }
 
+  Future<Book> deleteFromShelf(Book book) async {
+    final now = DateTime.now();
+    final count = await update(
+        table,
+        {
+          'is_deleted': 1,
+          'update_time': now.toIso8601String(),
+        },
+        where:
+            'id = ? AND is_deleted = 0 AND file_path = ? AND file_md5 IS ? AND COALESCE(cover_path,?) = ?',
+        whereArgs: [book.id, book.filePath, book.md5, '', book.coverPath]);
+    if (count != 1) throw StateError('Book changed during deletion');
+    return book.copyWith(isDeleted: true, updateTime: now);
+  }
+
+  Future<bool> stillDeleted(Book book, String asset) async {
+    final rows =
+        await rawQueryList('''SELECT 1 FROM tb_books WHERE id = ? AND is_deleted = 1
+          AND update_time = ? AND file_path = ? AND file_md5 IS ?
+          AND NOT EXISTS (SELECT 1 FROM tb_books WHERE is_deleted = 0
+            AND (file_path = ? OR cover_path = ? OR file_md5 = ?))''',
+            arguments: [
+          book.id,
+          book.updateTime.toIso8601String(),
+          book.filePath,
+          book.md5,
+          asset,
+          asset,
+          book.md5
+        ],
+            mapper: (_) => true);
+    return rows.isNotEmpty;
+  }
+
   Future<void> setDeleted(int bookId, bool deleted) async {
     await update(
         table,

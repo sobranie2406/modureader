@@ -252,7 +252,7 @@ void main() {
       'new and previously queued private deletions leave all cloud objects untouched',
       () async {
     final queue = BookCloudDeletions(File('${temporary.path}/deletions.json'));
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     await mark();
     client.files[SyncPaths.data(book.filePath)] = [1];
     client.files[SyncPaths.data(book.coverPath)] = [2];
@@ -261,7 +261,7 @@ void main() {
     expect(client.operations, isEmpty);
     final newQueue =
         BookCloudDeletions(File('${temporary.path}/new-deletions.json'));
-    await newQueue.enqueue(client, [book]);
+    await newQueue.enqueue(client, [book.copyWith(isDeleted: true)]);
     expect(await newQueue.file.readAsString(), '[]');
     expect(client.files, hasLength(2));
   });
@@ -270,7 +270,7 @@ void main() {
       () async {
     final queue = BookCloudDeletions(File('${temporary.path}/deletions.json'));
     final selected = publicBook.copyWith(coverPath: book.coverPath);
-    await queue.enqueue(client, [selected]);
+    await queue.enqueue(client, [selected.copyWith(isDeleted: true)]);
     client.files[SyncPaths.data(selected.filePath)] = [1];
     client.files[SyncPaths.data(book.coverPath)] = [2];
     client.beforeProps = (path) async {

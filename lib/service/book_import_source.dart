@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:modu_reader/utils/log/common.dart';
 
 import 'package:modu_reader/service/book_formats.dart';
 import 'package:flutter/services.dart';
@@ -86,8 +87,10 @@ Future<List<File>> stageBookImportFiles(
     for (var i = 0; i < entries.length; i++) {
       final item = entries[i];
       final folder = await Directory(p.join(session.path, '$i')).create();
+      final watch = Stopwatch()..start();
       files.add(
           await File(item.id).copy(p.join(folder.path, p.basename(item.name))));
+      AnxLog.info('Import staging copy: ${watch.elapsedMilliseconds} ms');
     }
     return files;
   } catch (_) {

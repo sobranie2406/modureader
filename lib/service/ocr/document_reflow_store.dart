@@ -272,8 +272,11 @@ class DocumentReflowStore {
   DocumentReflowStore(this.bookKey, {this.directory});
   final String bookKey;
   final Directory? directory;
+  static const folder = 'document-reflow-v1';
+  static String relativePath(String bookKey) =>
+      '$folder/${sha256.convert(utf8.encode(bookKey))}';
   Future<Directory> _root() async => Directory(
-      '${(directory ?? await getApplicationSupportDirectory()).path}/document-reflow-v1/${sha256.convert(utf8.encode(bookKey))}');
+      '${(directory ?? await getApplicationSupportDirectory()).path}/${relativePath(bookKey)}');
   static final _pending = <String, Future<void>>{};
   Future<T> _locked<T>(Future<T> Function(Directory) action) async {
     final root = await _root();

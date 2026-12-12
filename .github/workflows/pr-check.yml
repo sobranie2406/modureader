@@ -94,7 +94,7 @@ jobs:
         run: |
           node --test test/release_matrix.test.mjs
           npm install --prefix "$RUNNER_TEMP/modu-js-tests" jsdom@26.1.0 acorn@8.15.0
-          MODU_READER_NODE_MODULES="$RUNNER_TEMP/modu-js-tests" MODU_JSDOM_ROOT="$RUNNER_TEMP/modu-js-tests" node --test test/reader_bootstrap.test.cjs test/reader_*.test.mjs test/plugin_reader_segments.test.mjs test/vertical_*.test.mjs test/android_tts*.test.mjs test/android_reader_selection.test.mjs test/android_build_command.test.mjs test/pdf_reading_renderer.test.mjs test/pdf_scroll.test.mjs
+          MODU_READER_NODE_MODULES="$RUNNER_TEMP/modu-js-tests" MODU_JSDOM_ROOT="$RUNNER_TEMP/modu-js-tests" node --test test/reader_bootstrap.test.cjs test/reader_*.test.mjs test/plugin_script_bootstrap.test.mjs test/plugin_reader_segments.test.mjs test/vertical_*.test.mjs test/android_tts*.test.mjs test/android_reader_selection.test.mjs test/android_build_command.test.mjs test/pdf_reading_renderer.test.mjs test/pdf_scroll.test.mjs
 
   qq-community:
     name: QQ Community

@@ -5,6 +5,7 @@ import 'package:modu_reader/service/folder_import_collections.dart';
 import 'package:modu_reader/utils/get_path/get_temp_dir.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:io';
+import 'package:modu_reader/service/sync/book_cloud_deletions.dart';
 import 'dart:async';
 import 'package:modu_reader/service/ios_linked_books.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -18,6 +19,7 @@ import 'package:modu_reader/enums/sync_trigger.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
 import 'package:modu_reader/models/book.dart';
+import 'package:modu_reader/models/import_file_check.dart';
 import 'package:modu_reader/models/current_reading_state.dart';
 import 'package:modu_reader/page/home_page.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
@@ -60,17 +62,16 @@ Future<void> importBooksQuietly(
   // Capture notifiers before awaiting: the user may leave the drop target page.
   final shelf = ref.read(bookListProvider.notifier);
   final sync = ref.read(syncProvider.notifier);
+  late ImportFileCheck staged;
   final imported = await importBookEntriesQuietly(
     entries,
     await getAnxTempDir(),
     isDuplicate: (file) async {
-      final check = (await MD5Service.checkImportFiles([file.path])).single;
-      if (check.md5 == null) {
-        throw const FileSystemException('Cannot verify incoming book');
-      }
-      return check.isDuplicate;
+      staged = (await MD5Service.checkImportFiles([file.path])).single;
+      return staged.isDuplicate;
     },
-    importFile: (file) => importBook(file, ref, onImported: () {}),
+    importFile: (file) =>
+        importBook(file, ref, staged: staged, onImported: () {}),
     onError: (entry, error, stack) => AnxLog.severe(
         'Automatic book import failed: ${entry.label}: $error\n$stack'),
   );
@@ -135,12 +136,14 @@ Future<void> _checkDuplicatesAndShowDialog(
   List<File> duplicateFiles = [];
   List<File> uniqueFiles = [];
   Map<String, Book> duplicateInfo = {};
+  final staged = <String, ImportFileCheck>{};
   try {
     final checkResults = await MD5Service.checkImportFiles(
         supportedFiles.map((file) => file.path).toList());
     for (int i = 0; i < supportedFiles.length; i++) {
       final file = supportedFiles[i];
       final result = checkResults[i];
+      staged[file.path] = result;
       if (result.isDuplicate && result.duplicateBook != null) {
         duplicateFiles.add(file);
         duplicateInfo[file.path] = result.duplicateBook!;
@@ -157,7 +160,7 @@ Future<void> _checkDuplicatesAndShowDialog(
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
   await _showImportDialog(uniqueFiles, duplicateFiles, duplicateInfo,
-      unsupportedFiles, fileList, ref, collectionNames);
+      unsupportedFiles, fileList, ref, collectionNames, staged);
 }
 
 Future<void> _showImportDialog(
@@ -167,7 +170,8 @@ Future<void> _showImportDialog(
     List<File> unsupportedFiles,
     List<File> fileList,
     WidgetRef ref,
-    Map<String, String> collectionNames) async {
+    Map<String, String> collectionNames,
+    Map<String, ImportFileCheck> staged) async {
   // delete unsupported files
   for (var file in unsupportedFiles) {
     if (file.existsSync()) file.deleteSync();
@@ -288,6 +292,7 @@ Future<void> _showImportDialog(
               });
               try {
                 await importBook(file, ref,
+                    staged: staged[file.path],
                     collections: collections,
                     collectionName: collectionNames[file.path]);
                 succeeded.add(file.path);
@@ -477,12 +482,14 @@ Future<void> _showImportDialog(
 
 Future<void> importBook(File file, WidgetRef ref,
     {void Function()? onImported,
+    ImportFileCheck? staged,
     FolderImportCollections? collections,
     String? collectionName}) async {
   if (await FileSystemEntity.type(file.path) != FileSystemEntityType.file) {
     throw FileSystemException('Book source is not a regular file', file.path);
   }
-  String? md5 = await MD5Service.calculateFileMd5(file.path);
+  var md5 = await staged?.stagedDigest(file) ??
+      await MD5Service.importDigest(file.path);
   String? sourceMd5;
 
   final extension =
@@ -496,10 +503,7 @@ Future<void> importBook(File file, WidgetRef ref,
             ? await convertFromMarkdown(file)
             : await convertFromTxt(file);
     sourceMd5 = md5;
-    md5 = await MD5Service.calculateFileMd5(tempFile.path);
-    if (md5 == null) {
-      throw const FileSystemException('Cannot verify converted book');
-    }
+    md5 = await MD5Service.importDigest(tempFile.path);
     file.deleteSync();
     file = tempFile;
   }
@@ -669,12 +673,20 @@ Future<void> saveBook(
   // The cloud asset key must not encode this device's source or permission.
   final dbFilePath = 'file/$newBookName.$extension';
   final filePath = getBasePath(dbFilePath);
-  String dbCoverPath = 'cover/$newBookName';
-  // final coverPath = getBasePath(dbCoverPath);
-
   // Preserve the source until both file and database writes have succeeded.
-  if (linkedPath == null) await file.copy(filePath);
-  dbCoverPath = cover.isEmpty ? '' : await saveImageToLocal(cover, dbCoverPath);
+  if (linkedPath == null) {
+    final timer = Stopwatch()..start();
+    await file.copy(filePath);
+    AnxLog.info('Import library copy: ${timer.elapsedMilliseconds} ms');
+  }
+  var dbCoverPath = '';
+  if (cover.isNotEmpty) {
+    try {
+      dbCoverPath = await saveImageToLocal(cover, 'cover/$newBookName');
+    } on Object catch (error) {
+      AnxLog.warning('Import cover skipped: ${error.runtimeType}');
+    }
+  }
   if (md5 != null) {
     provideBook ??= await bookDao.getBookByMd5(sourceMd5 ?? md5);
   }
@@ -682,7 +694,8 @@ Future<void> saveBook(
   Book book = Book(
       id: provideBook != null ? provideBook.id : -1,
       title: provideBook?.title ?? effectiveTitle,
-      coverPath: dbCoverPath,
+      coverPath:
+          dbCoverPath.isEmpty ? provideBook?.coverPath ?? '' : dbCoverPath,
       filePath: dbFilePath,
       lastReadPosition: provideBook?.lastReadPosition ?? '',
       readingPercentage: provideBook?.readingPercentage ?? 0,
@@ -730,6 +743,12 @@ Future<void> saveBook(
   } else {
     await BookSources.store
         ?.save(md5, dbFilePath, kind: 'internal', locator: dbFilePath);
+  }
+  try {
+    await BookCloudDeletions.local().cancel([book]);
+  } on Object catch (error) {
+    // The generation check still protects the reimported book at sync time.
+    AnxLog.warning('Could not clear stale deletion: ${error.runtimeType}');
   }
   // Persist only after database identity and the final local path are known.
   // A cache failure must not discard an otherwise successfully imported book.
@@ -783,10 +802,7 @@ Future<void> getBookMetadata(
     if (!result.isCompleted) result.completeError(error);
   }
 
-  // Attach the error listener before the native WebView starts calling back.
-  final metadataFuture = result.future.timeout(const Duration(seconds: 45));
-  unawaited(
-      metadataFuture.then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+  final loading = Stopwatch()..start();
   final webview = AnxHeadlessWebView(
     webViewEnvironment: webViewEnvironment,
     initialUrlRequest: URLRequest(
@@ -800,6 +816,7 @@ Future<void> getBookMetadata(
               .contains(path.extension(file.path).toLowerCase()),
     ))),
     onWebViewCreated: (controller) {
+      AnxLog.info('Import WebView startup: ${loading.elapsedMilliseconds} ms');
       controller.addJavaScriptHandler(
           handlerName: 'onMetadata',
           callback: (args) {
@@ -833,8 +850,9 @@ Future<void> getBookMetadata(
   );
 
   try {
-    await webview.run();
-    final metadata = await metadataFuture;
+    final metadata = await waitForImportMetadata(webview.run, result.future);
+    AnxLog.info('Import metadata: ${loading.elapsedMilliseconds} ms, '
+        'parse: ${metadata['parseMs']} ms, cover: ${metadata['coverMs']} ms');
     if (classificationOnly) {
       // Downloaded bookshelf entries already have their identity and progress.
       // Only attach local evidence; never import a duplicate or enqueue indexing.
@@ -849,7 +867,12 @@ Future<void> getBookMetadata(
       }
       final coverPath = await saveImageToLocal(
           cover, 'cover/${book.id}-${DateTime.now().microsecondsSinceEpoch}');
-      await bookDao.updateBook(book.copyWith(coverPath: coverPath));
+      try {
+        await bookDao.updateExternalMetadata(book.id, coverPath: coverPath);
+      } catch (_) {
+        await File(getBasePath(coverPath)).delete();
+        rethrow;
+      }
       return;
     }
     final rawAuthor = metadata['author'];
@@ -877,7 +900,11 @@ Future<void> getBookMetadata(
     ref?.read(bookListProvider.notifier).refresh();
   } finally {
     if (!result.isCompleted) fail(StateError('导入已结束'));
-    await webview.dispose();
     Server().releaseTempFile(serverFileName);
+    try {
+      await webview.dispose().timeout(const Duration(seconds: 6));
+    } on TimeoutException {
+      AnxLog.warning('Import WebView cleanup still pending');
+    }
   }
 }

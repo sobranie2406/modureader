@@ -436,14 +436,16 @@ class Prefs extends ChangeNotifier {
     prefs = await SharedPreferences.getInstance();
     _readyForReads = true;
     _initialized = true;
-    for (final key
-        in prefs.getKeys().where((key) => key.startsWith(bookReadingStylePrefix))) {
+    for (final key in prefs
+        .getKeys()
+        .where((key) => key.startsWith(bookReadingStylePrefix))) {
       final bookKey = key.substring(bookReadingStylePrefix.length);
       final scoped = Prefs._reading(key, prefs);
       final profile = scoped._bookStyleProfile;
       if (profile == null || profile['readerOptionsScoped'] == true) continue;
       try {
-        if (_decodeBookCssSelection(_bookCustomCssSelections[bookKey]) == null) {
+        if (_decodeBookCssSelection(_bookCustomCssSelections[bookKey]) ==
+            null) {
           await saveCustomCssSelection(customCssSelection(), bookKey: bookKey);
         }
         if (!await scoped._saveBookStyleProfile({
@@ -522,6 +524,7 @@ class Prefs extends ChangeNotifier {
     };
     for (final String key in prefs.getKeys()) {
       if (_prefsExportSkipKeys.contains(key) ||
+          key.startsWith('pdfReadingStates.') ||
           key.startsWith('pluginSecret_') ||
           key.startsWith(bookReadingStylePrefix) ||
           key.startsWith('pluginDeviceConfig_')) {
@@ -550,6 +553,7 @@ class Prefs extends ChangeNotifier {
       final String key = entry.key;
       if (key == prefsBackupVersionKey ||
           _prefsImportSkipKeys.contains(key) ||
+          key.startsWith('pdfReadingStates.') ||
           key.startsWith('pluginSecret_') ||
           key.startsWith(bookReadingStylePrefix) ||
           key.startsWith('pluginDeviceConfig_')) {

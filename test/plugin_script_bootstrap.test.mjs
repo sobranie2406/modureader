@@ -142,27 +142,30 @@ test('only frozen, named host API methods are exposed and direct network/storage
       await modu.http.request({method:'GET',path:'/test'}),
       await modu.library.list({limit:1}), await modu.notes.save({text:'note'}),
       await modu.reading.position(), await modu.reading.applyPosition({revision:'1',page:7}),
+      await modu.reader.publishMarks({revision:'1',marks:[]}),
       await modu.articles.capture(),
       await modu.privateLibrary.open(), await modu.privateLibrary.state(),
       await modu.privateLibrary.updateOptions({privateOnly:true}),
       await modu.privateLibrary.selectBooks({private:false}),
       await modu.privateLibrary.setPrivate({bookIds:[2],private:true}),
       await modu.privateLibrary.lock()];
-    return {blocked, methods, keys:Object.keys(modu), frozen:Object.isFrozen(modu)};
+    return {blocked, methods, keys:Object.keys(modu), reader:Object.keys(modu.reader),
+      frozen:Object.isFrozen(modu) && Object.isFrozen(modu.reader)};
   `);
   const message = await within(f.result);
   assert.equal(message.kind, 'result');
   assert.equal(message.value.blocked.length, 9);
   assert.deepEqual(message.value.methods,
     ['http.get','http.request','library.list','notes.save','reading.position',
-      'reading.applyPosition','articles.capture','privateLibrary.open',
+      'reading.applyPosition','reader.publishMarks','articles.capture','privateLibrary.open',
       'privateLibrary.state','privateLibrary.updateOptions','privateLibrary.selectBooks',
       'privateLibrary.setPrivate','privateLibrary.lock']);
   assert.deepEqual(message.value.keys, [
-    'http','library','books','notes','reading','search','knowledge','dictionary',
+    'http','library','books','notes','reading','reader','search','knowledge','dictionary',
     'ai','translate','tts','clipboard','share','ui','open','storage','permissions',
     'articles','privateLibrary'
   ]);
+  assert.deepEqual(message.value.reader, ['publishMarks']);
   assert.equal(message.value.frozen, true);
   assert.deepEqual(f.messages.filter(message => message.kind === 'call').map(message => message.id),
     message.value.methods.map((_, index) => index + 1));

@@ -2,6 +2,7 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:io';
+import 'package:modu_reader/service/sync/book_cloud_deletions.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 
@@ -114,6 +115,11 @@ Future<bool> confirmAndDeleteBooksFromBookshelf(
   final list = books.toList(growable: false);
   if (list.isEmpty) return false;
 
+  final sync = ref.read(syncProvider.notifier);
+  final shelf = ref.read(bookListProvider.notifier);
+  final target = Prefs().syncsBookFiles ? sync.cloudDeletionTarget : null;
+  final cloudWarning = ModuStrings.text(context, '已从本机删除，请核对云端副本，删除请求未能确认。',
+      'Removed locally. Could not confirm cloud deletion. Please check your cloud copies.');
   var deleteCloud = false;
   final confirmed = await showDialog<bool>(
         animationStyle: AppMotion.style,
@@ -145,7 +151,7 @@ Future<bool> confirmAndDeleteBooksFromBookshelf(
                           'Delete the {count} selected books? Their files and local vector indexes will also be deleted.',
                           values: {'count': list.length})),
             ),
-            if (Prefs().syncsBookFiles)
+            if (target != null)
               StatefulBuilder(
                   builder: (context, setState) => CheckboxListTile(
                         value: deleteCloud,
@@ -175,31 +181,29 @@ Future<bool> confirmAndDeleteBooksFromBookshelf(
       false;
   if (!confirmed) return false;
 
-  if (deleteCloud) {
-    await ref.read(syncProvider.notifier).queueCloudBookDeletion(list);
-  }
-  await deleteBooksFromBookshelf(ref, list);
-  return true;
-}
-
-/// Performs the existing soft-delete/file-delete behavior and also removes
-/// queue work plus the persisted knowledge index.
-Future<void> deleteBooksFromBookshelf(
-  WidgetRef ref,
-  Iterable<Book> books,
-) async {
-  final list = books.toList(growable: false);
+  final deleted = <Book>[];
+  await BookCloudDeletions.local().cancel(list);
   for (final book in list) {
     await bookKnowledgeIndexQueue.cancelAndRemove(book.id);
-    await bookDao.setDeleted(book.id, true);
+    deleted.add(await bookDao.deleteFromShelf(book));
     // Delete only owned storage, never the security-scoped original.
     if (!book.isLinked) await _deleteIfPresent(File(book.fileFullPath));
     await BookSources.forget(book.md5, book.filePath);
     await _deleteIfPresent(File(book.coverFullPath));
     await BookKnowledgeIndexService().deleteIndex(book);
   }
-  await ref.read(bookListProvider.notifier).refresh();
-  AnxToast.show(list.length == 1 ? '书籍已删除' : '已删除 ${list.length} 本书');
+  var message = list.length == 1 ? '书籍已删除' : '已删除 ${list.length} 本书';
+  if (deleteCloud) {
+    try {
+      await sync.queueCloudBookDeletion(deleted, target);
+    } on Object catch (error) {
+      AnxLog.warning('Cannot confirm cloud deletion: ${error.runtimeType}');
+      message = cloudWarning;
+    }
+  }
+  await shelf.refresh();
+  AnxToast.show(message);
+  return true;
 }
 
 Future<void> _deleteIfPresent(File file) async {

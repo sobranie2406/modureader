@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/models/book.dart';
@@ -24,7 +25,7 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
   test('intent survives restart and failure; only tombstoned books are removed',
       () async {
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     book = book.copyWith(isDeleted: true);
     client.failRemove = true;
     await expectLater(queue.apply(client, [book]), throwsStateError);
@@ -37,13 +38,13 @@ void main() {
     expect(client.files, isEmpty);
   });
   test('restoring a book cancels its old deletion intent', () async {
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     await queue.apply(client, [book]);
     await queue.apply(client, [book.copyWith(isDeleted: true)]);
     expect(client.removed, isEmpty);
   });
   test('shared live cover is protected', () async {
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     await queue.apply(client, [
       book.copyWith(isDeleted: true),
       Book.mock().copyWith(id: 2, filePath: 'file/b.epub', coverPath: 'cover/a')
@@ -52,7 +53,7 @@ void main() {
     expect(client.files.containsKey(SyncPaths.data('cover/a')), isTrue);
   });
   test('another deletion generation requires a new intent', () async {
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     final deleted = book.copyWith(isDeleted: true);
     await queue.apply(client, [deleted]);
     client.files[SyncPaths.data(book.filePath)] = [1];
@@ -67,9 +68,48 @@ void main() {
     await queue.apply(client, [again]);
     expect(client.files, isEmpty);
   });
+  for (final failed in [false, true]) {
+    for (final nextPath in ['file/a.epub', 'file/b.epub']) {
+      test('local-only deletion after reimport at $nextPath, retry=$failed',
+          () async {
+        final first = book.copyWith(isDeleted: true);
+        await queue.enqueue(client, [first]);
+        if (failed) {
+          client.failRemove = true;
+          await expectLater(queue.apply(client, [first]), throwsStateError);
+          client.failRemove = false;
+        }
+        final latest = first.copyWith(
+            filePath: nextPath,
+            updateTime: first.updateTime.add(const Duration(microseconds: 1)));
+        await BookCloudDeletions(queue.file).apply(client, [latest]);
+        expect(client.removed, isEmpty);
+        expect(await queue.file.readAsString(), '[]');
+      });
+    }
+  }
+
+  test('unverified legacy requests and restores during probing never delete',
+      () async {
+    final first = book.copyWith(isDeleted: true);
+    await queue.enqueue(client, [first]);
+    final old = (jsonDecode(await queue.file.readAsString()) as List);
+    old.single.remove('deletedAt');
+    await queue.file.writeAsString(jsonEncode(old));
+    var warned = false;
+    await queue.apply(client, [first], onUnverified: () => warned = true);
+    expect(warned, isTrue);
+    await queue.enqueue(client, [first]);
+    await queue.apply(client, [first], stillDeleted: (_, __) async => false);
+    expect(client.removed, isEmpty);
+    await queue.enqueue(client, [first]);
+    await queue.cancel([book.copyWith(filePath: 'file/new.epub')]);
+    expect(await queue.file.readAsString(), '[]');
+  });
+
   test('unsafe paths never reach remote deletion', () async {
     book = book.copyWith(filePath: 'file/../important');
-    await queue.enqueue(client, [book]);
+    await queue.enqueue(client, [book.copyWith(isDeleted: true)]);
     await expectLater(queue.apply(client, [book.copyWith(isDeleted: true)]),
         throwsFormatException);
     expect(client.removed, isEmpty);

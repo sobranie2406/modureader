@@ -91,7 +91,7 @@ test('reader startup only reads cached mode and never samples book sections', as
     assert.match(opening, /layout:settings\?\.enabled \? settings\.layout : \{version:1,pages:\{\}\}/)
     assert.match(js, /inspectDocument \? detectDocumentReadingMode\(book\)/)
     assert.match(js, /documentReadingMode: await documentMode/)
-    assert.match(js, /getMetadata\(await loadBook\(file\), urlParams.get\('inspectDocumentOnImport'\) === 'true'\)/)
+    assert.match(js, /const book = await loadBook\(file\)\s+await getMetadata\(book, urlParams.get\('inspectDocumentOnImport'\) === 'true', Date.now\(\) - started\)/)
 })
 
 for (const format of ['mobi', 'azw3', 'fb2']) test(`${format}: import detects images without EPUB resources, text remains standard`, async () => {

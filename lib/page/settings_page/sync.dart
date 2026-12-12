@@ -11,6 +11,9 @@ import 'package:modu_reader/page/settings_page/settings_page.dart';
 
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/service/local_data/backup_safety.dart';
+import 'package:modu_reader/service/book_local_sources.dart';
+import 'package:modu_reader/service/ocr/document_reflow_store.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:modu_reader/service/local_data/portable_backup.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
@@ -453,6 +456,10 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
       final selection = privacy.hasSyncExclusions
           ? await sanitizePortableBackup(snapshot)
           : null;
+      final inputs = await resolveBackupInputs(
+          await readBackupBooks(snapshot, maxSchemaVersion: currentDbVersion),
+          documents.path,
+          allowed: selection?.assets);
       final history = selection == null
           ? null
           : await portableBackupAiHistory(documents, selection);
@@ -462,6 +469,8 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
 
       final zipPath = await compute(createZipFile, {
         'documentPath': documents.path,
+        'books': inputs,
+        'supportPath': (await getApplicationSupportDirectory()).path,
         'tempPath': (await getAnxTempDir()).path,
         'prefsBackupFilePath': prefsBackupFile.path,
         'snapshotPath': snapshot.path,
@@ -580,7 +589,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         });
 
         await DBHelper().database;
-        await validateBackupDatabase(staging,
+        final books = await validateBackupDatabase(staging,
             maxSchemaVersion: currentDbVersion);
         var importedPrefs = await readBackupPreferences(staging);
         if (importedPrefs?['encryptedPreferences'] is String) {
@@ -600,10 +609,14 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         final previousPrefs = await Prefs().buildPrefsBackupMap();
         final oldKeys = Prefs().prefs.getKeys();
         final docPath = await getAnxDocumentsPath();
+        final sources = BookSources.store;
+        if (sources == null) throw StateError('无法读取本机书籍来源');
         transaction = BackupDirectoryTransaction();
+        await transaction.stageReflow(
+            staging, await getApplicationSupportDirectory(), books);
         await transaction.stage(staging, {
-          for (final name
-              in backupDirectories.where((name) => name != 'databases'))
+          for (final name in backupDirectories.where((name) =>
+              name != 'databases' && name != DocumentReflowStore.folder))
             name: Directory(path.join(docPath, name)),
           'databases': await getAnxDataBasesDir(),
         });
@@ -621,6 +634,10 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
             // Opening/migrating the replacement is part of the transaction.
             try {
               await DBHelper().database;
+              await sources.restoreInternal({
+                for (final book in books)
+                  BookLocalSources.identity(book.hash, book.path): book.path,
+              });
             } catch (_) {
               await DBHelper.close();
               rethrow;
@@ -862,81 +879,69 @@ Future<String> createZipFile(Map<String, dynamic> params) async {
   final zipPath = '${params['tempPath']}/Modu-Backup-$date.zip';
   final docPath = params['documentPath'] as String;
   final publicAssets = (params['publicBookAssets'] as List?)?.cast<String>();
-  final directoryList = [
-    if (publicAssets == null) getFileDir(path: docPath),
-    if (publicAssets == null) getCoverDir(path: docPath),
-    getFontDir(path: docPath),
-    getBgimgDir(path: docPath),
-    if (publicAssets == null) Directory(path.join(docPath, 'ai')),
-    // await getAnxSharedPrefsDir(),
-    // await getAnxShredPrefsFile(),
-    prefsBackupFile,
-  ];
-
-  AnxLog.info('exportData: directoryList: $directoryList');
-
+  final books = (params['books'] as List).cast<BackupInput>();
   final encoder = ZipFileEncoder();
-  encoder.create(zipPath);
-
-  await encoder.addFile(
-      File(params['snapshotPath'] as String), 'databases/app_database.db');
-
-  if (publicAssets != null) {
-    for (final relative in publicAssets.toSet().toList()..sort()) {
-      final parts = relative.split('/');
-      if (parts.length < 2 ||
-          !{'file', 'cover'}.contains(parts.first) ||
-          relative.contains(RegExp(r'[\\:\x00-\x1f]')) ||
-          parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
-        throw const FormatException('Invalid backup asset');
-      }
-      var valid = true;
-      for (var i = 1; i <= parts.length; i++) {
-        final type = await FileSystemEntity.type(
-            path.joinAll([docPath, ...parts.take(i)]),
-            followLinks: false);
-        if (type !=
-            (i == parts.length
-                ? FileSystemEntityType.file
-                : FileSystemEntityType.directory)) {
-          valid = false;
-          break;
+  try {
+    encoder.create(zipPath);
+    try {
+      await encoder.addFile(
+          File(params['snapshotPath'] as String), 'databases/app_database.db');
+      await writeBackupBooks(encoder, books, docPath,
+          params['supportPath'] as String, params['tempPath'] as String);
+      final covers = {
+        for (final input in books)
+          if (input.book.cover != null) input.book.cover!
+      };
+      for (final relative in covers) {
+        if (relative.isEmpty ||
+            publicAssets != null && !publicAssets.contains(relative)) {
+          continue;
+        }
+        if (await regularBackupFile(docPath, relative)) {
+          await encoder.addFile(File(path.join(docPath, relative)), relative);
         }
       }
-      if (valid) {
-        await encoder.addFile(
-            File(path.joinAll([docPath, ...parts])), relative);
+      if (publicAssets != null) {
+        final bytes = utf8.encode(params['publicAiHistory'] as String? ?? '[]');
+        encoder.addArchiveFile(
+            ArchiveFile('ai/ai_history.json', bytes.length, bytes));
       }
-    }
-    final bytes = utf8.encode(params['publicAiHistory'] as String? ?? '[]');
-    encoder
-        .addArchiveFile(ArchiveFile('ai/ai_history.json', bytes.length, bytes));
-  }
-
-  for (final dir in directoryList) {
-    if (dir is Directory) {
-      if (await dir.exists()) {
-        if (publicAssets == null) {
-          await encoder.addDirectory(dir);
-        } else {
-          await for (final file
-              in dir.list(recursive: true, followLinks: false)) {
-            if (file is File) {
-              await encoder.addFile(file,
-                  '${path.basename(dir.path)}/${path.relative(file.path, from: dir.path).replaceAll('\\', '/')}');
-            }
+      for (final dir in [
+        getFontDir(path: docPath),
+        getBgimgDir(path: docPath),
+        if (publicAssets == null) Directory(path.join(docPath, 'ai'))
+      ]) {
+        if (await FileSystemEntity.type(dir.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+          continue;
+        }
+        await for (final file
+            in dir.list(recursive: true, followLinks: false)) {
+          if (file is File) {
+            await encoder.addFile(file,
+                '${path.basename(dir.path)}/${path.relative(file.path, from: dir.path).replaceAll('\\', '/')}');
           }
         }
       }
-    } else if (dir is File) {
-      await encoder.addFile(dir);
+      await encoder.addFile(prefsBackupFile);
+    } finally {
+      await encoder.close();
     }
+    // Apply restore's path and expansion limits before handing off the ZIP.
+    final input = InputFileStream(zipPath);
+    try {
+      final archive = ZipDecoder().decodeBuffer(input);
+      validateBackupArchive(archive);
+      archive.clearSync();
+    } finally {
+      await input.close();
+    }
+    return zipPath;
+  } catch (_) {
+    final partial = File(zipPath);
+    if (await partial.exists()) await partial.delete();
+    rethrow;
   }
-  encoder.close();
-  if (await prefsBackupFile.exists()) {
-    await prefsBackupFile.delete();
-  }
-  return zipPath;
 }
 
 Future<void> extractZipFile(Map<String, String> params) async {

@@ -15,12 +15,17 @@ void main() {
     await server.start();
     final client = HttpClient();
     Future<(int, String)> get(String url,
-        {String? origin, String? host}) async {
+        {String? origin,
+        String? host,
+        String? range,
+        String? contentRange}) async {
       final request = await client.getUrl(Uri.parse(url));
+      if (range != null) request.headers.set('Range', range);
       if (origin != null) request.headers.set('Origin', origin);
       if (host != null) request.headers.set('Host', host);
       final response = await request.close();
       expect(response.headers.value('access-control-allow-origin'), isNull);
+      expect(response.headers.value('content-range'), contentRange);
       final bytes =
           await response.fold<List<int>>([], (all, part) => all..addAll(part));
       return (response.statusCode, String.fromCharCodes(bytes));
@@ -29,6 +34,26 @@ void main() {
     try {
       final url = server.bookUrl(book);
       expect(await get(url), (200, 'synthetic book bytes'));
+      final head = await (await client.headUrl(Uri.parse(url))).close();
+      expect(head.headers.value('accept-ranges'), 'bytes');
+      expect(head.contentLength, 20);
+      await head.drain<void>();
+      expect(
+          await get(url, range: 'bytes=10-13', contentRange: 'bytes 10-13/20'),
+          (206, 'book'));
+      for (final range in ['bytes=-5', 'bytes=15-', 'bytes=15-88']) {
+        expect(await get(url, range: range, contentRange: 'bytes 15-19/20'),
+            (206, 'bytes'));
+      }
+      for (final range in [
+        'bytes=20-',
+        'bytes=-0',
+        'bytes=5-1',
+        'bytes=0-2,4-6'
+      ]) {
+        expect(await get(url, range: range, contentRange: 'bytes */20'),
+            (416, ''));
+      }
       expect(
           (await get(
                   'http://127.0.0.1:${server.port}/book/${Uri.encodeComponent(book.path)}'))

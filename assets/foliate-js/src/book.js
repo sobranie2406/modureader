@@ -362,7 +362,12 @@ const isFBZ = ({ name, type }) =>
 
 const loadBook = async file => {
   let book
-  if (file.isDirectory) {
+  if (typeof file === 'string') {
+    isPdf = true
+    const { makePDF } = await import('./pdf.js')
+    book = await makePDF(file, { metadataOnly: importing })
+  }
+  else if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file)
     const { EPUB } = await import('./epub.js')
     book = await new EPUB(loader).init()
@@ -1762,7 +1767,9 @@ class Reader {
 const open = async (file, cfi) => {
   // Metadata extraction must not wait for an offscreen reader to paginate.
   if (importing) {
-    await getMetadata(await loadBook(file), urlParams.get('inspectDocumentOnImport') === 'true')
+    const started = Date.now()
+    const book = await loadBook(file)
+    await getMetadata(book, urlParams.get('inspectDocumentOnImport') === 'true', Date.now() - started)
     return
   }
   const reader = new Reader()
@@ -2004,7 +2011,8 @@ const onSetToc = () => {
   callFlutter('onSetProgressChapters', reader.view.getProgressChapters())
 }
 
-const getMetadata = async (book, inspectDocument = false) => {
+const getMetadata = async (book, inspectDocument = false, parseMs = 0) => {
+  const started = Date.now()
   // Run bounded local classification during import, alongside cover decoding.
   // Normal reading and cover-only restoration never initiate this work.
   const documentMode = inspectDocument ? detectDocumentReadingMode(book) : Promise.resolve(null)
@@ -2028,7 +2036,7 @@ const getMetadata = async (book, inspectDocument = false) => {
     // Missing/broken cover does not make a readable book invalid.
     console.warn('Cover unavailable', error)
   } finally { clearTimeout(timer) }
-  await callFlutter('onMetadata', { ...book.metadata, cover,
+  await callFlutter('onMetadata', { ...book.metadata, cover, parseMs, coverMs: Date.now() - started,
     documentReadingMode: await documentMode })
 }
 
@@ -2834,12 +2842,17 @@ var initialCfi = JSON.parse(urlParams.get('initialCfi'))
 var style = JSON.parse(urlParams.get('style'))
 var readingRules = JSON.parse(urlParams.get('readingRules'))
 
-fetch(url)
-  .then(res => {
-    if (!res.ok) throw new Error(`Book request failed: HTTP ${res.status}`)
-    return res.blob()
-  })
-  .then(blob => open(new File([blob], new URL(url, window.location.origin).pathname), initialCfi))
+const openSource = async () => {
+  const source = new URL(url, window.location.origin)
+  // Only local, capability-backed PDFs are eligible for HTTP range reads.
+  if (source.origin === window.location.origin && /^\/book\/[0-9a-f]{64}\.pdf$/.test(source.pathname)) {
+    return open(source.href, initialCfi)
+  }
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Book request failed: HTTP ${res.status}`)
+  return open(new File([await res.blob()], source.pathname), initialCfi)
+}
+openSource()
   .catch(async e => {
     if (importing) await callFlutter('onImportError', { name: e.name, message: e.message })
     else await callFlutter('onReaderLoadError', { name: e.name })

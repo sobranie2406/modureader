@@ -130,7 +130,11 @@ void main() {
     await db.insert('tb_books', bookRow(1));
     await readingTimeDao.insertReadingSession(
         bookId: 1, readingTime: 120, startedAt: DateTime(2026, 10, 7));
-    await bookDao.setDeleted(1, true);
+    final selected = await bookDao.selectBookById(1);
+    final deleted = await bookDao.deleteFromShelf(selected);
+    expect(await bookDao.stillDeleted(deleted, deleted.filePath), isTrue);
+    expect(await bookDao.stillDeleted(selected, deleted.filePath), isFalse);
+    await expectLater(bookDao.deleteFromShelf(selected), throwsStateError);
     expect(await bookDao.selectBooksByIds([1]), isEmpty);
     expect(await bookDao.selectNotDeleteBooks(), isEmpty);
     final history = await readingTimeDao.selectBookReadingTimeOfAll();

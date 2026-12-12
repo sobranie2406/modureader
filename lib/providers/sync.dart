@@ -652,10 +652,12 @@ class Sync extends _$Sync {
       if (hasPendingChanges) await _pendingSync.request();
 
       await syncFiles(assetListing: assetListing);
+      var skippedLegacyDeletion = false;
       if (!hasPendingChanges) {
-        await BookCloudDeletions(
-                io.File(getBasePath('book_cloud_deletions.json')))
-            .apply(client, await bookDao.selectAllBooks());
+        await BookCloudDeletions.local().apply(
+            client, await bookDao.selectAllBooks(),
+            stillDeleted: bookDao.stillDeleted,
+            onUnverified: () => skippedLegacyDeletion = true);
       }
       await DocumentReflowSync(
         client: client,
@@ -704,7 +706,11 @@ class Sync extends _$Sync {
 
       // Backup cleanup is now handled by DatabaseSyncManager
 
-      if (!hasPendingChanges &&
+      if (skippedLegacyDeletion) {
+        AnxToast.show(_chineseFeedback
+            ? '旧版云端删除请求无法核实，已保留云端文件，请核对。'
+            : 'Unverified older deletion requests were skipped. Please check your cloud copies.');
+      } else if (!hasPendingChanges &&
           preview != null &&
           (_lastPreview?.hasChanges ?? false) &&
           navigatorKey.currentContext != null) {
@@ -750,17 +756,26 @@ class Sync extends _$Sync {
     }
   }
 
-  Future<void> queueCloudBookDeletion(Iterable<Book> books) async {
-    if (Prefs().readingDataOnly) return;
+  List<Object?>? get cloudDeletionTarget {
+    final client = _syncClient;
+    if (client == null || !client.isConfigured || Prefs().readingDataOnly) {
+      return null;
+    }
+    return List<Object?>.of(client.syncIdentity);
+  }
+
+  Future<void> queueCloudBookDeletion(
+      Iterable<Book> books, List<Object?>? target) async {
     final publicBooks =
         books.where(PrivateLibrary.instance.canSyncBook).toList();
     if (publicBooks.isEmpty) return;
     final client = _syncClient;
-    if (client == null || !client.isConfigured) {
-      throw StateError('Sync is not configured');
+    if (client == null ||
+        target == null ||
+        !listEquals(target, cloudDeletionTarget)) {
+      throw StateError('Sync target changed during deletion');
     }
-    await BookCloudDeletions(io.File(getBasePath('book_cloud_deletions.json')))
-        .enqueue(client, publicBooks);
+    await BookCloudDeletions.local().enqueue(client, publicBooks);
     await _pendingSync.request();
   }
 
