@@ -34,7 +34,11 @@ class PdfReadingStateStore {
   Future<void> setEnabled(String bookKey, bool enabled) =>
       _update(bookKey, {'enabled': enabled, 'position': null, 'cfi': null});
 
-  Object? readPageBreaks(String bookKey) => read(bookKey)['pageBreaks'];
+  Object? readPageBreaks(String bookKey) {
+    final state = read(bookKey);
+    // An explicit null selects automatic labels. No choice defaults to physical pages.
+    return state.containsKey('pageBreaks') ? state['pageBreaks'] : const [];
+  }
 
   Future<void> savePageBreaks(
           String bookKey, List<Map<String, dynamic>>? breaks) =>

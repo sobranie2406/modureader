@@ -224,6 +224,19 @@ void main() {
     expect(store.read('a')['enabled'], true);
   });
 
+  test(
+      'new and existing PDFs default to physical pages without a settings write',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = PdfReadingStateStore(prefs);
+    expect(store.readPageBreaks('new'), isEmpty);
+    expect(store.hasSavedMode('new'), isFalse);
+    await store.savePosition('old', 'cfi', position);
+    expect(PdfReadingStateStore(prefs).readPageBreaks('old'), isEmpty);
+    expect(store.read('old')['position'], position);
+    expect(store.read('old'), isNot(contains('pageBreaks')));
+  });
+
   test('per-book page breaks survive concurrent viewport writes and reset',
       () async {
     final prefs = await SharedPreferences.getInstance();
@@ -238,10 +251,12 @@ void main() {
     final reopened = PdfReadingStateStore(prefs);
     expect(reopened.readPageBreaks('book'), breaks);
     expect(reopened.readView('book').zoom, 2);
-    expect(reopened.readPageBreaks('other'), isNull);
+    expect(reopened.readPageBreaks('other'), isEmpty);
     await reopened.savePageBreaks('book', []);
     expect(reopened.readPageBreaks('book'), isEmpty);
     await reopened.savePageBreaks('book', null);
-    expect(reopened.readPageBreaks('book'), isNull);
+    await reopened.savePosition('book', 'cfi', position);
+    expect(PdfReadingStateStore(prefs).readPageBreaks('book'), isNull);
+    expect(reopened.readPageBreaks('other'), isEmpty);
   });
 }

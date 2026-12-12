@@ -43,9 +43,13 @@ void main() {
   final actions = <String>[];
   final seeks = <double>[];
   Widget controls(ReaderProgress progress,
-          {Future<void> Function(double)? onSeek}) =>
+          {Future<void> Function(double)? onSeek,
+          int? physicalPageCount,
+          String? currentPageLabel}) =>
       ReadingProgressControls(
           progress: progress,
+          physicalPageCount: physicalPageCount,
+          currentPageLabel: currentPageLabel,
           onSeek: onSeek ??
               (value) async {
                 seeks.add(value);
@@ -64,6 +68,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('PDF progress uses the physical page, not the panel within it',
+      (tester) async {
+    const pdf = ReaderProgress(
+        currentChapter: 93, totalChapters: 150, currentPage: 1, totalPages: 2);
+    await mount(tester, controls(pdf, physicalPageCount: 150));
+    expect(find.text('93'), findsOneWidget);
+    expect(find.text('150'), findsOneWidget);
+    await mount(
+        tester, controls(pdf, physicalPageCount: 150, currentPageLabel: 'iv'));
+    expect(find.text('iv'), findsOneWidget);
+  });
   testWidgets('chapter and page buttons call four independent reader actions',
       (tester) async {
     await mount(tester, controls(position));

@@ -80,6 +80,37 @@ void main() {
     expect(target, 4);
   });
 
+  testWidgets('PDF numbering starts on physical pages even with scan labels',
+      (tester) async {
+    final player = EpubPlayerState();
+    player.pdfAutomaticNumbering.value =
+        const PdfPageNumbering(embedded: ['000092.pdg', '000093.pdg']);
+    ({List<PdfPageBreak>? breaks})? result;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () async => result = await showPdfNumberingEditor(context,
+            saved: player.pdfPageBreaks,
+            automatic: player.pdfAutomaticNumbering.value!,
+            page: 2,
+            total: 2),
+        child: const Text('Edit'),
+      ),
+    ))));
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Physical PDF pages'), findsOneWidget);
+    await tester.tap(find.text('Physical PDF pages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Automatic').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(result, isNotNull);
+    expect(result!.breaks, isNull);
+  });
+
   testWidgets('manual editor can replace auto numbering at the current page',
       (tester) async {
     List<PdfPageBreak>? breaks;

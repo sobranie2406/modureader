@@ -69,6 +69,11 @@ class _ReadingProgressControlsState extends State<ReadingProgressControls> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final progress = widget.progress;
+    // Each PDF section is a physical page. Its currentPage can be a crop panel.
+    final page = widget.physicalPageCount == null
+        ? progress.currentPage
+        : progress.currentChapter;
+    final pages = widget.physicalPageCount ?? progress.totalPages;
     final fraction = (_dragProgress ?? progress.percentage).clamp(0.0, 1.0);
     final target = _dragProgress == null ? null : progress.chapterAt(fraction);
     final title = target == null
@@ -137,13 +142,11 @@ class _ReadingProgressControlsState extends State<ReadingProgressControls> {
         ]),
         Row(children: [
           ProgressDisplay(
-            mainText: widget.currentPageLabel ??
-                (progress.totalPages > 0 ? '${progress.currentPage}' : '—'),
+            mainText: widget.currentPageLabel ?? (pages > 0 ? '$page' : '—'),
             subText: l10n.readingPageCurrentPage,
           ),
           ProgressDisplay(
-            mainText: widget.physicalPageCount?.toString() ??
-                (progress.totalPages > 0 ? '${progress.totalPages}' : '—'),
+            mainText: pages > 0 ? '$pages' : '—',
             subText: widget.physicalPageCount == null
                 ? l10n.readingPageChapterPages
                 : ModuStrings.text(context, 'PDF 总页数', 'PDF pages'),

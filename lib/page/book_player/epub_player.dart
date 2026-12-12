@@ -509,7 +509,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   final documentReadingMode = ValueNotifier(DocumentReadingMode.standard);
   final pdfNumbering = ValueNotifier(const PdfPageNumbering());
   final pdfAutomaticNumbering = ValueNotifier<PdfPageNumbering?>(null);
-  List<PdfPageBreak>? pdfPageBreaks;
+  List<PdfPageBreak>? pdfPageBreaks = const [];
   bool _pdfNumberingLoaded = false;
 
   String? get currentPdfPageLabel =>
@@ -535,9 +535,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   Future<void> _loadPdfNumbering() async {
     if (_pdfNumberingLoaded || !_readerReady || totalChapters < 1) return;
     _pdfNumberingLoaded = true;
-    final store = PdfReadingStateStore(Prefs().prefs);
-    pdfPageBreaks =
-        PdfPageBreak.read(store.readPageBreaks(cssBookKey), totalChapters);
+    final saved =
+        PdfReadingStateStore(Prefs().prefs).readPageBreaks(cssBookKey);
+    pdfPageBreaks = saved == null
+        ? null
+        : PdfPageBreak.read(saved, totalChapters) ?? const [];
     _updatePdfNumbering();
     Map<String, dynamic> data;
     try {
