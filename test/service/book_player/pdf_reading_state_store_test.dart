@@ -1,3 +1,4 @@
+import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/book_player/pdf_reading_state_store.dart';
 import 'package:modu_reader/models/pdf_reading_view.dart';
@@ -8,6 +9,49 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const position = {'page': 2, 'panel': 3, 'signature': '[[0,0,0.5,0.5]]'};
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('page colors are local to one PDF and survive position writes',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final store = PdfReadingStateStore(prefs);
+    const theme = PdfPageTheme(
+        preset: PdfThemePreset.custom,
+        customPaper: 0xecdabc,
+        customInk: 0x120401,
+        inversion: PdfInversion.luma,
+        preserveImages: true);
+    for (final preset in PdfThemePreset.values) {
+      final selected = theme.copyWith(
+        preset: preset,
+        palette:
+            preset == PdfThemePreset.modu || preset == PdfThemePreset.episteme
+                ? (id: 'ink', dark: true, paper: 0x15120d, ink: 0xede4d3)
+                : null,
+      );
+      await store.saveView('first', PdfReadingView(theme: selected));
+      await store.savePosition('first', 'cfi', {...position, 'zoom': 2});
+      final view = PdfReadingStateStore(prefs).readView('first');
+      expect(view.zoom, 2);
+      expect(view.theme.toJson(), selected.toJson());
+      expect(view.theme.customPaper, theme.customPaper);
+      expect(view.theme.customInk, theme.customInk);
+      expect(store.readView('second').theme.preset, PdfThemePreset.auto);
+    }
+    final old = const PdfReadingView(mode: 'scroll', zoom: 2).toJson()
+      ..remove('theme');
+    expect(PdfReadingView.fromJson(old).theme.preset, PdfThemePreset.auto);
+    old['theme'] = {
+      'preset': 'custom',
+      'ink': -1,
+      'paper': 'invalid',
+      'inversion': 'missing'
+    };
+    final restored = PdfReadingView.fromJson(old);
+    expect(restored.theme.paper, const PdfPageTheme().customPaper);
+    expect(restored.theme.ink, const PdfPageTheme().customInk);
+    expect(restored.theme.inversion, PdfInversion.rgb);
+    expect(restored.mode, 'scroll');
+    expect(restored.zoom, 2);
+  });
   test(
       'page zoom memories are independent and concurrent writes retain all pages',
       () async {

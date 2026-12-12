@@ -9,6 +9,7 @@ export const normalizePdfView = (value = {}) => {
         throw new RangeError('Invalid PDF view')
     // Older saved views allowed 15x; retain their fit/position while capping zoom.
     return { zoom: Math.min(8, zoom), fit, rotation: normalizeRotation(value.rotation ?? 0), mode,
+        ...(value.theme ? {theme: value.theme} : {}),
         ...(value.enhancement ? {enhancement:normalizeEnhancement(value.enhancement)} : {}),
         ...(value.display ? {display:normalizeDocumentDisplay(value.display)} : {}) }
 }

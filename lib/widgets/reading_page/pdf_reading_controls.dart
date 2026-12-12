@@ -1,3 +1,4 @@
+import 'pdf_theme_controls.dart';
 import 'reader_menu_appearance.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -15,7 +16,7 @@ class PdfReadingControls extends StatefulWidget {
       {super.key,
       required this.initial,
       required this.save,
-      this.showSpread = false,
+      this.isPdf = false,
       this.watermarkAvailable = false,
       this.cropControls,
       this.preview,
@@ -23,7 +24,7 @@ class PdfReadingControls extends StatefulWidget {
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? preview;
   final VoidCallback? cancelPreview;
   final bool watermarkAvailable;
-  final bool showSpread;
+  final bool isPdf;
   final Widget? cropControls;
   final PdfReadingView initial;
   final Future<void> Function(PdfReadingView) save;
@@ -134,6 +135,11 @@ class _PdfReadingControlsState extends State<PdfReadingControls> {
           }, _view.fit, (v) => _apply(_view.copyWith(fit: v, zoom: 1))),
         ),
       ]),
+      if (widget.isPdf)
+        PdfThemeControls(
+            theme: _view.theme,
+            onChanged:
+                _busy ? null : (theme) => _apply(_view.copyWith(theme: theme))),
       if (widget.cropControls != null)
         ReaderMenuGroup(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -187,6 +193,7 @@ class _PdfReadingControlsState extends State<PdfReadingControls> {
                     ? null
                     : () => _apply(PdfReadingView(
                         mode: _view.mode,
+                        theme: _view.theme,
                         enhancement: _view.enhancement,
                         display: _view.display)),
                 child: Text(text('恢复适屏', 'Reset view'))),
@@ -207,7 +214,7 @@ class _PdfReadingControlsState extends State<PdfReadingControls> {
               label: text('翻页方式', 'Page turning'),
               child: choices({
                 'single': text('单页', 'Single page'),
-                if (widget.showSpread) 'spread': text('双页并排', 'Two pages'),
+                if (widget.isPdf) 'spread': text('双页并排', 'Two pages'),
                 'scroll': text('连续卷轴', 'Continuous scroll')
               }, _view.mode, (v) => _apply(_view.copyWith(mode: v))),
             ),

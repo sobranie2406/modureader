@@ -1,3 +1,4 @@
+import { bindPdfBitmap } from './pdf-page-theme.js'
 import { adjacentPanel, readingRegions, layoutSignature, resolveReadingRegions } from './pdf-reading-layout.js'
 import { scrollPagePlan, scrollVisibleRegion, scrollSourcePoint } from './pdf-scroll-layout.js'
 import { PdfRenderBudget } from './pdf-render-budget.js'
@@ -180,6 +181,7 @@ export class PdfScrollReader {
                 top: `${e.crop.y * e.height}px`, width: `${e.crop.width * e.width}px`, height: `${e.crop.height * e.height}px`})
             await img.decode()
             if (this.destroyed || signal.aborted) throw new DOMException('Reader closed', 'AbortError')
+            bindPdfBitmap(img, e.crop)
             if (e.baseUrl) URL.revokeObjectURL(e.baseUrl)
             e.baseUrl = url; url = null
             e.baseKey = key
@@ -534,6 +536,7 @@ export class PdfScrollReader {
                 if (!active() || !this.entries.includes(e)) return
                 e.detail?.remove()
                 e.iframe.contentDocument.body.append(img); e.detail = img
+                bindPdfBitmap(img, region)
                 if (e.url) URL.revokeObjectURL(e.url)
                 e.url = url; url = null
                 e.detailKey = key

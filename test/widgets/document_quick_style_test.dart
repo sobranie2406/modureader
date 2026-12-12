@@ -361,6 +361,8 @@ void main() {
       final heading = tester.widget<Text>(find.text('Page'));
       expect(heading.style?.fontFamily, 'SourceHanSerif');
       expect(heading.style?.fontSize, 28);
+      expect(find.text('Reading theme'),
+          mode == DocumentReadingMode.pdf ? findsOneWidget : findsNothing);
       expect(heading.style?.fontWeight, FontWeight.bold);
       expect(find.byType(PdfReadingControls), findsOneWidget);
       await tester.tap(find.text('Page fit').first);

@@ -1,3 +1,4 @@
+import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/models/document_enhancement.dart';
 import 'package:modu_reader/models/document_display_options.dart';
 
@@ -7,10 +8,12 @@ class PdfReadingView {
       this.fit = 'screen',
       this.rotation = 0,
       this.mode = 'single',
+      this.theme = const PdfPageTheme(),
       this.display = const DocumentDisplayOptions(),
       this.enhancement = const DocumentEnhancement()});
   final DocumentEnhancement enhancement;
   final DocumentDisplayOptions display;
+  final PdfPageTheme theme;
   final double zoom;
   final String fit;
   final int rotation;
@@ -37,6 +40,7 @@ class PdfReadingView {
         fit: fit,
         rotation: rotation,
         mode: mode,
+        theme: PdfPageTheme.fromJson(json['theme']),
         display: DocumentDisplayOptions.fromJson(json['display']),
         enhancement: DocumentEnhancement.fromJson(json['enhancement']));
   }
@@ -46,6 +50,7 @@ class PdfReadingView {
           String? fit,
           int? rotation,
           String? mode,
+          PdfPageTheme? theme,
           DocumentDisplayOptions? display,
           DocumentEnhancement? enhancement}) =>
       PdfReadingView(
@@ -53,6 +58,7 @@ class PdfReadingView {
           fit: fit ?? this.fit,
           rotation: rotation ?? this.rotation,
           mode: mode ?? this.mode,
+          theme: theme ?? this.theme,
           display: display ?? this.display,
           enhancement: enhancement ?? this.enhancement);
 
@@ -62,6 +68,7 @@ class PdfReadingView {
         'rotation': rotation,
         'mode': mode,
         'display': display.toJson(),
+        'theme': theme.toJson(),
         if (enhancement.enabled || enhancement.paperMode != 'preserve')
           'enhancement': enhancement.toJson()
       };

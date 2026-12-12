@@ -1,3 +1,4 @@
+import {pdfThemeSource} from './fixtures/pdf-theme-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -19,6 +20,7 @@ const scrollLayout=uri((await source('pdf-scroll-layout')).replace("'./pdf-readi
 const {scrollPagePlan,scrollVisibleRegion,scrollSourcePoint}=await import(scrollLayout);
 const {PdfRenderBudget}=await import(uri(await source('pdf-render-budget')));
 const {PdfScrollReader}=await import(uri((await source('pdf-scroll-reader'))
+    .replace("'./pdf-page-theme.js'", JSON.stringify(pdfThemeSource))
     .replace("'./pdf-zoom-input.js'", JSON.stringify(uri(await source('pdf-zoom-input'))))
     .replace("'./pdf-render-budget.js'", JSON.stringify(uri(await source('pdf-render-budget'))))
     .replace("'./transient-scrollbar.js'", JSON.stringify(uri(await source('transient-scrollbar'))))

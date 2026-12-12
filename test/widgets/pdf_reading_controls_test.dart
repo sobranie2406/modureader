@@ -1,3 +1,7 @@
+import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/models/pdf_page_theme.dart';
+import 'package:modu_reader/models/theme_preset.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'dart:async';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/widgets/reading_page/reader_menu_group.dart';
@@ -35,6 +39,156 @@ void main() {
     expect(() => DocumentDisplayOptions.fromJson({'border': 'yes'}),
         throwsFormatException);
   });
+  testWidgets('PDF theme presets, custom colors, inversion and fit reset',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final saved = <PdfReadingView>[];
+    final night = Prefs().readingNightMode;
+    await tester.pumpWidget(MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: PdfReadingControls(
+                    isPdf: true,
+                    initial: const PdfReadingView(zoom: 2, mode: 'scroll'),
+                    save: (v) async => saved.add(v))))));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final item = find.text(label).last;
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(item));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('阅读主题');
+    for (final name in ['原色', '米黄', '护眼绿', '浅灰', '深灰', '纯黑', '自定义']) {
+      await tap(name);
+    }
+    expect(saved.map((v) => v.theme.preset), [
+      PdfThemePreset.original,
+      PdfThemePreset.sepia,
+      PdfThemePreset.green,
+      PdfThemePreset.gray,
+      PdfThemePreset.dark,
+      PdfThemePreset.black,
+      PdfThemePreset.custom
+    ]);
+    for (final pair in {'纸张颜色': 0xfef4de, '文字颜色': 0x333333}.entries) {
+      await tap(pair.key);
+      final picker = tester.widget<ColorPicker>(find.byType(ColorPicker));
+      expect(picker.enableAlpha, isFalse);
+      picker.onColorChanged(Color(0xff000000 | pair.value));
+      await tap(L10n.of(tester.element(find.byType(ColorPicker))).commonOk);
+    }
+    expect(saved.last.theme.paper, 0xfef4de);
+    expect(saved.last.theme.ink, 0x333333);
+    final prefs = Prefs();
+    final ink = builtInThemePresetById('ink')!;
+    await prefs.savePresetCanvasOverride(
+        ink,
+        Brightness.dark,
+        ink.canvasFor(Brightness.dark).copyWith(
+            background: const Color(0xff231917),
+            text: const Color(0xffeeddcc)));
+    await prefs.saveCustomThemePreset(const ThemePreset(
+        id: 'test-purple',
+        name: '我的淡紫',
+        nameEn: 'Own violet',
+        colorValue: 0xff774488));
+    final active = prefs.themePresetId;
+    final global = prefs.readTheme.toJson();
+    await tap('跟随阅读配色');
+    expect(saved.last.theme.preset, PdfThemePreset.reader);
+    await tap('默读主题');
+    expect(find.text('白天 · 晴空'), findsOneWidget);
+    await tap('深色');
+    await tap('水墨书香');
+    expect(saved.last.theme.preset, PdfThemePreset.modu);
+    expect(saved.last.theme.palette,
+        (id: 'ink', dark: true, paper: 0x231917, ink: 0xeeddcc));
+    expect(find.text('水墨书香 · 深色'), findsOneWidget);
+    await tap('默读主题');
+    await tap('浅色');
+    await tap('我的淡紫');
+    expect(saved.last.theme.palette?.id, 'test-purple');
+    await tap('Episteme Reader');
+    for (final name in [
+      '亮白',
+      '暗夜',
+      '暖黄',
+      '岩灰',
+      'OLED',
+      '自然白',
+      '细木纹',
+      '浅木色',
+      '灰染',
+      '织物',
+      '复古'
+    ]) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tap('岩灰');
+    expect(saved.last.theme.preset, PdfThemePreset.episteme);
+    expect(saved.last.theme.paper, 0x2e3440);
+    expect(saved.last.theme.ink, 0xeceff4);
+    await tap('Episteme Reader');
+    await tap('复古');
+    expect(saved.last.theme.paper, 0xf6ecd8);
+    expect(saved.last.theme.ink, 0x2f2118);
+    expect(prefs.themePresetId, active);
+    expect(prefs.readTheme.toJson(), global);
+    await tap('反色');
+    expect(saved.last.theme.palette, isNull);
+    await tap('反转亮度（sRGB 线性）');
+    await tap('保留彩色插图');
+    expect(saved.last.theme.preset, PdfThemePreset.reverse);
+    expect(saved.last.theme.inversion, PdfInversion.luma);
+    expect(saved.last.theme.preserveImages, isTrue);
+    expect(saved.last.zoom, 2);
+    await tap('旋屏');
+    await tap('恢复适屏');
+    expect(saved.last.zoom, 1);
+    expect(saved.last.mode, 'scroll');
+    expect(saved.last.theme.inversion, PdfInversion.luma);
+    expect(saved.last.theme.customPaper, 0xfef4de);
+    expect(Prefs().readingNightMode, night);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('PDF theme fits a narrow screen with enlarged text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                child: SingleChildScrollView(
+                    child: PdfReadingControls(
+                        initial: const PdfReadingView(),
+                        isPdf: true,
+                        save: (_) async {}))))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reading theme'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invert luma (symmetric)'), findsOneWidget);
+    final palettes = find.text('Modu themes');
+    await tester.ensureVisible(palettes);
+    await tester.pumpAndSettle();
+    await tester.tap(palettes);
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh green'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'more controls save display options and hide unavailable watermark action',
       (tester) async {
@@ -75,7 +229,7 @@ void main() {
             body: SingleChildScrollView(
                 child: PdfReadingControls(
                     initial: const PdfReadingView(),
-                    showSpread: true,
+                    isPdf: true,
                     save: (value) async => saved.add(value))))));
     await tester.tap(find.text('Page fit').first);
     await tester.pumpAndSettle();

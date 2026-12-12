@@ -1885,7 +1885,7 @@ const setStyle = (oldStyle) => {
   }
   applyVerticalPageChrome(reader.view.renderer, style)
   reader.view.renderer.setAttribute('background-color', style.backgroundColor)
-  reader.view.renderer.setPdfNightMode?.(style.readingNightMode === true)
+  reader.view.renderer.setPdfNightMode?.(style.readingNightMode === true, style.backgroundColor, style.fontColor)
   reader.view.renderer.setAttribute('bgimg-url', style.backgroundImage)
   reader.view.renderer.setAttribute('bgimg-blur', style.bgimgBlur ?? 0)
   reader.view.renderer.setAttribute('bgimg-opacity', style.bgimgOpacity ?? 1)

@@ -1,3 +1,4 @@
+import {pdfThemeSource} from './fixtures/pdf-theme-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -32,12 +33,14 @@ const scrollLayout = uri((await source('pdf-scroll-layout'))
     .replace("'./pdf-reading-viewport.js'", JSON.stringify(viewport))
     .replace("'./document-regions.js'", JSON.stringify(geometry)));
 const scrollReader = uri((await source('pdf-scroll-reader'))
+    .replace("'./pdf-page-theme.js'", JSON.stringify(pdfThemeSource))
     .replace("'./pdf-zoom-input.js'", JSON.stringify(uri(await source('pdf-zoom-input'))))
     .replace("'./pdf-render-budget.js'", JSON.stringify(uri(await source('pdf-render-budget'))))
     .replace("'./transient-scrollbar.js'", JSON.stringify(uri(await source('transient-scrollbar'))))
     .replace("'./pdf-reading-layout.js'", JSON.stringify(layout))
     .replace("'./pdf-scroll-layout.js'", JSON.stringify(scrollLayout)));
 await import(uri((await source('fixed-layout'))
+    .replace("'./pdf-page-theme.js'", JSON.stringify(pdfThemeSource))
     .replace("'./document-regions.js'", JSON.stringify(geometry))
     .replace("'./pdf-zoom-input.js'", JSON.stringify(uri(await source('pdf-zoom-input'))))
     .replace("'./pdf-render-budget.js'", JSON.stringify(uri(await source('pdf-render-budget'))))
@@ -1037,5 +1040,51 @@ test('two-finger gesture stays captured until both fingers lift; single finger s
         assert.equal(touch('touchstart',[[10,10]]),false);
         assert.equal(touch('touchend',[]),false);
         assert.equal(h.renderer.index,0);
+    } finally {h.close()}
+});
+
+test('PDF paper themes follow single, spread and scroll frames without replacing the raster or moving text', async () => {
+    const h = harness();
+    let renders = 0;
+    for (const section of h.renderer.book.sections) section.loadFrame = section.load;
+    h.source.render = async () => {renders++; return {blob: new Blob(['png'])}};
+    try {
+        await h.renderer.goTo({index: 0});
+        await h.renderer.setPdfLayout({version: 1, pages: {}}, true);
+        for (const mode of ['single', 'spread', 'scroll']) {
+            const view = {mode, zoom: 1.5, fit: 'width', rotation: 90};
+            await h.renderer.setPdfView(view);
+            const original = h.renderer.getContents();
+            const before = renders, location = h.renderer.pdfRegionLocation;
+            const theme = {preset: 'sepia', paper: 0xfff1d4, ink: 0x432f1c};
+            assert.equal(h.renderer.setPdfView({...view, theme}), true);
+            h.renderer.setPdfNightMode(true);
+            assert.equal(h.renderer.style.backgroundColor, 'rgb(255, 241, 212)');
+            for (const {doc} of original) {
+                assert.ok(h.renderer.getContents().some(c => c.doc === doc));
+                assert.equal(doc.querySelectorAll('#modu-pdf-paper').length, 1);
+                const matrix = doc.querySelector('feColorMatrix').getAttribute('values').split(' ').map(Number);
+                assert.equal(matrix.length, 20);
+                for (const [i, ink, paper] of [[0, 67, 255], [5, 47, 241], [10, 28, 212]]) {
+                    assert.equal(Math.round(matrix[i+4] * 255), ink);
+                    assert.equal(Math.round(matrix.slice(i, i+5).reduce((a,b) => a+b) * 255), paper);
+                }
+                const style = el => doc.defaultView.getComputedStyle(el);
+                assert.equal(style(doc.querySelector('img')).filter, 'url(#modu-pdf-paper)');
+                assert.equal(style(doc.querySelector('.textLayer')).filter, '');
+            }
+            assert.deepEqual(h.renderer.pdfRegionLocation, location);
+            assert.equal(renders, before);
+            h.renderer.setPdfView({...view, theme: {preset: 'reader'}});
+            h.renderer.setPdfNightMode(false, '#f3e9d6ff', '#332a1eff');
+            assert.equal(h.renderer.style.backgroundColor, 'rgb(243, 233, 214)');
+            h.renderer.setPdfNightMode(true, '#15120dff', '#ede4d3ff');
+            assert.equal(h.renderer.style.backgroundColor, 'rgb(21, 18, 13)');
+            assert.deepEqual(h.renderer.pdfRegionLocation, location);
+            assert.equal(renders, before);
+            h.renderer.setPdfView({...view, theme: {preset: 'original'}});
+            for (const {doc} of original) assert.equal(doc.querySelector('#modu-pdf-paper, #modu-pdf-night-mode'), null);
+            h.renderer.setPdfNightMode(false);
+        }
     } finally {h.close()}
 });
