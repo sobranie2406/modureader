@@ -7,6 +7,7 @@ import 'package:modu_reader/service/config/config_item.dart';
 import 'package:modu_reader/service/translate/translate_registry.dart';
 import 'package:modu_reader/service/translate/web_view.dart';
 import 'package:modu_reader/utils/log/common.dart';
+import 'package:modu_reader/widgets/reading_page/popup_output.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -176,7 +177,8 @@ abstract class TranslateServiceProvider {
           } else if (snapshot.hasError) {
             return Text('Error: ${snapshot.error}');
           } else if (snapshot.hasData) {
-            return Text(snapshot.data!);
+            return PopupOutput(
+                builder: (style) => Text(snapshot.data!, style: style));
           } else {
             return const Text('');
           }

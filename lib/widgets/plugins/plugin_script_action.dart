@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:modu_reader/widgets/reading_page/popup_output.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/dao/book.dart';
@@ -324,7 +325,9 @@ Future<void> runPluginAction(BuildContext context,
                   Expanded(
                       child: SingleChildScrollView(
                           padding: const EdgeInsets.all(16),
-                          child: SelectableText(text))),
+                          child: PopupOutput(
+                              builder: (style) =>
+                                  SelectableText(text, style: style)))),
                 ]));
     });
   } catch (error) {

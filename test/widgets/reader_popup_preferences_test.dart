@@ -1,3 +1,5 @@
+import 'package:modu_reader/models/popup_output_style.dart';
+import 'package:modu_reader/widgets/settings/popup_output_tile.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/ai_chat_display_mode.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -21,6 +23,54 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
+  });
+
+  testWidgets('popup output preview, cancel, save and reset are device-local',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    final prefs = Prefs();
+    prefs.setAiChatFontSizeFor('lookup.knowledge', 17);
+    await tester.pumpWidget(app(const PopupOutputTile()));
+    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byKey(const ValueKey('reader-popup-output')));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('思源宋体').last);
+    await tester.pumpAndSettle();
+    tester
+        .widget<Slider>(find.byKey(const ValueKey('popup-output-size')))
+        .onChanged!(22);
+    await tester.pump();
+    final preview =
+        tester.widget<Text>(find.byKey(const ValueKey('popup-output-preview')));
+    expect(preview.style!.fontFamily, 'SourceHanSerif');
+    expect(preview.style!.fontSize, 22);
+    expect(PopupOutputStyle.read().size, isNull);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    await prefs.initPrefs();
+    expect(PopupOutputStyle.read().size, 22);
+    expect(PopupOutputStyle.read().font, 'SourceHanSerifSC-Regular.otf');
+    expect(await prefs.buildPrefsBackupMap(),
+        isNot(contains(PopupOutputStyle.key)));
+    await open();
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(12);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(PopupOutputStyle.read().size, 22);
+    await open();
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(prefs.prefs.containsKey(PopupOutputStyle.key), isFalse);
+    expect(prefs.aiChatFontSizeFor('lookup.knowledge'), 17);
+    expect(tester.takeException(), isNull);
   });
 
   test('height defaults to 80, clamps and persists only on this device',

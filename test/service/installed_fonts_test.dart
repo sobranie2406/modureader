@@ -35,6 +35,8 @@ void main() {
           'bold': true,
           'italic': true,
         }));
+    await prefs.setString(
+        'readerPopupOutputStyle', jsonEncode({'font': filename, 'size': 20}));
     const classical = '{"font":"other.otf","size":30}';
     await prefs.setString('classicalTranslationTextStyle', classical);
     await prefs.setString(
@@ -64,6 +66,8 @@ void main() {
     expect(jsonDecode(prefs.getString('languageTranslationTextStyle')!),
         {'font': '', 'size': 24, 'bold': true, 'italic': true});
     expect(prefs.getString('classicalTranslationTextStyle'), classical);
+    expect(jsonDecode(prefs.getString('readerPopupOutputStyle')!),
+        {'font': '', 'size': 20});
     expect(jsonDecode(prefs.getString('documentTextStyles')!), {
       'a': {'font': '', 'size': 28, 'margin': 33},
       'b': {'font': 'other.otf', 'size': 16},

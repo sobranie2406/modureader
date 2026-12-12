@@ -5,6 +5,8 @@ import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
+import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'local_dictionary.dart';
 
 /// A per-window, loopback-only origin serving just one imported dictionary.
@@ -27,6 +29,21 @@ class DictionaryDocument {
     final document = DictionaryDocument._(server, store, entry);
     server.listen(document._serve);
     return document;
+  }
+
+  // Only the selected font is available at this document's private origin.
+  String? _font;
+  String? _fontRoute;
+
+  Uri? selectFont(String font) {
+    if (_font != font) {
+      _font = font;
+      _fontRoute = !font.contains(':') && isLocalFontFilename(font)
+          ? const Uuid().v4()
+          : null;
+    }
+    final route = _fontRoute;
+    return route == null ? null : uri.resolve(route);
   }
 
   bool allows(Uri? url) =>
@@ -67,6 +84,20 @@ class DictionaryDocument {
           'Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
       final name =
           dictionaryResourcePath(request.uri.path.substring(prefix.length));
+      if (name == _fontRoute && _fontRoute != null) {
+        final file = File(p.join(getFontDir().path, _font!));
+        if (await FileSystemEntity.type(file.path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          response.statusCode = HttpStatus.notFound;
+          return;
+        }
+        response.headers.set(HttpHeaders.contentTypeHeader,
+            file.path.toLowerCase().endsWith('.otf') ? 'font/otf' : 'font/ttf');
+        response.headers.set('Access-Control-Allow-Origin', '*');
+        response.contentLength = await file.length();
+        if (request.method == 'GET') await response.addStream(file.openRead());
+        return;
+      }
       List<int>? bytes;
       if (name == 'index.html') {
         response.headers.contentType = ContentType.html;

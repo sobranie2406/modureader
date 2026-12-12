@@ -10,12 +10,14 @@ class StyledMarkdown extends StatefulWidget {
   final String data;
   final bool selectable;
   final double? fontSize;
+  final String? fontFamily;
 
   const StyledMarkdown({
     super.key,
     required this.data,
     this.selectable = true,
     this.fontSize,
+    this.fontFamily,
   });
 
   @override
@@ -36,6 +38,7 @@ class _StyledMarkdownState extends State<StyledMarkdown> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data != widget.data ||
         oldWidget.fontSize != widget.fontSize ||
+        oldWidget.fontFamily != widget.fontFamily ||
         oldWidget.selectable != widget.selectable) {
       _cached = null;
     }
@@ -51,8 +54,8 @@ class _StyledMarkdownState extends State<StyledMarkdown> {
         : requestedSize.isFinite && requestedSize >= 10 && requestedSize <= 24
             ? requestedSize
             : 14.0;
-    final body = theme.textTheme.bodyMedium!
-        .copyWith(fontSize: baseFontSize, height: 1.5);
+    final body = theme.textTheme.bodyMedium!.copyWith(
+        fontSize: baseFontSize, fontFamily: widget.fontFamily, height: 1.5);
     Widget result = GptMarkdown(widget.data,
         followLinkColor: true,
         style: baseFontSize != null ? body : null,

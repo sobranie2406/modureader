@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/reading_page/popup_output.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/page/settings_page/dictionaries.dart';
@@ -364,23 +365,28 @@ class _DictionaryLookupState extends State<DictionaryLookup> {
                                   const SizedBox(height: 4),
                                   if (entry.html != null &&
                                       entry.dictionaryId != null)
-                                    DictionaryOriginal(
-                                        key: ObjectKey(entry),
-                                        store: store,
-                                        entry: entry)
-                                  else
+                                    PopupOutput(
+                                        builder: (style) => DictionaryOriginal(
+                                            outputStyle: style,
+                                            key: ObjectKey(entry),
+                                            store: store,
+                                            entry: entry))
+                                  else if (entry.definition.isEmpty)
                                     SelectableText(
-                                        entry.definition.isEmpty
-                                            ? ModuStrings.text(
-                                                context,
-                                                "此词条没有文字释义。",
-                                                "This entry has no text definition.")
-                                            : entry.dictionaryId != null
+                                        t('此词条没有文字释义。',
+                                            'This entry has no text definition.'),
+                                        style: const TextStyle(
+                                            fontSize: 14, height: 1.4))
+                                  else
+                                    PopupOutput(
+                                        builder: (style) => SelectableText(
+                                            entry.dictionaryId != null
                                                 ? compactDictionaryText(
                                                     entry.definition)
                                                 : entry.definition,
-                                        style: const TextStyle(
-                                            fontSize: 14, height: 1.4)),
+                                            style: style.copyWith(
+                                                fontSize: style.fontSize ?? 14,
+                                                height: 1.4))),
                                   const Divider(height: 12),
                                   Text(
                                       '${t('来源', 'Source')}：${entry.dictionary}${entry.sourceUri == null ? ' · ${t('本地导入', 'Imported locally')}' : ''}',

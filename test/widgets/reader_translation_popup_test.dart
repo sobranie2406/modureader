@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/service/translate/ai.dart';
@@ -80,6 +81,29 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('translation output keeps source text and toggle unchanged',
+      (tester) async {
+    await tester.pumpWidget(app(ReaderPopup(
+        child: TranslationMenu(
+            content: '原文',
+            resultBuilder: (_, __) => TranslateService.microsoftFree.provider
+                .convertStreamToWidget(Stream.value('译文结果'))))));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final source = find.byKey(const ValueKey('selection-translation-source'));
+    final bounds = tester.getRect(source);
+    final toggle = tester.getRect(find.text('展开原文'));
+    await const PopupOutputStyle(font: 'device:Georgia', size: 22).save();
+    await tester.pumpAndSettle();
+    final style = tester.widget<Text>(find.text('译文结果')).style!;
+    expect(style.fontSize, 22);
+    expect(style.fontFamily, 'Georgia');
+    expect(tester.getRect(source), bounds);
+    expect(tester.getRect(find.text('展开原文')), toggle);
+    expect(tester.widget<Text>(source).style!.fontSize, 16);
+  });
 
   testWidgets(
       'long translation scrolls in one viewport and close remains visible',

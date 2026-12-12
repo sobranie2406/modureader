@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -477,6 +478,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     unawaited(chat.streams.last.close());
   });
+
+  for (final popup in [true, false]) {
+    testWidgets(
+        'popup output affects AI replies without restarting the chat, popup=$popup',
+        (tester) async {
+      await mount(tester, immediate: true, popup: popup, inlineResults: !popup);
+      chat.emit('这是回复');
+      await tester.pumpAndSettle();
+      StyledMarkdown reply() => tester.widget<StyledMarkdown>(find
+          .byWidgetPredicate((w) => w is StyledMarkdown && w.data == '这是回复'));
+      final original = reply().fontSize;
+      final input = find.byKey(const ValueKey('ai-message-input'));
+      final inputStyle = tester.widget<TextField>(input).style;
+      await const PopupOutputStyle(font: 'device:Georgia', size: 21).save();
+      await tester.pumpAndSettle();
+      expect(reply().fontSize, 21);
+      expect(reply().fontFamily, 'Georgia');
+      expect(tester.widget<TextField>(input).style, inputStyle);
+      if (popup) {
+        await tester.tap(find.byKey(const ValueKey('ai-chat-options')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('弹窗输出字体与字号'));
+        await tester.pumpAndSettle();
+        expect(
+            tester
+                .widget<Slider>(find.byKey(const ValueKey('popup-output-size')))
+                .value,
+            21);
+        await tester.tap(find.text('恢复默认'));
+      } else {
+        await const PopupOutputStyle().save();
+      }
+      await tester.pumpAndSettle();
+      expect(reply().fontSize, original);
+      expect(reply().fontFamily, isNull);
+      expect(chat.requests, hasLength(1));
+      await chat.streams.last.close();
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('selection answer completion returns to its first paragraph',
       (tester) async {

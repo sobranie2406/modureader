@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/reading_page/popup_output.dart';
 import 'package:modu_reader/widgets/reading_page/reader_menu_appearance.dart';
 import 'dart:async';
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -505,7 +506,9 @@ class _EncyclopediaState extends State<_Encyclopedia> {
                   : t('未找到匹配词条。', 'No matching entry.')),
             for (final hit in result?.hits ?? <DictionarySearchHit>[]) ...[
               Text(hit.title, style: Theme.of(context).textTheme.titleMedium),
-              SelectableText(hit.snippet),
+              PopupOutput(
+                  builder: (style) =>
+                      SelectableText(hit.snippet, style: style)),
               Text(t('来源：维基百科贡献者 · 摘录',
                   'Source: Wikipedia contributors · excerpt')),
               Wrap(children: [

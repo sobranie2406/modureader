@@ -39,7 +39,7 @@
 
 ![综合查词。选中 attention，在同一窗口对照词典释义、翻译和 AI 对原句的解释。](docs/images/showcase/v1.3.0/unified-query-zh.webp)
 
-<p align="center">选词看释义、查百科、对照翻译和 AI 解释。<br>导入 MDX 或 StarDict 词典，离线也能查。</p>
+<p align="center">选词看释义、查百科、对照翻译和 AI 解释。<br>导入 MDX 或 StarDict 词典，离线也能查。可单独调整弹窗结果的字体和字号。</p>
 
 <a id="notes"></a>
 

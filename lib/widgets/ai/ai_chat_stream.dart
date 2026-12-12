@@ -1,3 +1,5 @@
+import 'package:modu_reader/widgets/reading_page/popup_output.dart';
+import 'package:modu_reader/widgets/settings/popup_output_tile.dart';
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
 import 'package:modu_reader/widgets/reading_page/adjustable_reader_popup.dart';
 import 'package:modu_reader/widgets/reading_page/reader_menu_appearance.dart';
@@ -204,6 +206,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
   bool get _compactPopup =>
       context.findAncestorWidgetOfExactType<ReaderPopup>() != null ||
       context.findAncestorWidgetOfExactType<AdjustableReaderPopup>() != null;
+
+  bool get _usesPopupOutput => widget.embedded || _compactPopup;
 
   double _fontSize = 14.0;
   String? _readerSourceText;
@@ -1037,47 +1041,54 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                 screen: _draftScreen,
                 legacyDefault: widget.initialDraftOnly),
           ),
-        PopupMenuItem(
-          enabled: false,
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: StatefulBuilder(
-            builder: (context, setMenuState) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    L10n.of(context).aiChatFontSize,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        '${_fontSize.round()}',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: _fontSize,
-                          min: 10.0,
-                          max: 24.0,
-                          divisions: 14,
-                          onChanged: (value) {
-                            setMenuState(() {});
-                            setState(() {
-                              _fontSize = value;
-                            });
-                            Prefs().setAiChatFontSizeFor(_draftScreen, value);
-                          },
+        if (_usesPopupOutput)
+          PopupMenuItem(
+            onTap: () => showPopupOutputSettings(context),
+            child: Text(ModuStrings.text(
+                context, '弹窗输出字体与字号', 'Popup result font and size')),
+          )
+        else
+          PopupMenuItem(
+            enabled: false,
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: StatefulBuilder(
+              builder: (context, setMenuState) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      L10n.of(context).aiChatFontSize,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Row(
+                      children: [
+                        Text(
+                          '${_fontSize.round()}',
+                          style: Theme.of(context).textTheme.bodyMedium,
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
+                        Expanded(
+                          child: Slider(
+                            value: _fontSize,
+                            min: 10.0,
+                            max: 24.0,
+                            divisions: 14,
+                            onChanged: (value) {
+                              setMenuState(() {});
+                              setState(() {
+                                _fontSize = value;
+                              });
+                              Prefs().setAiChatFontSizeFor(_draftScreen, value);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
       ],
     );
   }
@@ -1749,11 +1760,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
 
     final reasoningWidgets = _buildTimelineWidgets(
       parsed.reasoningTimeline,
-      fontSize: (_fontSize - 1).clamp(10.0, 24.0).toDouble(),
+      reasoning: true,
     );
     final answerWidgets = _buildTimelineWidgets(
       parsed.answerTimeline,
-      fontSize: _fontSize,
       replyStartKey: replyStartKey,
     );
     final hasReply = visibleAnswerTimeline(parsed.answerTimeline).any((entry) =>
@@ -1784,7 +1794,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
 
   List<Widget> _buildTimelineWidgets(
     List<ParsedReasoningEntry> timeline, {
-    required double fontSize,
+    bool reasoning = false,
     GlobalKey? replyStartKey,
   }) {
     timeline = visibleAnswerTimeline(timeline);
@@ -1795,14 +1805,20 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
       switch (entry.type) {
         case ParsedReasoningEntryType.reply:
           if (entry.text != null && entry.text!.trim().isNotEmpty) {
-            widgets.add(
-              StyledMarkdown(
-                key: firstReply ? replyStartKey : null,
+            final key = firstReply ? replyStartKey : null;
+            Widget reply(TextStyle style) {
+              final size = style.fontSize ?? _fontSize;
+              return StyledMarkdown(
+                key: key,
                 data: entry.text!,
-                selectable: true,
-                fontSize: fontSize,
-              ),
-            );
+                fontFamily: style.fontFamily,
+                fontSize: reasoning ? (size - 1).clamp(10.0, 24.0) : size,
+              );
+            }
+
+            widgets.add(_usesPopupOutput
+                ? PopupOutput(builder: reply)
+                : reply(const TextStyle()));
             firstReply = false;
           }
           break;

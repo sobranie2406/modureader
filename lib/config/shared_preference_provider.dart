@@ -114,6 +114,7 @@ const Set<String> _prefsImportSkipKeys = {
   'appBrightnessLevel',
   'appBrightnessFollowSystem',
   'readerPopupMaxHeightPercent',
+  'readerPopupOutputStyle',
   'readerMenuOpacityPercent',
   'iapPurchaseStatus',
   'iapLastCheckTime',
@@ -166,6 +167,7 @@ const Set<String> _prefsExportSkipKeys = {
   'appBrightnessLevel',
   'appBrightnessFollowSystem',
   'readerPopupMaxHeightPercent',
+  'readerPopupOutputStyle',
   'readerMenuOpacityPercent',
   // The encryption password must remain local and must not be copied into an
   // app backup or uploaded alongside the encrypted payload.

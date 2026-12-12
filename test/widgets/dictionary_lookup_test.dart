@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/selection_toolbar.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -120,6 +121,47 @@ void main() {
     await Prefs().initPrefs();
     await L10n.delegate.load(const Locale('zh'));
   });
+  testWidgets(
+      'only definition changes, leaving the input, header and controls in place',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final store = FakeDictionaries()
+      ..items.add(const LocalDictionary('other', '第二词典', 'MDX', 1, true))
+      ..delayed = (Completer<List<DictionaryEntry>>()
+        ..complete([
+          const DictionaryEntry('本地词典', '中国', 'China', dictionaryId: 'one')
+        ]));
+    await tester.pumpWidget(app(DictionaryLookup(word: '中国', store: store)));
+    await tester.pumpAndSettle();
+    final controls = [
+      find.text('字典查询'),
+      find.byType(TextField),
+      find.byIcon(Icons.settings_outlined),
+      find.byIcon(Icons.close),
+      find.text('查询字典（可单选或多选）'),
+      find.text('第二词典 · 无条目')
+    ];
+    final bounds = controls.map(tester.getRect).toList();
+    TextStyle definition() => tester
+        .widget<SelectableText>(find.byWidgetPredicate(
+            (widget) => widget is SelectableText && widget.data == 'China'))
+        .style!;
+    expect(definition().fontSize, 14);
+    await const PopupOutputStyle(font: 'SourceHanSerifSC-Regular.otf', size: 24)
+        .save();
+    await tester.pumpAndSettle();
+    expect(definition().fontSize, 24);
+    expect(definition().fontFamily, 'SourceHanSerif');
+    expect(controls.map(tester.getRect).toList(), bounds);
+    await const PopupOutputStyle().save();
+    await tester.pumpAndSettle();
+    expect(definition().fontSize, 14);
+    expect(definition().fontFamily, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('local dictionary selection can choose one or many with sources',
       (tester) async {
     final store = FakeDictionaries()

@@ -39,7 +39,7 @@
 
 ![Looking up attention shows a definition, a translation and an explanation of the phrase in context.](docs/images/showcase/v1.3.0/unified-query-en.webp)
 
-<p align="center">Select a word to compare definitions, encyclopedia entries, translations and AI explanations.<br>Import an MDX or StarDict dictionary for offline lookup.</p>
+<p align="center">Select a word to compare definitions, encyclopedia entries, translations and AI explanations.<br>Import an MDX or StarDict dictionary for offline lookup. Choose a font and size for popup results.</p>
 
 <a id="notes"></a>
 

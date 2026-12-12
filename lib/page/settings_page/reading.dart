@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:modu_reader/widgets/settings/popup_output_tile.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -83,8 +84,11 @@ class _ReadingSettingsState extends ConsumerState<ReadingSettings> {
       ),
       SettingsSection.content(
         title: Text(ModuStrings.text(context, '阅读弹出菜单', 'Reader popups')),
-        child: const Column(
-            children: [ReaderPopupHeightTile(), ReaderMenuOpacityTile()]),
+        child: const Column(children: [
+          ReaderPopupHeightTile(),
+          ReaderMenuOpacityTile(),
+          PopupOutputTile()
+        ]),
       ),
       SettingsSection.content(
         title: Text(ModuStrings.text(context, '阅读顶部菜单', 'Reader top toolbar')),

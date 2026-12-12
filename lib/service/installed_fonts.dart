@@ -76,6 +76,7 @@ Future<Set<String>> removeInstalledFont(String filename,
     'excerptShareFont',
     'languageTranslationTextStyle',
     'classicalTranslationTextStyle',
+    'readerPopupOutputStyle',
     'documentTextStyles',
     'readingInfo',
     ...prefs
@@ -108,7 +109,8 @@ Future<Set<String>> removeInstalledFont(String filename,
       if (changed) updates[key] = jsonEncode(decoded);
     } else if (key == 'documentTextStyles' || key == 'readingInfo') {
       if (clearSectionFonts(decoded)) updates[key] = jsonEncode(decoded);
-    } else if (key.endsWith('TranslationTextStyle')) {
+    } else if (key == 'readerPopupOutputStyle' ||
+        key.endsWith('TranslationTextStyle')) {
       if (decoded['font'] == filename) {
         updates[key] = jsonEncode({...decoded, 'font': ''});
       }

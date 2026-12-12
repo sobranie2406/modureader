@@ -1,6 +1,9 @@
 import 'package:modu_reader/widgets/reading_page/reader_web_brightness.dart';
 import 'package:modu_reader/widgets/webview/webview_hit_region.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:modu_reader/models/font_model.dart';
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/utils/webView/web_scrollbar.dart';
 
 import 'package:modu_reader/page/home_page.dart' show webViewEnvironment;
@@ -15,7 +18,11 @@ import 'dictionary_common.dart';
 /// Inline original content, isolated from the reader and its application bridge.
 class DictionaryOriginal extends StatefulWidget {
   const DictionaryOriginal(
-      {super.key, required this.store, required this.entry});
+      {super.key,
+      required this.store,
+      required this.entry,
+      this.outputStyle = const TextStyle()});
+  final TextStyle outputStyle;
   final LocalDictionaryStore store;
   final DictionaryEntry entry;
   @override
@@ -29,6 +36,7 @@ class _DictionaryOriginalState extends State<DictionaryOriginal> {
   bool failed = false, measuring = false;
   double height = 48;
   double fontSize = 14;
+  String outputCss = '';
   late final _webBrightness = ReaderWebBrightness((script) async {
     await controller?.evaluateJavascript(source: script);
   });
@@ -42,11 +50,41 @@ class _DictionaryOriginalState extends State<DictionaryOriginal> {
     _open();
   }
 
+  void _updateText() {
+    final style = widget.outputStyle;
+    fontSize = MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14);
+    final font = PopupOutputStyle.read().font;
+    final url = document?.selectFont(font);
+    final device = FontModel.deviceFamily(font);
+    final family = url != null
+        ? 'ModuPopupFont'
+        : device == null
+            ? null
+            : jsonEncode(device);
+    outputCss = [
+      if (url != null)
+        '@font-face{font-family:ModuPopupFont;src:url("$url");font-display:swap}',
+      if (family != null)
+        'body,body :is(p,span,div,li,dd,dt,td,font,blockquote){font-family:$family,sans-serif!important}',
+      if (style.fontSize != null)
+        'body{font-size:${fontSize}px!important}body :is(p,span,div,li,dd,dt,td,font,blockquote){font-size:inherit!important}',
+    ].join();
+  }
+
+  @override
+  void didUpdateWidget(DictionaryOriginal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.outputStyle != oldWidget.outputStyle) {
+      _updateText();
+      unawaited(_measure());
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _webBrightness.bind(context);
-    fontSize = MediaQuery.textScalerOf(context).scale(14);
+    _updateText();
     foreground = (Theme.of(context).colorScheme.onSurface.toARGB32() & 0xffffff)
         .toRadixString(16)
         .padLeft(6, '0');
@@ -65,6 +103,7 @@ class _DictionaryOriginalState extends State<DictionaryOriginal> {
         return;
       }
       setState(() => document = result);
+      _updateText();
     } catch (_) {
       if (mounted) setState(() => failed = true);
     }
@@ -78,6 +117,14 @@ class _DictionaryOriginalState extends State<DictionaryOriginal> {
         (() => {
           const b = document.body;
           if (!b) return 0;
+          const css = ${jsonEncode(outputCss)};
+          let style = document.head.querySelector('style[data-modu-popup]');
+          if (!style && css) {
+            style = document.createElement('style');
+            style.setAttribute('data-modu-popup', '');
+            document.head.append(style);
+          }
+          if (style && style.textContent !== css) style.textContent = css;
           b.style.fontSize = '${fontSize}px';
           b.style.color = '#$foreground';
           return Math.ceil(Math.max(b.getBoundingClientRect().height, b.scrollHeight));
@@ -111,7 +158,8 @@ class _DictionaryOriginalState extends State<DictionaryOriginal> {
                 'Original unavailable; showing text.'),
             style: Theme.of(context).textTheme.bodySmall),
         SelectableText(compactDictionaryText(widget.entry.definition),
-            style: const TextStyle(fontSize: 14, height: 1.4)),
+            style: widget.outputStyle.copyWith(
+                fontSize: widget.outputStyle.fontSize ?? 14, height: 1.4)),
       ]);
     }
     if (document == null) {
