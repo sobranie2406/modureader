@@ -1,5 +1,7 @@
 # Testing policy and historical evidence
 
+For local test commands and the current CI workflow, see [Development and release checks](development/build-and-release.md).
+
 > Current testing policy applies to 1.2.0. Historical records below concern the pre-public-Beta baseline and 0.1.0-beta.1 checks stated there; they are not certification of the latest 1.2.0 release. See the [documentation index](README.md).
 
 ## Current testing policy for 1.2.0

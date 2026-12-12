@@ -53,7 +53,7 @@ class SubsetReleaseTest(unittest.TestCase):
             root = Path(tmp)
             (root / workflow).parent.mkdir(parents=True)
             (root / workflow).write_text(current)
-            (root / 'previous').write_text(current.replace(step, ''))
+            (root / 'previous').write_text(current)
             (root / 'gh').write_text('''#!/bin/bash
 if [[ "$2" == */compare/* ]]; then echo ahead; else
   echo '{"path":".github/workflows/build.yaml","head_repository":{"full_name":"demo/modu"},"head_branch":"release/test","event":"workflow_dispatch","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
@@ -82,7 +82,7 @@ esac
             self.assertEqual(result.returncode, 0, result.stderr)
             for changed in ('ios/Podfile', 'macos/Podfile', 'lib/main.dart', 'pubspec.yaml'):
                 self.assertNotEqual(verify(changed).returncode, 0)
-            for job in ('desktop', 'ios', 'android'):
+            for job in ('targets', 'prepare', 'desktop', 'ios', 'android'):
                 (root / workflow).write_text(current.replace(f'\n  {job}:\n', f'\n  {job}:\n    name: changed\n'))
                 self.assertNotEqual(verify().returncode, 0)
 

@@ -56,15 +56,9 @@ def workflow_jobs(text):
 path = '.github/workflows/build.yaml'
 previous = workflow_jobs(subprocess.check_output(['git', 'show', f'{sys.argv[1]}:{path}'], text=True))
 current = workflow_jobs(Path(path).read_text())
-checked = ['desktop', 'android', 'models', 'quality']
+checked = ['targets', 'prepare', 'desktop', 'android', 'models', 'quality']
 if sys.argv[2] == 'windows':
     checked.append('ios')
-    # Only the new Windows-only setup step may differ in the shared desktop job.
-    setup = """      - if: matrix.platform == 'windows'
-        run: bash scripts/release/ensure-windows-unzip.sh
-"""
-    if setup not in previous['desktop']:
-        current['desktop'] = current['desktop'].replace(setup, '', 1)
 for job in checked:
     if previous[job] != current[job]:
         sys.exit(f'Previous packages cannot be reused after changing the {job} job')

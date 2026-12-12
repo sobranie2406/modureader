@@ -1,0 +1,62 @@
+name: Generate shared sources
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        type: string
+        default: ''
+    outputs:
+      revision:
+        value: ${{ jobs.generate.outputs.revision }}
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      revision: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
+          persist-credentials: false
+      - id: sdk
+        run: echo "version=$(tr -d '[:space:]' < .github/flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.sdk.outputs.version }}
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: assets/foliate-js/package-lock.json
+      - name: Generate portable Dart and reader files once
+        run: |
+          flutter pub get
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          npm ci --prefix assets/foliate-js
+          (cd assets/foliate-js && node node_modules/webpack-cli/bin/cli.js --config webpack.config.js)
+          git diff --exit-code -- pubspec.lock
+          test -s lib/gen/assets.gen.dart
+          test -s lib/l10n/generated/L10n.dart
+          test -s assets/foliate-js/dist/bundle.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-${{ steps.checkout.outputs.commit }}
+          path: |
+            lib/**/*.g.dart
+            !lib/l10n/modu_catalogs.g.dart
+            lib/**/*.freezed.dart
+            lib/gen/*.gen.dart
+            lib/l10n/generated/*.dart
+            assets/foliate-js/dist/
+          if-no-files-found: error
+          retention-days: 14

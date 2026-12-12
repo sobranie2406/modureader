@@ -4,6 +4,8 @@ Single-edition guide in English. Prepared for stable **1.3.10+10182**, 2026-11-1
 
 Modu is an independently modified derivative of Anx Reader (MIT) and ReadAny (GPL-3.0-or-later). Packages retain licenses; each release links its corresponding source, NOTICE and attribution. No separate notices ZIP is distributed.
 
+See [Development and release checks](development/build-and-release.md) for the current build graph, SDK verification and retry rules.
+
 ## Build toolchain
 
 Use the SDK pinned in [.github/flutter-version](../.github/flutter-version): Flutter 3.47.2 for 1.3.10. Run flutter pub get, flutter gen-l10n and build_runner before building. CI uses native platform runners. Windows ARM64 applies scripts/release/windows-arm64-sdk.mjs to accommodate host identification in the CI SDK, then verifies output PE architecture.

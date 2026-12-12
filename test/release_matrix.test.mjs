@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectTargets} from '../scripts/release/matrix.mjs';
+import {selectTargets, validateRelease} from '../scripts/release/matrix.mjs';
 
 test('Android and Harmony beta builds exclude every other platform', () => {
   assert.deepEqual(selectTargets('android,harmony'), {
@@ -26,4 +26,18 @@ test('Linux x64 has one Debian build and one AppImage built on the Ubuntu baseli
     ['debian:trixie', false],
     ['ubuntu:24.04', true],
   ]);
+});
+
+test('reject a partial stable release and a mismatched version before compiling', () => {
+  assert.throws(() => validateRelease('v1.3.16', '1.3.16', 'ios', ''));
+  assert.throws(() => validateRelease('v1.3.16', '1.3.15', 'all', ''));
+  validateRelease('v1.3.16', '1.3.16', 'all', '');
+  validateRelease('v1.3.16', '1.3.16', 'windows-x64,windows-arm64,harmony', '123');
+  validateRelease('v1.3.16-beta.1', '1.3.16-beta.1', 'android', '');
+  validateRelease('', '1.3.16', 'linux-x64', '');
+});
+
+test('only native model test hosts download desktop fixtures', () => {
+  const hosts = selectTargets('all').desktop.filter(t => t.model_test);
+  assert.deepEqual(hosts.map(t => t.platform + '-' + t.arch).sort(), ['macos-arm64', 'windows-x64']);
 });

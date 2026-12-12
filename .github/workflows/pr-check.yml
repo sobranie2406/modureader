@@ -2,6 +2,10 @@ name: PR Check
 
 on:
   workflow_call:
+    inputs:
+      prepared:
+        type: boolean
+        default: false
   pull_request: {}
   workflow_dispatch:
     inputs:
@@ -15,82 +19,66 @@ permissions:
 
 concurrency:
   group: pr-check-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  prepare:
+    if: inputs.prepared != true
+    uses: ./.github/workflows/prepare-sources.yml
+    with:
+      pr_number: ${{ inputs.pr_number || '' }}
+
   test:
-    name: Flutter Test
-    runs-on: ubuntu-latest
-
+    name: Flutter Test ${{ matrix.shard }}
+    needs: prepare
+    if: >-
+      always() && !cancelled() &&
+      (inputs.prepared == true || needs.prepare.result == 'success')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Read Flutter version
-        id: flutter_version
-        run: |
-          VERSION=$(tr -d '[:space:]' < .github/flutter-version)
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "Flutter version: ${VERSION}"
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.revision || github.sha }}
+          persist-credentials: false
+      - id: sdk
+        run: echo "version=$(tr -d '[:space:]' < .github/flutter-version)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: ${{ steps.flutter_version.outputs.version }}
+          flutter-version: ${{ steps.sdk.outputs.version }}
           cache: true
-
-      - name: Verify Flutter version
-        run: flutter --version | grep "Flutter ${{ steps.flutter_version.outputs.version }}"
-
-      - name: Checkout pull request
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number != '' }}
-        uses: actions/checkout@v4
-        with:
-          ref: refs/pull/${{ inputs.pr_number }}/merge
-
-      - name: Get dependencies
+      - name: Resolve host dependencies
         run: |
-          flutter --version
+          flutter --version | grep "Flutter ${{ steps.sdk.outputs.version }}"
           flutter pub get
-
-      - name: Generate localization
-        run: flutter gen-l10n
-
-      - name: Generate code
-        run: dart run build_runner build --delete-conflicting-outputs
-
+          git diff --exit-code -- pubspec.lock
+      - uses: actions/download-artifact@v8
+        with:
+          name: generated-${{ needs.prepare.outputs.revision || github.sha }}
+          digest-mismatch: error
       - name: Run analyzer
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Run tests
-        run: flutter test
-
+        if: matrix.shard == 0
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+      - name: Run Flutter test shard
+        run: python3 scripts/testing/flutter_shard.py ${{ matrix.shard }} ${{ strategy.job-total }}
       - name: Native inference worker lifecycle regression
+        if: matrix.shard == 1
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pthread test/native/OnnxSerialWorkerTest.cpp -o "$RUNNER_TEMP/modu-onnx-worker-test"
           "$RUNNER_TEMP/modu-onnx-worker-test"
-          python3 -m unittest discover -s test -p 'windows_onnx_worker_test.py' -v
-
-      - name: Release architecture validation tests
-        run: python3 -m unittest discover -s test -p 'release_package_test.py' -v
-
-      - name: Windows activation focus regression
-        run: python3 -m unittest discover -s test -p 'windows_activation_focus_test.py' -v
-
-      - name: Update manifest and model mirror validation
-        run: |
-          python3 -m unittest discover -s test -p 'update_manifest_test.py' -v
-          python3 -m unittest discover -s test -p 'model_mirror_test.py' -v
-
-      - name: Project documentation and identity checks
-        run: python3 -m unittest discover -s test -p '*_test.py' -v
-
+      - name: Run all Python checks once
+        if: matrix.shard == 1
+        run: python3 -m unittest discover -s test -p '*_test.py'
       - uses: actions/setup-node@v4
+        if: matrix.shard == 1
         with:
           node-version: '22'
-
       - name: Reader JavaScript regression tests
+        if: matrix.shard == 1
         run: |
           node --test test/release_matrix.test.mjs
           npm install --prefix "$RUNNER_TEMP/modu-js-tests" jsdom@26.1.0 acorn@8.15.0
