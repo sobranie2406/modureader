@@ -53,6 +53,14 @@ The historical GitHub cleanup scope covers releases/assets through 1.0.9, preser
 
 The manifest retains GitHub's `tag_name`, `draft`, `prerelease`, `body`, `assets` and original GitHub download URLs. The client derives the Gitee URLs itself; the manifest cannot choose arbitrary download hosts. The generator accepts the ten supported update packages for 1.3.14 and later and omits tokens, upload URLs and other API fields. It can also regenerate manifests from earlier stable releases.
 
+## Reusable verification commands
+
+For a stable release from 1.3.14 onward, set `TAG` to the release tag, `SHA` to the full commit from the verified package run and `DIR` to a local folder dedicated to that release. Use Python 3.12+ and Git. Each command verifies the remote tag. These commands only read remote data.
+
+1. After publication on GitHub, run `python3 scripts/release/verify_mirror.py github "$TAG" "$SHA" "$DIR"`. The command downloads four installers at a time into `$DIR/assets/` and checks their digests. It verifies existing originals before reusing them and stops on a mismatch. Use an empty folder for a fresh public download check.
+2. After uploading those installers to Gitee, run `python3 scripts/release/verify_mirror.py gitee "$TAG" "$SHA" "$DIR"`. It checks the title, notes, links and local originals, then streams and hashes all public mirror downloads. Only a successful check writes `$DIR/latest.json`. If this run fails, leave the public manifest unchanged.
+3. After committing the verified manifest on Gitee, run `python3 scripts/release/verify_mirror.py manifest "$TAG" "$SHA" "$DIR"`. It checks the exact public URL used by the app. If a CDN still serves the previous version, wait for its cache to expire and repeat this last command.
+
 ## Fallback and integrity
 
 - GitHub checking has a 12-second overall limit. Success avoids requesting the mirror. DNS errors, resets, timeouts, TLS/certificate failures and HTTP request errors, including 401, 403, 404, 407, 429 and 5xx, trigger an eight-second Gitee check. HTTPS certificate verification remains enabled. If both checks fail, the app reports failure rather than claiming to be current.

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def validate(directory, tag, include_harmony=False, targets='all'):
+def installer_names(tag, include_harmony=False, targets='all'):
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?', tag):
         raise ValueError('Invalid version tag')
     version = tag[1:]
@@ -27,6 +27,11 @@ def validate(directory, tag, include_harmony=False, targets='all'):
     expected = set().union(*(packages[t] for t in selected))
     if 'linux-x64' in selected:
         expected.add(f'Modu-{version}-linux-x64.AppImage')
+    return expected
+
+
+def validate(directory, tag, include_harmony=False, targets='all'):
+    expected = installer_names(tag, include_harmony, targets)
     files = {p.name for p in Path(directory).iterdir() if p.is_file()}
     complete = expected | {name + '.sha256' for name in expected}
     if files != complete:
