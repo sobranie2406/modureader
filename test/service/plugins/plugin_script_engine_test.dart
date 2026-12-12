@@ -471,6 +471,29 @@ void main() {
     expect(navigation, NavigationActionPolicy.CANCEL);
   });
 
+  test('Android can load only the empty bootstrap placeholder at startup',
+      () async {
+    final view = await start();
+    const placeholder = 'data:text/html;charset=utf-8;base64,';
+    FutureOr<WebResourceResponse?> intercept(
+            {String url = placeholder,
+            bool? main = true,
+            String? method = 'GET'}) =>
+        view.params.shouldInterceptRequest!(
+            view.controller,
+            WebResourceRequest(
+                url: WebUri(url), isForMainFrame: main, method: method));
+
+    expect(await intercept(), isNull);
+    expect((await intercept(url: '${placeholder}SGVsbG8='))!.statusCode, 403);
+    expect((await intercept(main: false))!.statusCode, 403);
+    expect((await intercept(main: null))!.statusCode, 403);
+    expect((await intercept(method: 'POST'))!.statusCode, 403);
+    expect((await intercept(method: null))!.statusCode, 403);
+    view.loadStop();
+    expect((await intercept())!.statusCode, 403);
+  });
+
   test('only the exact initial main document is served from memory', () async {
     final view = await start();
     final url = view.params.initialData!.baseUrl!;

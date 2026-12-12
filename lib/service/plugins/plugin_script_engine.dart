@@ -153,7 +153,15 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
           ? NavigationActionPolicy.ALLOW
           : NavigationActionPolicy.CANCEL,
       shouldInterceptRequest: (_, request) async {
-        // Some Android providers request the in-memory document through this hook.
+        // Android loadDataWithBaseURL reports an empty placeholder here. Let
+        // WebView use initialData, never a data URL carrying its own payload.
+        if (!_disposed &&
+            !_started &&
+            request.isForMainFrame == true &&
+            request.method == 'GET' &&
+            request.url.rawValue == 'data:text/html;charset=utf-8;base64,') {
+          return null;
+        }
         if (!_disposed &&
             !_started &&
             request.isForMainFrame != false &&

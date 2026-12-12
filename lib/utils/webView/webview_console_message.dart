@@ -54,6 +54,12 @@ void handleWebviewVersion(String message) {
   }
 }
 
+// Android WebView reports this even for script-free book frames.
+final _bookFrameScriptBlocked = RegExp(
+  r"^Blocked script execution in 'blob:http://127\.0\.0\.1:\d{1,5}/[0-9a-f-]{36}' "
+  r"because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$",
+);
+
 void webviewConsoleMessage(
   InAppWebViewController controller,
   ConsoleMessage consoleMessage,
@@ -73,6 +79,10 @@ void webviewConsoleMessage(
   } else if (consoleMessage.messageLevel == ConsoleMessageLevel.WARNING) {
     AnxLog.warning('Webview: ${consoleMessage.message}');
   } else if (consoleMessage.messageLevel == ConsoleMessageLevel.ERROR) {
+    if (_bookFrameScriptBlocked.hasMatch(consoleMessage.message)) {
+      AnxLog.info('Webview: ${consoleMessage.message}');
+      return;
+    }
     AnxLog.severe('Webview: ${consoleMessage.message}');
   }
 }

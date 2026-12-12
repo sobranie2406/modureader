@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:modu_reader/service/feedback/crash_diagnostics.dart';
+import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/log/environment.dart';
 import 'package:modu_reader/utils/webView/webview_console_message.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
+
+class _Controller extends Fake implements InAppWebViewController {}
 
 void main() {
   test(
@@ -59,6 +63,30 @@ void main() {
     );
     expect(result, contains('systemVersion: 18.0'));
     expect(result, isNot(contains('Android WebView')));
+  });
+
+  test('only local book sandbox rejections are logged without a severe stack',
+      () {
+    const blocked =
+        "Blocked script execution in 'blob:http://127.0.0.1:45123/12345678-1234-4123-8123-123456789abc' "
+        "because the document's frame is sandboxed and the 'allow-scripts' permission is not set.";
+    final records = <LogRecord>[];
+    final listener = AnxLog.log.onRecord.listen(records.add);
+    addTearDown(listener.cancel);
+    for (final message in [
+      blocked,
+      blocked.replaceFirst('127.0.0.1', 'example.com'),
+      'Uncaught TypeError: unexpected failure',
+    ]) {
+      webviewConsoleMessage(
+          _Controller(),
+          ConsoleMessage(
+              message: message, messageLevel: ConsoleMessageLevel.ERROR));
+    }
+    expect(
+        records.map((r) => r.level), [Level.INFO, Level.SEVERE, Level.SEVERE]);
+    expect(records.first.stackTrace, isNull);
+    expect(records.last.stackTrace, isNotNull);
   });
 
   test('version detector accepts new/old prefixes and missing UA safely', () {
