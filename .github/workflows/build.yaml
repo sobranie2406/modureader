@@ -16,7 +16,7 @@ on:
         default: all
         type: string
       reuse_run_id:
-        description: 'Reuse Linux, Windows and Android packages from this run for an Apple and Harmony rebuild'
+        description: 'Reuse unchanged packages for a Windows or Apple rebuild with Harmony'
         default: ''
         type: string
       release_tag:
@@ -67,7 +67,6 @@ jobs:
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
         run: |
           if [[ -n "$REUSE_RUN_ID" ]]; then
-            test "$MODU_BUILD_TARGETS" = 'macos-x64,macos-arm64,ios,harmony'
             bash scripts/release/reuse_artifacts.sh --verify-source
           fi
           node scripts/release/matrix.mjs
@@ -167,6 +166,8 @@ jobs:
           if [[ "${{ matrix.platform }}-${{ matrix.arch }}" == "windows-arm64" ]]; then
             rustup target add aarch64-pc-windows-msvc
           fi
+      - if: matrix.platform == 'windows'
+        run: bash scripts/release/ensure-windows-unzip.sh
       - uses: subosito/flutter-action@v2
         if: matrix.platform != 'linux'
         with:
@@ -607,11 +608,12 @@ jobs:
           pattern: modu-*
           path: dist-release
           merge-multiple: true
-      - name: Recover verified Linux, Windows and Android artifacts
+      - name: Recover verified packages for unchanged platforms
         if: inputs.reuse_run_id
         env:
           GH_TOKEN: ${{ github.token }}
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          MODU_BUILD_TARGETS: ${{ inputs.targets }}
         run: bash scripts/release/reuse_artifacts.sh
       - name: Verify complete package set and publish release
         env:
