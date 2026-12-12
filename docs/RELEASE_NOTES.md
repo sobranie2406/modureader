@@ -1,49 +1,38 @@
-# Modu 1.3.14
+# Modu 1.3.15
 
-正式版 · Build **10204**
+正式版 · Build **10206**
 
 ## 简体中文
 
-### Feat · 新功能
-
-- **阅读翻页** 改进横排左右翻页的仿真翻页效果，翻页可随手势推进，仍可在阅读样式中关闭。感谢 [@LIU666-ai](https://github.com/LIU666-ai) 的建议。[Issue #104](https://github.com/sobranie2406/modureader/issues/104)
-- **桌面阅读** 关闭阅读窗口可回到书架。正文和英文字体可直接选用电脑已安装的字体。
-- **竖排 OCR** 支持把识别结果按竖排顺序重排，并保留与原页和笔记的关联。
-- **本书独立样式** 可为单本书在本机保存样式面板和子菜单的设置，包括排版、字体、背景、CSS 模板、页眉页脚和翻页设置。关闭后恢复全局设置，再次开启可找回这本书的设置。
-- **阅读同步** 苹果设备可在 iCloud、WebDAV 和 S3 中选择一种同步方式。各平台均可关闭「同步书籍文件」，默认开启。关闭后仍可同步阅读进度、笔记等，已在各设备导入的同哈希书籍可自动匹配。WebDAV 远程书库可独立使用。
-- **阅读统计** 书籍详情可显示每日最后一次阅读结束时间，默认开启，可关闭。感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。[PR #105](https://github.com/sobranie2406/modureader/pull/105)
-- **阅读界面** 自定义翻页区域改为带动作图标的九宫格，点任一格即可选择动作，并沿用原配置。书架工具栏的「选择」改用多选图标。
-- **翻译** 阅读翻译和文言文翻译均支持仅译文、上下对照和左右对照。译文可单独设置字体、颜色、字号和字形。
-- **插件调试** 桌面版新增 MCP 本机调试接口，可在选定的工作目录打包、安装和测试临时插件。感谢 [@RuizeSun](https://github.com/RuizeSun)。[PR #109](https://github.com/sobranie2406/modureader/pull/109)
-- **阅读排版** EPUB 可按书忽略空白段落，横排和竖排均可使用。
-- **OCR** 可设置单页识别时限，提供 15、30、60、120 秒四档，默认 30 秒。
-- **Android** 新增 32 位 ARM 安装包 `armeabi-v7a`。它与常用的 64 位 ARM 包都要求 Android 8.0 或以上。
-- **全书页码** 横排页眉和页脚可选择显示「当前页／全书页数」，也可继续选百分比。
-- **英文字体** 字母和数字可单独选择「跟随书籍」。
-
-### Fix · 修复
-
-- **同步** 改善同步数据库读写失败后的重试流程，避免将未完成的合并写回书库。
-- **PDF** 修复部分 JPEG 2000 图片的低位深调色板显示错误。
-- **竖排阅读** 桌面左右方向键与对应的点击翻页区域一致。改善 EPUB 红框竖排的段落布局和字体回退。
-- **Linux 阅读** 修复 EPUB 翻到新章节时首屏可能空白的问题。感谢 [@boreascn](https://github.com/boreascn) 提供复现和排查记录。[Issue #106](https://github.com/sobranie2406/modureader/issues/106)
-- **翻译排版** 切换对照方式时立即刷新正文。翻页模式下选用左右对照时使用双栏分页，并修复后台预翻译后章末可能出现的空白页。
-- **扫描 PDF** 修复纯图页面无法添加书签的问题。OCR 遇到空白页或超过单页时限时可以结束该页处理。
-- **桌面图片** 普通插图可长按或右键打开大图，单击按阅读区域处理翻页和菜单。带链接的图片仍可触发原链接或脚注。关闭大图后恢复键盘翻页。
-- **EPUB 字号** 开启「使用书籍中的样式」后仍可调整字号，标题和正文按原比例缩放。
-- **安卓图片保存** 修复从大图和摘录卡片保存图片时可能闪退的问题。原图保存到 `Pictures/Modu`。
-- **安卓应用内更新** 64 位更新包兼容 `arm64` 和 `arm64-v8a` 两种文件名。
-
-### CI · 构建与发布
-
-- 安卓正式发布同时校验 32 位和 64 位 APK 的架构、签名及完整性。GitHub 和 Gitee 的发布附件只包含安装包，SHA-256 校验保留在构建流程和更新清单中。
+- Feat(reader): 英文两端对齐时，只有词间距过宽才尝试断开长词，减少行尾连字符。
+- Feat(pdf): 「本书页码」可读取 PDF 自带页码或识别目录边界，也可手动分段，让前言、目录和正文分别使用字母、罗马数字和阿拉伯数字。
+- Feat(tts): 朗读前可用 AI 区分旁白和角色对话，并为这一步单独选择 AI 服务。 感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。 [PR #112](https://github.com/sobranie2406/modureader/pull/112) [PR #116](https://github.com/sobranie2406/modureader/pull/116)
+- Feat(fonts): 管理和选择本地字体时，优先显示字体内置的中文名或本地化名称。
+- Feat(plugins): 获授权的阅读插件可以读取当前章节、在正文上添加标记，并在切换章节后更新标记。 感谢 [@RuizeSun](https://github.com/RuizeSun)。 [PR #118](https://github.com/sobranie2406/modureader/pull/118)
+- Feat(ai): 新增 AI/ML API 服务预设，已停用的服务仍保持关闭。 感谢 [@Lookoff-AIMLAPI](https://github.com/Lookoff-AIMLAPI)。 [PR #120](https://github.com/sobranie2406/modureader/pull/120)
+- Feat(settings): 搜索时选择「设置」，可以按名称或关键词查找设置项，点结果直接定位。 感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。 [PR #122](https://github.com/sobranie2406/modureader/pull/122)
+- Feat(pdf): 每本 PDF 都能单独选择纯色或纸张配色，也能自定义纸色和文字颜色。反色时可保留彩色插图。 感谢 [@gewuagewua](https://github.com/gewuagewua)。 [Issue #123](https://github.com/sobranie2406/modureader/issues/123)
+- Feat(appearance): 各平台统一使用默读青图标。支持的平台可手动换色或开启「跟随主题」，默认关闭跟随。
+- Feat(reader): 在「设置 → 阅读 → 阅读弹出菜单」里统一调整字典释义、百科摘要、译文和 AI 回复的字体与字号。菜单和输入框保持原样，点「恢复默认」即可还原。
+- Fix(android): 修复书名过长时图片无法保存到相册的问题。
+- Fix(ios): 修复查看大图时缺少当前序号、全书图片总数和切换按钮的问题。
+- Fix(pdf): 修复连续滚动时适宽页面横移露白的问题。
+- Fix(epub): 开启「忽略空白段落」后，标题或段落后的连续换行和重复空段也会被清理。
+- Fix(sync): WebDAV 探测请求遇到重定向时，改用逐条同步。
+- Fix(plugins): 更新官方插件目录的签名验证，兼容新签名的目录。
+- Fix(sync): 修复书籍恢复或重新导入后，旧的删除请求仍可能删除云端书籍的问题。
+- Fix(bookshelf): 改进书库备份与恢复，批量导入时单个文件无法读取不再影响其余书籍。
+- Fix(tts): 改进小数、缩写和引号附近的朗读断句与定位。
+- Perf(pdf): 连续滚动时优先准备即将显示的扫描页，停稳后再补充高清细节。
+- Perf(pdf): 本地导入大 PDF 时按需读取文件内容，减少导入时的等待和内存占用。
+- Ci(icons): 增加多平台图标资源检查。
 
 ### 下载
 
 | 安卓设备 | ABI | 安装包 |
 | --- | --- | --- |
-| 常用 64 位 ARM | `arm64-v8a` | `Modu-1.3.14-android-arm64.apk` |
-| 32 位 ARM | `armeabi-v7a` | `Modu-1.3.14-android-armeabi-v7a.apk` |
+| 常用 64 位 ARM | `arm64-v8a` | `Modu-1.3.15-android-arm64.apk` |
+| 32 位 ARM | `armeabi-v7a` | `Modu-1.3.15-android-armeabi-v7a.apk` |
 
 其他平台提供 iOS ARM64、macOS ARM64 / x64、Windows ARM64 / x64、Debian 13 DEB ARM64 / x64、Linux x64 AppImage 和鸿蒙 ARM64。
 
@@ -51,49 +40,38 @@ iOS IPA 与鸿蒙 HAP 需自行签名。macOS 使用临时签名。Windows 需�
 
 ## English
 
-### Feat · Features
-
-- **Page turning** Improve the interactive page curl for horizontal paginated reading. It follows the drag gesture and can be turned off in reading styles. Thanks [@LIU666-ai](https://github.com/LIU666-ai). [Issue #104](https://github.com/sobranie2406/modureader/issues/104)
-- **Desktop reading** Closing the reading window returns to the bookshelf. Choose installed fonts directly for body text and English.
-- **Vertical OCR** Reflow recognized columns in vertical reading order and retain their links to source pages and notes.
-- **Book-specific style** Save the reading style panel and its submenus locally for each book, including layout, fonts, backgrounds, CSS profiles, headers, footers, and page-turn controls. Turn it off to use shared settings, or back on to restore the book’s settings.
-- **Reading sync** Apple devices can choose iCloud, WebDAV, or S3. Sync book files is on by default and can be turned off on all platforms. Reading progress, notes, and other reading data still sync and match books already imported with the same file hash. The WebDAV remote library remains independently available.
-- **Reading statistics** Book details can show the last reading session end time for each day. This is on by default and can be turned off. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #105](https://github.com/sobranie2406/modureader/pull/105)
-- **Reader controls** Customize tap actions in an illustrated 3×3 grid. Existing assignments carry over. The bookshelf now uses a multi-select icon in its toolbar.
-- **Translation** Reading translation and Classical Chinese translation offer translation-only, stacked and side-by-side layouts. Customize the translation font, color, size and styling.
-- **Plugin debugging** A local MCP interface on desktop can package, install and test temporary plugins in a selected workspace. Thanks [@RuizeSun](https://github.com/RuizeSun). [PR #109](https://github.com/sobranie2406/modureader/pull/109)
-- **Reading layout** Ignore blank EPUB paragraphs per book in either horizontal or vertical layout.
-- **OCR** Set a per-page limit of 15, 30, 60 or 120 seconds. The default is 30 seconds.
-- **Android** Add a 32-bit ARM APK for `armeabi-v7a`. Both ARM packages require Android 8.0 or later.
-- **Whole-book page numbers** Horizontal headers and footers can show the current page and total pages or the reading percentage.
-- **English font** Letters and numbers can independently follow the book’s fonts.
-
-### Fix · Fixes
-
-- **Sync** Improve retries after sync database read or write failures and keep incomplete merges out of the library.
-- **PDF** Fix low-bit-depth palettes in some JPEG 2000 images.
-- **Vertical reading** Desktop arrow keys follow the corresponding tap zones. Improve EPUB paragraph layout in the ruled red frame and font fallback.
-- **Linux reading** Fix an occasional blank first page when entering a new EPUB chapter. Thanks [@boreascn](https://github.com/boreascn) for the reproduction and investigation. [Issue #106](https://github.com/sobranie2406/modureader/issues/106)
-- **Translation layout** Refresh the text when switching layouts. Honor side-by-side pagination and fix blank pages that could appear at chapter ends after background pretranslation.
-- **Scanned PDF** Allow bookmarks on image-only pages and let OCR finish or skip a page when it is blank or the page limit is reached.
-- **Desktop images** Open an ordinary illustration with a long press or right-click. A single click follows the reader’s tap zones. Linked images still open their links or footnotes. Keyboard page turning resumes when the viewer closes.
-- **EPUB text size** Allow font size changes with publisher styles enabled and preserve the proportions of headings and body text.
-- **Android image saving** Fix a possible crash when saving from the image viewer or an excerpt card. Original images are saved to `Pictures/Modu`.
-- **Android in-app updates** Recognize both `arm64` and `arm64-v8a` filenames for the 64-bit APK.
-
-### CI · Build and release
-
-- Verify the architecture, signatures and integrity of both Android APKs in the release workflow. GitHub and Gitee attach installers only. SHA-256 verification remains in the build and update manifest.
+- Feat(reader): Hyphenate long English words only when justified lines would otherwise have large gaps.
+- Feat(pdf): Use embedded PDF page labels or detect the table of contents. Add custom breaks to number front matter, contents and main text separately with letters, Roman numerals or digits.
+- Feat(tts): Use AI to distinguish narration from dialogue before reading aloud. Choose a separate AI service for this step. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #112](https://github.com/sobranie2406/modureader/pull/112) [PR #116](https://github.com/sobranie2406/modureader/pull/116)
+- Feat(fonts): Show localized font names when managing and selecting installed fonts.
+- Feat(plugins): Authorized reader plugins can read the current chapter, add marks to the text and refresh them when you change chapters. Thanks [@RuizeSun](https://github.com/RuizeSun). [PR #118](https://github.com/sobranie2406/modureader/pull/118)
+- Feat(ai): Add an AI/ML API preset and preserve disabled services. Thanks [@Lookoff-AIMLAPI](https://github.com/Lookoff-AIMLAPI). [PR #120](https://github.com/sobranie2406/modureader/pull/120)
+- Feat(settings): Select Settings in search to find a control by name or keyword and jump to it. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #122](https://github.com/sobranie2406/modureader/pull/122)
+- Feat(pdf): Choose solid or paper colors per PDF, customize paper and text colors, and preserve color illustrations when inverting pages. Thanks [@gewuagewua](https://github.com/gewuagewua). [Issue #123](https://github.com/sobranie2406/modureader/issues/123)
+- Feat(appearance): Use the new teal Modu icon across platforms. On supported platforms, pick a color or turn on Follow theme, which is off by default.
+- Feat(reader): In Settings → Reading → Reader popups, change the font and size of definitions, encyclopedia excerpts, translations and AI replies. Menus and input fields stay unchanged. Use Reset to defaults to restore previous styles.
+- Fix(android): Fix saving images to the gallery when a book has a long title.
+- Fix(ios): Restore the image index, book-wide count and navigation arrows in the image viewer.
+- Fix(pdf): Keep fit-to-width PDF pages aligned during continuous scrolling.
+- Fix(epub): When Ignore blank paragraphs is on, collapse extra breaks and empty blocks after headings and paragraphs.
+- Fix(sync): Fall back to record-by-record sync when a WebDAV probe is redirected.
+- Fix(plugins): Verify the official plugin catalog with its new signing key.
+- Fix(sync): Prevent stale deletion requests from removing cloud copies after a book is restored or reimported.
+- Fix(bookshelf): Improve library backup and restore. Continue importing other books when one file is unreadable.
+- Fix(tts): Improve sentence boundaries and reading positions around decimals, abbreviations and closing quotes.
+- Perf(pdf): Prioritize upcoming scanned pages during scrolling and refine details after scrolling stops.
+- Perf(pdf): Read local PDFs in ranges during import to reduce the time and memory needed for large files.
+- Ci(icons): Check app icon assets across platforms.
 
 ### Downloads
 
 | Android device | ABI | Installer |
 | --- | --- | --- |
-| Standard 64-bit ARM | `arm64-v8a` | `Modu-1.3.14-android-arm64.apk` |
-| 32-bit ARM | `armeabi-v7a` | `Modu-1.3.14-android-armeabi-v7a.apk` |
+| Standard 64-bit ARM | `arm64-v8a` | `Modu-1.3.15-android-arm64.apk` |
+| 32-bit ARM | `armeabi-v7a` | `Modu-1.3.15-android-armeabi-v7a.apk` |
 
 Also available for iOS ARM64, macOS ARM64 / x64, Windows ARM64 / x64, Debian 13 DEB ARM64 / x64, Linux x64 AppImage, and HarmonyOS ARM64.
 
 Sign the iOS IPA and HarmonyOS HAP before installing. macOS packages use ad-hoc signing. Windows requires WebView2. See the installation guide for AppImage dependencies and Ubuntu 24.04 setup.
 
-[源码 / Source](https://github.com/sobranie2406/modureader/tree/v1.3.14) · [安装说明 / Installation](https://github.com/sobranie2406/modureader/blob/v1.3.14/docs/RELEASING.md) · [许可 / License](https://github.com/sobranie2406/modureader/blob/v1.3.14/LICENSE) · [致谢 / Notice](https://github.com/sobranie2406/modureader/blob/v1.3.14/NOTICE)
+[源码 / Source](https://github.com/sobranie2406/modureader/tree/v1.3.15) · [安装说明 / Installation](https://github.com/sobranie2406/modureader/blob/v1.3.15/docs/RELEASING.md) · [许可 / License](https://github.com/sobranie2406/modureader/blob/v1.3.15/LICENSE) · [致谢 / Notice](https://github.com/sobranie2406/modureader/blob/v1.3.15/NOTICE)
