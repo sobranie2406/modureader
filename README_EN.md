@@ -1,200 +1,93 @@
 <p align="center">
-  <img src="assets/icon/modu-app-icon.png" width="96" alt="Modu app icon">
+  <img src="docs/images/showcase/v1.3.0/modu.png" width="84" alt="Modu">
 </p>
 <h1 align="center">Modu Reader</h1>
+<p align="center">An open-source ebook and PDF reader for mobile and desktop.</p>
+<a id="downloads"></a>
 <p align="center">
+  <a href="https://github.com/sobranie2406/modureader/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee mirror</a> ·
   <a href="README.md">简体中文</a> · <a href="README_EN.md">English</a>
 </p>
+<p align="center">Android · iOS · HarmonyOS · macOS · Windows · Linux</p>
 
-<p align="center">An open-source, cross-platform reader. Organize your library, enjoy your books, and explore them with notes, translation, read-aloud and AI.</p>
+<a id="features"></a><a id="ai"></a><a id="reading"></a>
 
-<p align="center">
-  <a href="https://github.com/sobranie2406/modureader/releases/latest"><img src="https://img.shields.io/github/v/release/sobranie2406/modureader?style=flat-square&amp;color=356858" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-536878?style=flat-square" alt="GPL-3.0-or-later"></a>
-  <a href="#downloads"><img src="https://img.shields.io/badge/platforms-Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux%20%C2%B7%20HarmonyOS-6d756c?style=flat-square" alt="Android, iOS, macOS, Windows, Linux and HarmonyOS"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/sobranie2406/modureader/releases/latest"><b>Download</b></a> ·
-  <a href="https://gitee.com/sobranie2406/modureader/releases">Gitee mirror</a> ·
-  <a href="#features">Features</a> ·
-  <a href="docs/SETTINGS.md">Settings guide</a> ·
-  <a href="docs/README.md">Documentation</a> ·
-  <a href="https://t.me/Modureader">Telegram channel</a> ·
-  <a href="https://t.me/ModuReaderDiscussion">Telegram group</a> ·
-  <a href="https://github.com/sobranie2406/modureader/issues">Feedback</a>
-</p>
+![Ask AI as you read. The reader asks why the character reads a sentence twice.](docs/images/showcase/v1.3.0/reading-en.webp)
 
-Available for Android, iOS, macOS, Windows, Linux and native HarmonyOS. Local reading needs no AI account; online tools are optional.
+<p align="center">Connect your AI provider and ask about a passage without leaving the book.<br>Trace character relationships up to your current page or turn a chapter into a mind map.</p>
 
-![Single-column reading and progress-slider menus on iPhone and Mac](docs/images/showcase/v1.3.0/reading-en.webp)
+<a id="ocr"></a><a id="reflow-compare"></a>
 
-<a id="downloads"></a>
+![Offline OCR. Compare the original page with larger, selectable text in the reflow pane.](docs/images/showcase/v1.3.0/ocr-en.webp)
 
-## Downloads and guides
+<p align="center">Download an OCR model to recognize text in scans offline.<br>Enlarge the text alongside the original, then select a passage to translate, highlight or annotate.</p>
 
-[Download the latest release](https://github.com/sobranie2406/modureader/releases/latest) · [Gitee mirror](https://gitee.com/sobranie2406/modureader/releases) · [Installation guide](docs/RELEASING.md) · [Release notes](docs/RELEASE_NOTES.md)
+<a id="paragraph-translation"></a>
 
-[Feature guide](docs/FEATURES.md) · [Settings guide](docs/SETTINGS.md) · [All documentation](docs/README.md) · [Sample ebook](docs/examples/modu-reading-demo-en.epub)
+![Read a translation beneath each paragraph. Two examples show modern and Classical Chinese with English translations.](docs/images/showcase/v1.3.0/parallel-en.webp)
 
-Linux packages include x64 and ARM64 DEBs for Debian 13. Starting with 1.3.12, Ubuntu 24.04, Ubuntu 26.04, and Arch Linux share one x64 AppImage. Ubuntu 24.04 requires the official Bubblewrap profile. [AppImage installation guide](docs/RELEASING.md#linux-x64-appimage)
+<p align="center">Read each translation below the original or side by side on a wider screen.<br>A separate translation mode works in both directions between Classical and modern Chinese.</p>
 
-<a id="features"></a>
+<a id="scanned-books"></a><a id="pdf"></a>
 
-## Features
+![Give each PDF its own palette. A sample page in sepia, soft green and dark gray beside the color controls.](docs/images/showcase/v1.3.0/pdf-themes-en.webp)
 
-A flexible library, comfortable typography, scan-to-text reading, AI, translation, listening and sync. Keep your everyday reading tools close to the page.
+<p align="center">Crop margins automatically and read a paper one column at a time.<br>Set a darker background for one PDF while keeping its illustrations in color.</p>
 
-<a id="scanned-books"></a>
+<a id="selection"></a><a id="unified-query"></a>
 
-### PDFs and scanned books
+![Looking up attention shows a definition, a translation and an explanation of the phrase in context.](docs/images/showcase/v1.3.0/unified-query-en.webp)
 
-Keep the original layout while removing empty margins. Panel reading, rotation, zoom and image enhancement help you see the details on smaller screens.
-
-![The same English demo PDF page on iPhone and Mac](docs/images/showcase/v1.3.0/scanned-pdf-en.webp)
-
-<a id="ocr"></a>
-
-### On-device OCR
-
-Turn scanned pages into text you can reflow, select, translate and annotate. Lightweight OCR models run locally and work offline after download.
-
-![Reflowed text from the same English demo PDF on iPhone and Mac](docs/images/showcase/v1.3.0/ocr-en.webp)
-
-<a id="reflow-compare"></a>
-
-### Original and reflowed text
-
-Read the original page alongside adjustable text. Stack them in portrait or place them side by side in landscape to check the source without losing your place.
-
-![Top-and-bottom comparison on iPhone and side-by-side comparison on Mac](docs/images/showcase/v1.3.0/reflow-compare-en.webp)
-
-<a id="library"></a>
-
-### Library management
-
-Bring EPUB, PDF, MOBI, AZW3, FB2, TXT, Markdown and text UMD books together. Organize them with folders, filters, sorting and pins; import in batches, download from a WebDAV library or bring over an ANX Reader backup.
-
-![English classics on the bookshelf, with format badges and Indexed, Indexing and Queued states](docs/images/showcase/v1.3.0/bookshelf-en.webp)
-
-<a id="reading"></a>
-
-### Comfortable typography
-
-Choose your fonts, weight, spacing and margins. Switch between pages and scrolling, light and dark themes, or OLED and e-ink modes.
-
-![Actual reading-style menus on iPhone and Mac](docs/images/showcase/v1.3.0/styles-en.webp)
-
-<a id="css"></a>
-
-### Custom reading styles
-
-Start with presets and visual controls, or fine-tune the page with CSS. Color dialogue, highlight keywords and switch between profiles to suit different books.
-
-![The same CSS styling applied to the same chapter on iPhone and Mac](docs/images/showcase/v1.3.0/css-en.webp)
-
-<a id="listening"></a>
-
-### Read aloud
-
-Listen with system speech, Edge TTS, Xiaomi MiMo, OpenAI-compatible services or DashScope. Set speed from 0.1× to 4.0× in 0.1 steps or type a value; Android MiMo supports local pitch adjustment. Choose a voice and delivery prompts where supported. Reflowable ebooks support continuous listening across chapters and narration highlights.
-
-![The same highlighted passage and complete playback toolbar on iPhone and Mac](docs/images/showcase/v1.3.0/listening-en.webp)
-
-<a id="ai"></a>
-
-### AI reading
-
-Explain a passage, summarize a chapter, examine an argument, follow characters or create a mind map. Connect your own AI provider, customize reading skills and ask follow-up questions about the book.
-
-![Demo-chapter summaries in the actual iPhone and Mac AI dialogs](docs/images/showcase/v1.3.0/skills-en.webp)
-
-<a id="selection"></a>
-
-### Selection tools
-
-Select text to copy, highlight, translate, look it up or ask AI. Reorder the toolbar and keep your favorite commands within reach.
-
-![The same passage selected on iPhone and Mac with the actual selection toolbar](docs/images/showcase/v1.3.0/selection-en.webp)
-
-<a id="unified-query"></a>
-
-### Unified lookup
-
-See dictionary definitions, selected-text translations and AI Knowledge in the Overview tab without leaving the book. Import MDX or StarDict dictionaries for offline lookup, and choose translation and AI sources as needed.
-
-![The same query on iPhone and Mac, with dictionary, translation and AI Knowledge cards in Overview](docs/images/showcase/v1.3.0/unified-query-en.webp)
+<p align="center">Select a word to compare definitions, encyclopedia entries, translations and AI explanations.<br>Import an MDX or StarDict dictionary for offline lookup.</p>
 
 <a id="notes"></a>
 
-### Highlights and notes
+![Keep the words. Add your own. A highlighted sentence and its matching note.](docs/images/showcase/v1.3.0/notes-en.webp)
 
-Mark a passage and capture your thoughts. Review notes by book and chapter, export Markdown, TXT or CSV, and follow note links back to the original text.
+<p align="center">Highlight a sentence, add a thought and tap the note to return to the passage.<br>Export highlights and notes by chapter as Markdown, TXT or CSV.</p>
 
-![iPhone and Mac notes panels with sample quotations and comments based on the demo book](docs/images/showcase/v1.3.0/notes-en.webp)
+<a id="data"></a><a id="sync"></a>
 
-<a id="statistics"></a>
+![Pick up where you left off. The same chapter on a computer and a phone with reading progress visible.](docs/images/showcase/v1.3.0/sync-en.webp)
 
-### Reading history
+<p align="center">Sync books, notes and progress via WebDAV, S3 or iCloud on supported Apple devices.<br>Already have the same file on both devices? Sync just your reading data.</p>
 
-Track your habits with time trends, heatmaps and daily goals. Review recent books, progress and multiple reading rounds to see how your reading adds up.
+<a id="listening"></a>
 
-![History on iPhone and Mac with classic bookshelf books and simulated reading records](docs/images/showcase/v1.3.0/statistics-en.webp)
+![Modu highlights the current sentence as it reads aloud, with playback controls at the bottom of the page.](docs/images/showcase/v1.3.0/listening-en.webp)
 
-<a id="data"></a>
+<p align="center">Follow the highlighted sentence as Modu reads from one chapter to the next.<br>Let AI identify dialogue and give it a different voice and pace from the narration.</p>
 
-### Sync across devices
+<a id="themes"></a>
 
-Use your own WebDAV server or S3-compatible storage to sync books, notes, bookmarks and reading positions. Pick up where you left off, whether reading or listening.
+![The same page in Daylight sky, Warm dusk and Deep night, with seven app icon colors.](docs/images/showcase/v1.3.0/palettes-en.webp)
 
-![Sync settings on iPhone and Mac without private server addresses or accounts](docs/images/showcase/v1.3.0/sync-en.webp)
+<p align="center">Choose a theme or set your own colors for backgrounds, text and cards.<br>Apply the palette to your books and let the app icon follow your theme.</p>
 
-<a id="backup"></a>
+## Features and formats
 
-### Backup and migration
+Open EPUB, PDF, MOBI, AZW3, FB2, TXT, Markdown and text-based UMD books. [Try a sample](docs/examples/modu-reading-demo-en.epub)
 
-Library backups preserve books and reading records. Settings backups carry your typography, CSS profiles, AI skills and favorite tools to a new device.
+With a [WeRead API key](https://weread.qq.com/r/weread-skills), link a local book to its cover, description, ratings, reader reviews and popular highlights.
 
-![Global settings backup on iPhone and Mac, with credential export off](docs/images/showcase/v1.3.0/backup-en.webp)
+Per-book PDF colors, AI dialogue detection and theme-based icons require version 1.3.15 or later. Icon support varies by platform.
 
-![Updated settings and appearance on Mac and iPhone](docs/images/showcase/v1.3.0/settings-en.webp)
+[Installation](docs/RELEASING.md) · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Documentation](docs/README.md) · [Release notes](docs/RELEASE_NOTES.md)
 
-## Community and feedback
+<details>
+<summary>Community, feedback and development</summary>
 
-[Telegram channel](https://t.me/Modureader) · [Telegram group](https://t.me/ModuReaderDiscussion) · **QQ group: 1009765685**
+[GitHub Issues](https://github.com/sobranie2406/modureader/issues/new/choose) · [Feedback form](https://docs.qq.com/smartsheet/form/dxaiuhjrhCar%2Ft00i2h%2FvI8Bvs?tab=t00i2h) · [Telegram channel](https://t.me/Modureader) · [Discussion group](https://t.me/ModuReaderDiscussion) · QQ 1009765685
 
-Report a bug or suggest a feature: [GitHub Issues](https://github.com/sobranie2406/modureader/issues/new/choose) · [Feedback form](https://docs.qq.com/smartsheet/form/dxaiuhjrhCar%2Ft00i2h%2FvI8Bvs?tab=t00i2h)
+[Contributing](CONTRIBUTING.md) · [Build guide](docs/RELEASING.md) · [Linux AppImage](docs/RELEASING.md#linux-x64-appimage) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
-## Plugin development
+[Plugin repository](https://github.com/sobranie2406/modu-plugin) · [Development guide](docs/development/plugin-development.md) · [Runtime API](docs/development/plugin-script-runtime.md) · [Review process](docs/development/plugin-trust.md)
 
-Plugin source, packages and the reviewed catalog live in [Modu Plugin](https://github.com/sobranie2406/modu-plugin).
+[Star history](https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left) · [About the images](docs/images/README.md)
 
-- Features, rules, dependencies and configuration update independently through plugin packages. The host provides stable, general interfaces; only new underlying capabilities require a Modu update.
-- Reviewed plugins can declare broader permissions and resource budgets in their manifests, subject to capability and version checks.
-- Entries and settings belong on the Plugins page and plugin details. Book and reader menus expose declared actions, which disappear when the plugin is disabled or removed.
-- Normal use requires catalog review and signature verification. Local Developer debugging is off by default and allows temporary testing of unreviewed packages, cleared when debugging is disabled or the app restarts.
+[Upstream changes](UPSTREAM.md) · [Third-party notices](NOTICE) · [Additional license](LICENSES/ReadAny-GPL-3.0-or-later.txt)
 
-[Development rules](docs/development/plugin-development.md) · [Runtime API](docs/development/plugin-script-runtime.md) · [Review and publication](docs/development/plugin-trust.md)
+</details>
 
-## Contribute
-
-Help improve Modu with bug reports, code or documentation. If you enjoy the app, a Star helps others discover it.
-
-[Contributing](CONTRIBUTING.md) · [Building and packaging](docs/RELEASING.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
-
-<a href="https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;theme=dark&amp;legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" />
-    <img alt="Modu GitHub stars over time" src="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" width="800" />
-  </picture>
-</a>
-
-## License
-
-Modu is released under **GPL-3.0-or-later**, based on Anx Reader and incorporating code from ReadAny. Original copyright notices and licenses are retained.
-
-[Project license](LICENSE) · [Anx Reader license](LICENSES/Anx-Reader-MIT.txt) · [ReadAny license](LICENSES/ReadAny-GPL-3.0-or-later.txt) · [Upstream and modifications](UPSTREAM.md) · [Third-party notices](NOTICE)
-
-## 1.3.6 updates
-
-Mac, Windows and Linux retain architecture-specific installers and existing update compatibility. Recover broken EPUB note links. Browse images across the book, filter matching text or paragraphs, apply supported reflow CSS and tap paging, and swipe through PDF pages again. Improved reader sync notices, dictionary resource imports and HarmonyOS bookshelf compatibility.
+Modu is released under [GPL-3.0-or-later](LICENSE) and is based on [Anx Reader](LICENSES/Anx-Reader-MIT.txt).
