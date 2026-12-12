@@ -7,6 +7,8 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/widgets/common/anx_segmented_button.dart';
 import 'package:modu_reader/widgets/settings/settings_title.dart';
+import 'package:modu_reader/service/app_icons.dart';
+import 'package:modu_reader/widgets/settings/app_icon_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
@@ -141,6 +143,8 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                       builder: (_) => const ThemeColorsPage()));
                   if (context.mounted) setState(() {});
                 }),
+            if (AppIcons.instance.supported)
+              const AppIconTile(key: ValueKey('app-icon')),
             SettingsTile.switchTile(
               key: const ValueKey('oled-dark-mode'),
               title: Text('OLED · ${L10n.of(context).settingsDarkMode}'),

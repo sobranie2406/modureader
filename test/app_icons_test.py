@@ -1,0 +1,52 @@
+"""Keep the native launcher declarations and the Flutter choices in sync."""
+import json
+from pathlib import Path
+import re
+import unittest
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = '{http://schemas.android.com/apk/res/android}'
+COLORS = {'green', 'ocean', 'purple', 'ink', 'sunset', 'pink'}
+
+
+class AppIconsTest(unittest.TestCase):
+    def test_desktop_previews_and_mobile_variants(self):
+        ios = ROOT / 'ios/Runner/Assets.xcassets'
+        project = (ROOT / 'ios/Runner.xcodeproj/project.pbxproj').read_text()
+        settings = re.findall(r'ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "([^"]+)"', project)
+        self.assertTrue(settings)
+        for names in settings:
+            self.assertEqual(set(names.split()), {'Modu' + c.title() for c in COLORS})
+        harmony = ROOT / 'ohos/AppScope'
+        icons = json.loads((harmony / 'app.json5').read_text())['app']['alternateIcons']
+        self.assertEqual({icon['name'] for icon in icons}, COLORS)
+        for icon in icons:
+            media = icon['icon'].removeprefix('$media:')
+            self.assertTrue((harmony / 'resources/base/media' / (media + '.png')).is_file())
+        for name in COLORS | {'modu'}:
+            for ext in ['ico', 'png']:
+                self.assertTrue((ROOT / f'assets/icon/modu-{name}.{ext}').is_file())
+            key = 'AppIcon' if name == 'modu' else 'Modu' + name.title()
+            folder = ios / (key + '.appiconset')
+            for item in json.loads((folder / 'Contents.json').read_text())['images']:
+                self.assertTrue((folder / item['filename']).is_file())
+
+    def test_only_launchers_switch_never_the_running_reader(self):
+        android = ROOT / 'android/app/src/main'
+        app = ElementTree.parse(android / 'AndroidManifest.xml').find('application')
+        launchers = {el.get(ANDROID + 'name'): el for el in app
+                     if any(c.get(ANDROID + 'name') == 'android.intent.category.LAUNCHER'
+                            for c in el.findall('intent-filter/category'))}
+        self.assertEqual(set(launchers), {'.Launcher' + c.title() for c in COLORS | {'modu'}})
+        self.assertEqual([name for name, el in launchers.items()
+                          if el.get(ANDROID + 'enabled', 'true') == 'true'], ['.LauncherModu'])
+        self.assertEqual(launchers['.LauncherModu'].tag, 'activity')
+        for color in COLORS:
+            alias = launchers['.Launcher' + color.title()]
+            self.assertEqual(alias.get(ANDROID + 'targetActivity'), '.IconLauncher')
+            self.assertEqual(alias.get(ANDROID + 'icon'), '@mipmap/launcher_' + color)
+            resource = android / 'res/mipmap-anydpi-v26' / f'launcher_{color}.xml'
+            for layer in ElementTree.parse(resource).getroot():
+                name = layer.get(ANDROID + 'drawable').removeprefix('@mipmap/')
+                self.assertTrue(list((android / 'res/mipmap-nodpi').glob(name + '.*')))

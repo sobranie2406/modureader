@@ -25,6 +25,8 @@ final settingsSearchIndex = <SettingsSearchEntry>[
   SettingsSearchEntry('appearance', 'appearance-theme', '主题颜色', 'Theme Color',
       localized: (l) => l.settingsAppearanceThemeColor,
       keywords: ['主題顏色', '主题色彩', '主題色彩', 'theme colour', 'palette', '配色']),
+  SettingsSearchEntry('appearance', 'app-icon', '应用图标', 'App icon',
+      keywords: ['應用圖示', '圖標', '桌面图标', '跟随主题', '跟隨主題', '手动选择图标', 'follow theme', 'launcher', 'dock']),
   SettingsSearchEntry(
       'appearance', 'oled-dark-mode', 'OLED · 深色模式', 'OLED · Dark',
       keywords: ['黑暗模式', '黑底', 'dark mode', 'true dark', 'pure black', '黑夜']),

@@ -63,6 +63,8 @@ import 'package:modu_reader/widgets/reading_page/style_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// Launcher choices are device-specific and may trigger a system alert.
+const appIconChoiceKey = 'appIconChoice';
 const String prefsBackupVersionKey = '__prefsBackupVersion';
 const int prefsBackupSchemaVersion = 1;
 const String _prefsBackupEntryTypeKey = 'type';
@@ -72,6 +74,7 @@ const retiredEmbeddingPreferenceKeys = {'vectorModelMode', 'vectorModelConfig'};
 
 const Set<String> _prefsImportSkipKeys = {
   ...retiredEmbeddingPreferenceKeys,
+  appIconChoiceKey,
   FtpConnectionStore.key,
   'privateLibrary_v1',
   'iCloudReadingSync',
@@ -124,6 +127,7 @@ const Set<String> _prefsImportSkipKeys = {
 
 const Set<String> _prefsExportSkipKeys = {
   ...retiredEmbeddingPreferenceKeys,
+  appIconChoiceKey,
   FtpConnectionStore.key,
   'privateLibrary_v1',
   'iCloudReadingSync',

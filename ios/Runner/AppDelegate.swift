@@ -57,6 +57,27 @@ import UniformTypeIdentifiers
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppIcon") {
+      let icons = FlutterMethodChannel(name: "com.modu.reader/app_icon", binaryMessenger: registrar.messenger())
+      icons.setMethodCallHandler { call, result in
+        let app = UIApplication.shared
+        if call.method == "supported" {
+          result(app.supportsAlternateIcons)
+          return
+        }
+        guard call.method == "set", let id = call.arguments as? String else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let name = id == "modu" ? nil : "Modu" + id.capitalized
+        guard app.alternateIconName != name else { result(nil); return }
+        app.setAlternateIconName(name) { error in
+          DispatchQueue.main.async {
+            result(error.map { FlutterError(code: "app_icon", message: $0.localizedDescription, details: nil) })
+          }
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ExternalBookFiles") {
       ICloudReading.register(registrar.messenger())
       ExternalBookFiles.shared.register(registrar.messenger())

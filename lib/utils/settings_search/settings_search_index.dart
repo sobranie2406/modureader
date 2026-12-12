@@ -15,6 +15,7 @@ import 'package:modu_reader/service/knowledge/local_embedding_models.dart'
     show LocalEmbeddingModels;
 import 'package:modu_reader/service/knowledge/onnx_embedding_provider.dart'
     show LocalOnnxEmbeddingProvider;
+import 'package:modu_reader/service/app_icons.dart';
 import 'package:modu_reader/service/ocr/ocr_models.dart' show OcrModels;
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/utils/env_var.dart';
@@ -78,6 +79,7 @@ class SettingsSearchEntry {
       return EnvVar.enableAIFeature;
     }
     return switch (id) {
+      'app-icon' => AppIcons.instance.supported,
       'narrate-notifications' => AnxPlatform.isAndroid,
       'narrate-allow-mixing' => AnxPlatform.isIOS,
       'volume-key-turn-page' => AnxPlatform.isAndroid || AnxPlatform.isIOS,

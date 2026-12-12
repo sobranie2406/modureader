@@ -6,6 +6,7 @@ import { FlutterAbility, FlutterEngine } from '@ohos/flutter_ohos';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import FileExportPlugin from '../plugins/FileExportPlugin';
 import ReaderWakelockPlugin from '../plugins/ReaderWakelockPlugin';
+import AppIconPlugin from '../plugins/AppIconPlugin';
 import ReaderCutoutPlugin from '../plugins/ReaderCutoutPlugin';
 import LocalEmbeddingPlugin from '../plugins/LocalEmbeddingPlugin';
 import LocalOcrPlugin from '../plugins/LocalOcrPlugin';
@@ -26,6 +27,7 @@ export default class EntryAbility extends FlutterAbility {
     flutterEngine.getPlugins()?.add(new FileExportPlugin())
     flutterEngine.getPlugins()?.add(new LinkedBookFilesPlugin())
     flutterEngine.getPlugins()?.add(new ReaderWakelockPlugin())
+    flutterEngine.getPlugins()?.add(new AppIconPlugin())
     flutterEngine.getPlugins()?.add(new ReaderCutoutPlugin())
     flutterEngine.getPlugins()?.add(new LocalEmbeddingPlugin())
     flutterEngine.getPlugins()?.add(new LocalOcrPlugin())

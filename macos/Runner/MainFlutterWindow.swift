@@ -24,6 +24,21 @@ class MainFlutterWindow: NSWindow {
     registerConfigTransferChannel(flutterViewController)
     registerBrightnessChannel(flutterViewController)
     registerWordSelectionChannel(flutterViewController)
+    let icons = FlutterMethodChannel(name: "com.modu.reader/app_icon",
+                                     binaryMessenger: flutterViewController.engine.binaryMessenger)
+    icons.setMethodCallHandler { call, result in
+      guard call.method == "set" else { result(FlutterMethodNotImplemented); return }
+      if call.arguments == nil {
+        NSApp.applicationIconImage = nil
+      } else if let bytes = call.arguments as? FlutterStandardTypedData,
+                let image = NSImage(data: bytes.data) {
+        NSApp.applicationIconImage = image
+      } else {
+        result(FlutterError(code: "app_icon", message: "Invalid Dock icon", details: nil))
+        return
+      }
+      result(nil)
+    }
     let fonts = FlutterMethodChannel(name: "com.modu.reader/desktop_fonts",
                                      binaryMessenger: flutterViewController.engine.binaryMessenger)
     fonts.setMethodCallHandler { call, result in
