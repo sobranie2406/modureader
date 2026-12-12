@@ -79,56 +79,63 @@ class _ClassicalTranslationSettingsState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          choice<ClassicalTranslationDirection>(
-              key: ValueKey(
-                  'classical-direction-${prefs.classicalTranslationDirection.name}'),
-              value: prefs.classicalTranslationDirection,
-              icon: Icons.swap_horiz,
-              title: label('翻译方向', 'Translation direction'),
-              options: {
-                ClassicalTranslationDirection.toModern:
-                    label('文言文 → 现代汉语', 'Classical → Modern Chinese'),
-                ClassicalTranslationDirection.toClassical:
-                    label('现代汉语 → 文言文', 'Modern → Classical Chinese'),
-              },
-              onChanged: (value) {
-                prefs.classicalTranslationDirection = value;
-                changed();
-              }),
-          choice<ClassicalTranslationEngine>(
-              key: ValueKey('classical-engine-${engine.name}'),
-              value: engine,
-              icon: Icons.translate_outlined,
-              title: label('翻译引擎', 'Translation engine'),
-              options: {
-                ClassicalTranslationEngine.ai: 'AI',
-                ClassicalTranslationEngine.baidu:
-                    label('百度翻译', 'Baidu Translate'),
-                ClassicalTranslationEngine.microsoft: 'Microsoft Translator',
-              },
-              onChanged: (value) {
-                prefs.classicalTranslationEngine = value;
-                changed();
-              }),
+          KeyedSubtree(
+              key: const ValueKey('classical-options'),
+              child: choice<ClassicalTranslationDirection>(
+                  key: ValueKey(
+                      'classical-direction-${prefs.classicalTranslationDirection.name}'),
+                  value: prefs.classicalTranslationDirection,
+                  icon: Icons.swap_horiz,
+                  title: label('翻译方向', 'Translation direction'),
+                  options: {
+                    ClassicalTranslationDirection.toModern:
+                        label('文言文 → 现代汉语', 'Classical → Modern Chinese'),
+                    ClassicalTranslationDirection.toClassical:
+                        label('现代汉语 → 文言文', 'Modern → Classical Chinese'),
+                  },
+                  onChanged: (value) {
+                    prefs.classicalTranslationDirection = value;
+                    changed();
+                  })),
+          KeyedSubtree(
+              key: const ValueKey('classical-engine'),
+              child: choice<ClassicalTranslationEngine>(
+                  key: ValueKey('classical-engine-${engine.name}'),
+                  value: engine,
+                  icon: Icons.translate_outlined,
+                  title: label('翻译引擎', 'Translation engine'),
+                  options: {
+                    ClassicalTranslationEngine.ai: 'AI',
+                    ClassicalTranslationEngine.baidu:
+                        label('百度翻译', 'Baidu Translate'),
+                    ClassicalTranslationEngine.microsoft:
+                        'Microsoft Translator',
+                  },
+                  onChanged: (value) {
+                    prefs.classicalTranslationEngine = value;
+                    changed();
+                  })),
           if (engine == ClassicalTranslationEngine.ai) ...[
-            choice<String>(
-                key: ValueKey(
-                    'classical-model-${prefs.classicalTranslationAiService}'),
-                value: models
-                        .any((m) => m.id == prefs.classicalTranslationAiService)
-                    ? prefs.classicalTranslationAiService
-                    : null,
-                icon: Icons.smart_toy_outlined,
-                title: label('AI 模型', 'AI model'),
-                hint:
-                    label('请先在 AI 设置中配置模型', 'Configure a model in AI settings'),
-                options: {
-                  for (final m in models) m.id: '${m.title} · ${m.model}'
-                },
-                onChanged: (value) {
-                  prefs.classicalTranslationAiService = value;
-                  changed();
-                }),
+            KeyedSubtree(
+                key: const ValueKey('classical-model'),
+                child: choice<String>(
+                    key: ValueKey(
+                        'classical-model-${prefs.classicalTranslationAiService}'),
+                    value: models.any(
+                            (m) => m.id == prefs.classicalTranslationAiService)
+                        ? prefs.classicalTranslationAiService
+                        : null,
+                    icon: Icons.smart_toy_outlined,
+                    title: label('AI 模型', 'AI model'),
+                    hint: label(
+                        '请先在 AI 设置中配置模型', 'Configure a model in AI settings'),
+                    options: {
+                      for (final m in models) m.id: '${m.title} · ${m.model}'
+                    },
+                    onChanged: (value) {
+                      prefs.classicalTranslationAiService = value;
+                      changed();
+                    })),
           ],
           if (widget.showCredentials && engine != ClassicalTranslationEngine.ai)
             TranslationApiSettings(

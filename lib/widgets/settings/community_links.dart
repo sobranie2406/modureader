@@ -30,7 +30,7 @@ class CommunityLinks extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const QqCommunity(),
+          const QqCommunity(key: ValueKey('qq-community')),
           const SizedBox(height: 8),
           SettingsSection.content(
             title: const Text('Telegram'),

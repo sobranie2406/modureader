@@ -76,8 +76,6 @@ class AiProviderListPage extends ConsumerWidget {
                       )
                     else
                       TextButton(
-                        key: ValueKey(
-                            'ai-provider-set-default-${provider.id}'),
                         onPressed: provider.enabled
                             ? () {
                                 ref
@@ -89,7 +87,6 @@ class AiProviderListPage extends ConsumerWidget {
                       ),
                     const SizedBox(width: 8),
                     Switch(
-                      key: ValueKey('ai-provider-enabled-${provider.id}'),
                       value: provider.enabled,
                       onChanged: (value) {
                         ref

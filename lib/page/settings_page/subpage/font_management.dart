@@ -25,6 +25,7 @@ class FontManagementPage extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 840),
             child: ListView(children: [
               ListTile(
+                key: const ValueKey('font-download'),
                 leading: const Icon(Icons.download_outlined),
                 title: Text(L10n.of(context).downloadFonts),
                 trailing: const Icon(Icons.chevron_right),
@@ -34,6 +35,7 @@ class FontManagementPage extends ConsumerWidget {
                         builder: (_) => const FontsSettingPage())),
               ),
               ListTile(
+                key: const ValueKey('font-import'),
                 leading: const Icon(Icons.file_upload_outlined),
                 title: Text(ModuStrings.text(context, '导入字体', 'Import fonts')),
                 trailing: const Icon(Icons.chevron_right),
@@ -79,6 +81,7 @@ class FontManagementPage extends ConsumerWidget {
                 },
               ),
               ListTile(
+                key: const ValueKey('font-installed'),
                 leading: const Icon(Icons.font_download_outlined),
                 title: Text(ModuStrings.text(
                     context, '管理已安装字体', 'Manage installed fonts')),

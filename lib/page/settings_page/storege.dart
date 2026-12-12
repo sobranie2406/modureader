@@ -340,16 +340,17 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
           title: Text(ModuStrings.text(context, '存储位置', 'Storage location')),
           tiles: [
             CustomSettingsTile(
+                key: const ValueKey('storage-android'),
                 child: ListTile(
-              title: SettingHelp(
-                  title: Text(ModuStrings.text(
-                      context, '应用数据目录', 'App data directory')),
-                  description: SettingHelp(
-                      title: Text(
-                          ModuStrings.text(context, "数据目录", "Data folder")),
-                      description: Text(
-                          '${_currentStoragePath ?? "..."}\n${ModuStrings.text(context, "书籍及应用数据保存在此目录，卸载前请备份。", "Books and app data are stored here. Back up before uninstalling.")}'))),
-            )),
+                  title: SettingHelp(
+                      title: Text(ModuStrings.text(
+                          context, '应用数据目录', 'App data directory')),
+                      description: SettingHelp(
+                          title: Text(
+                              ModuStrings.text(context, "数据目录", "Data folder")),
+                          description: Text(
+                              '${_currentStoragePath ?? "..."}\n${ModuStrings.text(context, "书籍及应用数据保存在此目录，卸载前请备份。", "Books and app data are stored here. Back up before uninstalling.")}'))),
+                )),
           ],
         ),
 
@@ -359,6 +360,7 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
           title: Text(L10n.of(context).storageCustomLocation),
           tiles: [
             CustomSettingsTile(
+              key: const ValueKey('storage-location'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -457,6 +459,7 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
           title: Text(L10n.of(context).storageDataFileDetails),
           tiles: [
             CustomSettingsTile(
+              key: const ValueKey('storage-details'),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(

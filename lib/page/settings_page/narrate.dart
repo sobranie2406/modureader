@@ -989,7 +989,6 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
                     );
                   },
                   child: ExpansionTile(
-                    key: ValueKey('narrate-voice-$shortName'),
                     leading: CircleAvatar(
                       backgroundColor:
                           Theme.of(context).colorScheme.primaryContainer,

@@ -189,8 +189,8 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
   @override
   Widget build(BuildContext context) {
     return MediaQuery(
-      data: _stableHomeInsets(MediaQuery.of(context),
-          ModalRoute.isCurrentOf(context) ?? true),
+      data: _stableHomeInsets(
+          MediaQuery.of(context), ModalRoute.isCurrentOf(context) ?? true),
       child: _buildNavigation(),
     );
   }

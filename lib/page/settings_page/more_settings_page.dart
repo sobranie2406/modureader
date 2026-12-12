@@ -1,28 +1,28 @@
-import 'package:modu_reader/utils/app_motion.dart';
-import 'package:modu_reader/l10n/modu_strings.dart';
-import 'package:modu_reader/config/shared_preference_provider.dart';
-import 'package:modu_reader/l10n/generated/L10n.dart';
-import 'package:modu_reader/page/settings_page/ai.dart';
-import 'package:modu_reader/page/settings_page/advanced.dart';
-import 'package:modu_reader/page/settings_page/appearance.dart';
-import 'package:modu_reader/page/settings_page/developer/developer_options_page.dart';
-import 'package:modu_reader/page/settings_page/narrate.dart';
-import 'package:modu_reader/page/settings_page/experimental.dart';
-import 'package:modu_reader/page/settings_page/reading.dart';
-import 'package:modu_reader/page/settings_page/settings_page.dart';
-import 'package:modu_reader/page/settings_page/sync.dart';
-import 'package:modu_reader/page/settings_page/remote_library.dart';
-import 'package:modu_reader/page/settings_page/translate.dart';
-import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
-import 'package:modu_reader/page/settings_page/models.dart';
-import 'package:modu_reader/service/plugins/plugin_host.dart';
-import 'package:modu_reader/utils/env_var.dart';
-import 'package:modu_reader/utils/settings_search/settings_jump_scroller.dart';
-import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
-import 'package:modu_reader/widgets/settings/about.dart';
-import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:flutter/material.dart';
 import 'package:icons_plus/icons_plus.dart';
+import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/page/settings_page/advanced.dart';
+import 'package:modu_reader/page/settings_page/ai.dart';
+import 'package:modu_reader/page/settings_page/appearance.dart';
+import 'package:modu_reader/page/settings_page/developer/developer_options_page.dart';
+import 'package:modu_reader/page/settings_page/experimental.dart';
+import 'package:modu_reader/page/settings_page/models.dart';
+import 'package:modu_reader/page/settings_page/narrate.dart';
+import 'package:modu_reader/page/settings_page/reading.dart';
+import 'package:modu_reader/page/settings_page/remote_library.dart';
+import 'package:modu_reader/page/settings_page/selection_toolbar.dart';
+import 'package:modu_reader/page/settings_page/settings_page.dart';
+import 'package:modu_reader/page/settings_page/settings_search_navigation.dart';
+import 'package:modu_reader/page/settings_page/sync.dart';
+import 'package:modu_reader/page/settings_page/translate.dart';
+import 'package:modu_reader/service/plugins/plugin_host.dart';
+import 'package:modu_reader/utils/app_motion.dart';
+import 'package:modu_reader/utils/env_var.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
+import 'package:modu_reader/widgets/common/container/filled_container.dart';
+import 'package:modu_reader/widgets/settings/about.dart';
 
 class MoreSettings extends StatelessWidget {
   const MoreSettings({super.key});
@@ -69,125 +69,10 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
   int selectedIndex = 0;
   Widget? settingsDetail;
 
-  /// Set when a settings search hit asked us to open a category and then
-  /// scroll to a specific tile. Consumed once the category page is mounted.
-  SettingsJumpTarget? _pendingJump;
-  bool _jumpScheduled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    settingsJumpNotifier.addListener(_onSettingsJump);
-    final pending = settingsJumpNotifier.value;
-    if (pending != null) {
-      _pendingJump = pending;
-    }
-  }
-
-  @override
-  void dispose() {
-    settingsJumpNotifier.removeListener(_onSettingsJump);
-    super.dispose();
-  }
-
-  void _onSettingsJump() {
-    final target = settingsJumpNotifier.value;
-    if (target == null || !mounted) return;
-    setState(() {
-      _pendingJump = target;
-      _jumpScheduled = false;
-    });
-  }
-
-  /// Schedules the pending jump after the current frame, when it is safe to
-  /// push a route (narrow layout) or update [settingsDetail] (wide layout).
-  void _scheduleJump(List<Map<String, dynamic>> settings, bool isMobile) {
-    final target = _pendingJump;
-    if (target == null || _jumpScheduled) return;
-    _jumpScheduled = true;
-    // Developer and About render as special entries outside the main settings
-    // list, so they carry no categoryId there. Handle those jumps explicitly.
-    if (target.categoryId == 'developer' || target.categoryId == 'about') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _pendingJump == null) return;
-        if (target.categoryId == 'developer') {
-          Navigator.push(
-            context,
-            MotionCupertinoPageRoute(
-              builder: (_) => const DeveloperOptionsPage(),
-            ),
-          );
-        } else {
-          final detail = SettingsPageBody(
-            title: L10n.of(context).appAbout,
-            titleBuilder: (c) => L10n.of(c).appAbout,
-            isMobile: isMobile,
-            sections: const AboutSettings(),
-          );
-          if (isMobile) {
-            Navigator.push(
-              context,
-              MotionCupertinoPageRoute(builder: (_) => detail),
-            );
-          } else {
-            setState(() {
-              settingsDetail = detail;
-              selectedIndex = settings.length;
-            });
-          }
-        }
-        _pendingJump = null;
-        settingsJumpNotifier.value = null;
-      });
-      return;
-    }
-    final index = settings.indexWhere(
-        (entry) => entry['categoryId'] == target.categoryId);
-    // Clear a jump whose category is currently hidden (e.g. AI disabled) so a
-    // stale request is never applied on a later visit.
-    if (index == -1) {
-      _pendingJump = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        settingsJumpNotifier.value = null;
-      });
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _pendingJump == null) return;
-      final detail = SettingsJumpScroller(
-        tileKey: target.tileKey,
-        navPath: target.navPath,
-        child: SettingsPageBody(
-          isMobile: isMobile,
-          title: settings[index]['title'],
-          titleBuilder: settings[index]['titleBuilder'],
-          sections: settings[index]['sections'],
-        ),
-      );
-      if (isMobile) {
-        // Narrow layouts open a category on its own pushed route.
-        Navigator.push(
-          context,
-          MotionCupertinoPageRoute(builder: (_) => detail),
-        );
-      } else {
-        setState(() {
-          settingsDetail = detail;
-          selectedIndex = index;
-        });
-      }
-      _pendingJump = null;
-      // Clear the shared hand-off so revisiting Settings later does not
-      // re-apply the same jump. Nulling notifies listeners, but both ignore a
-      // null target.
-      settingsJumpNotifier.value = null;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Prefs(),
+      animation: Listenable.merge([Prefs(), settingsJumpNotifier]),
       builder: (context, _) {
         final showDeveloperEntry = Prefs().developerOptionsEnabled;
         return Scaffold(
@@ -424,9 +309,15 @@ class _SubMoreSettingsState extends State<SubMoreSettings> {
 
             final isWide =
                 Prefs().appLayoutMode.usesWideLayout(constraints.maxWidth);
-            // Apply any pending settings-search jump now that the category list
-            // is built and it is safe to push a route or swap the detail pane.
-            _scheduleJump(settings, !isWide);
+            final target = settingsJumpNotifier.value;
+            if (target != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted || settingsJumpNotifier.value != target) return;
+                settingsJumpNotifier.value = null;
+                openSettingsSearchResult(context, target, settings,
+                    isMobile: !isWide, setDetail: setDetail);
+              });
+            }
             if (isWide) {
               return Row(
                 children: [

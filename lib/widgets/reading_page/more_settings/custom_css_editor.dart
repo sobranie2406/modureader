@@ -439,10 +439,12 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
         TextButton.icon(
+            key: const ValueKey('css-template'),
             onPressed: _busy ? null : _template,
             icon: const Icon(Icons.auto_awesome),
             label: Text(ModuStrings.text(context, '预设模板', 'Templates'))),
         TextButton(
+            key: const ValueKey('css-create'),
             onPressed: _busy
                 ? null
                 : () => _run(() async {
@@ -457,18 +459,23 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
                     }),
             child: Text(ModuStrings.text(context, '新建', 'New'))),
         TextButton(
+            key: const ValueKey('css-copy'),
             onPressed: _busy ? null : _copy,
             child: Text(ModuStrings.text(context, '复制', 'Duplicate'))),
         TextButton(
+            key: const ValueKey('css-import'),
             onPressed: _busy ? null : _import,
             child: Text(ModuStrings.text(context, '导入', 'Import'))),
         TextButton(
+            key: const ValueKey('css-export'),
             onPressed: _busy ? null : () => _export(false),
             child: Text(ModuStrings.text(context, '导出当前方案', 'Export current'))),
         TextButton(
+            key: const ValueKey('css-export-all'),
             onPressed: _busy ? null : () => _export(true),
             child: Text(ModuStrings.text(context, '导出全部方案', 'Export all'))),
         TextButton(
+            key: const ValueKey('css-delete'),
             onPressed: _busy ? null : _delete,
             child: Text(ModuStrings.text(context, '删除', 'Delete'))),
       ]),
@@ -500,6 +507,7 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
           )),
       Wrap(spacing: 8, runSpacing: 8, children: [
         ChoiceChip(
+            key: const ValueKey('css-layout'),
             label: Text(ModuStrings.text(context, '排版 CSS', 'Layout CSS')),
             selected: !_highlight && _filterMode.isEmpty,
             onSelected: _busy
@@ -512,6 +520,7 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
                     _autoSave();
                   }),
         ChoiceChip(
+            key: const ValueKey('css-regex'),
             label: Text(ModuStrings.text(context, '正则高亮', 'Regex highlight')),
             selected: _highlight,
             onSelected: _busy
@@ -524,6 +533,7 @@ class _CustomCSSEditorState extends State<CustomCSSEditor> {
                     _autoSave();
                   }),
         ChoiceChip(
+            key: const ValueKey('css-filter'),
             label: Text(_text('文字过滤', 'Text filter')),
             selected: _filterMode.isNotEmpty,
             onSelected: _busy

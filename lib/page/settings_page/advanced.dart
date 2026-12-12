@@ -42,6 +42,7 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
 
   Future<void> _loadMd5Statistics() async {
     final stats = await MD5Service.getMd5Statistics();
+    if (!mounted) return;
     setState(() {
       _md5Stats = stats;
     });

@@ -1,25 +1,32 @@
-import 'package:modu_reader/main.dart';
-import 'package:modu_reader/utils/app_motion.dart';
-import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
-import 'dart:async';
-
-import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/search_note_group.dart';
 import 'package:modu_reader/providers/search.dart';
 import 'package:modu_reader/service/book.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
+import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/utils/error_handler.dart';
+import 'package:modu_reader/utils/settings_search/settings_search_index.dart';
 import 'package:modu_reader/widgets/book_notes/book_note_tile.dart';
 import 'package:modu_reader/widgets/bookshelf/book_item.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.notesOnly = false, this.bookId});
+
+  static String shelfHint(BuildContext context) {
+    final l10n = L10n.of(context);
+    return switch (Localizations.localeOf(context).languageCode) {
+      'zh' || 'en' => ModuStrings.text(
+          context, '搜索书籍、笔记或设置', 'Search books, notes or settings'),
+      _ => '${l10n.searchBooksOrNotes} · ${l10n.navBarSettings}',
+    };
+  }
 
   final bool notesOnly;
   final int? bookId;
@@ -48,10 +55,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       // and settings, so the scope bar is not shown in that mode.
       final shelf = !widget.notesOnly && widget.bookId == null;
       ref.read(searchScopeProvider.notifier).state = SearchScope(
-            books: shelf,
-            notes: true,
-            settings: shelf,
-          );
+        books: shelf,
+        notes: true,
+        settings: shelf,
+      );
       FocusScope.of(context).requestFocus(_focusNode);
     });
   }
@@ -119,67 +126,104 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               preferredSize: const Size.fromHeight(52),
               child: _SearchScopeBar(
                 scope: scope,
-                onChanged: (next) =>
-                    ref.read(searchScopeProvider.notifier).state = next,
+                onChanged: (update) =>
+                    ref.read(searchScopeProvider.notifier).update(update),
               ),
             )
           : null,
     );
 
-    return Scaffold(
-      appBar: appBar,
-      body: asyncResult.when(
-        data: (result) {
-          if (showScopeBar && scope.isEmpty) {
-            return Center(
-              child: Text(
-                ModuStrings.text(context, '请至少选择「书籍」「笔记」或「设置」',
-                    'Select Books, Notes, or Settings'),
-                key: const ValueKey('search-scope-empty'),
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-          if (query.trim().isEmpty) {
-            return Center(
-              child: Text(
-                L10n.of(context).startTypingToSearch,
-              ),
-            );
-          }
-          return SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                spacing: 24,
-                children: [
-                  if (showScopeBar && scope.books)
-                    _SearchResult(
-                        id: 'books',
-                        title: L10n.of(context).books,
-                        empty: result.books.isEmpty,
-                        child: _SearchBookResult(books: result.books)),
-                  if (!showScopeBar || scope.notes)
-                    _SearchResult(
-                        id: 'notes',
-                        title: L10n.of(context).notes,
-                        empty: result.noteGroups.isEmpty,
-                        child: _SearchNoteResult(group: result.noteGroups)),
-                  if (showScopeBar && scope.settings)
-                    _SearchSettingsResult(
-                        entries: ref.watch(settingsSearchResultProvider(query))),
+    Widget results() {
+      if (showScopeBar && scope.isEmpty) {
+        return Center(
+          child: Text(
+            ModuStrings.text(context, '请至少选择「书籍」「笔记」或「设置」',
+                'Select Books, Notes, or Settings'),
+            key: const ValueKey('search-scope-empty'),
+            textAlign: TextAlign.center,
+          ),
+        );
+      }
+      if (query.trim().isEmpty) {
+        return Center(
+          child: Text(
+            L10n.of(context).startTypingToSearch,
+          ),
+        );
+      }
+      final showSettings = showScopeBar && scope.settings;
+      final locale = Localizations.localeOf(context);
+      final l10n = L10n.of(context);
+      final entries = showSettings
+          ? searchSettings(query,
+              locale: locale,
+              l10n: l10n,
+              developer: Prefs().developerOptionsEnabled)
+          : const <SettingsSearchEntry>[];
+
+      return ListView.builder(
+        key: ValueKey((query, scope)),
+        padding: const EdgeInsets.all(16),
+        itemCount: entries.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 24,
+              children: [
+                if (!showScopeBar || scope.books || scope.notes)
+                  asyncResult.when(
+                    data: (result) => Column(spacing: 24, children: [
+                      if (showScopeBar && scope.books)
+                        _SearchResult(
+                            id: 'books',
+                            title: L10n.of(context).books,
+                            empty: result.books.isEmpty,
+                            child: _SearchBookResult(books: result.books)),
+                      if (!showScopeBar || scope.notes)
+                        _SearchResult(
+                            id: 'notes',
+                            title: L10n.of(context).notes,
+                            empty: result.noteGroups.isEmpty,
+                            child: _SearchNoteResult(group: result.noteGroups)),
+                    ]),
+                    loading: () => const Center(
+                        child: EinkStaticIndicator(
+                            child: CircularProgressIndicator())),
+                    error: (error, stack) => showSettings
+                        ? Center(child: Text(l10n.commonFailed))
+                        : errorHandler(error),
+                  ),
+                if (showSettings) ...[
+                  Text(l10n.navBarSettings,
+                      key: const ValueKey('search-section-settings'),
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  if (entries.isEmpty) Center(child: Text(l10n.nothingHere)),
                 ],
-              ),
-            ),
+              ],
+            );
+          }
+          final entry = entries[index - 1];
+          return ListTile(
+            key: ValueKey('settings-result-${entry.id}'),
+            leading: const Icon(Icons.settings_outlined),
+            title: Text(entry.label(locale, l10n)),
+            subtitle: entry.isCategory ? null : Text(entry.path(locale, l10n)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              settingsJumpNotifier.value = entry;
+              final navigator = Navigator.of(context);
+              if (navigator.canPop()) navigator.pop();
+            },
           );
         },
-        loading: () => const Center(
-            child: EinkStaticIndicator(child: CircularProgressIndicator())),
-        error: (error, stack) {
-          return errorHandler(error);
-        },
-      ),
-    );
+      );
+    }
+
+    return Scaffold(appBar: appBar, body: results());
   }
 }
 
@@ -317,75 +361,11 @@ class _SearchNoteResult extends ConsumerWidget {
   }
 }
 
-class _SearchSettingsResult extends StatelessWidget {
-  const _SearchSettingsResult({required this.entries});
-
-  final List<SettingsSearchEntry> entries;
-
-  void _open(SettingsSearchEntry entry) {
-    // Set the hand-off BEFORE popping: the home shell observes it and selects
-    // the Settings tab, then SubMoreSettings opens the category and scrolls the
-    // tile into view. Tapping never toggles or edits a value here.
-    settingsJumpNotifier.value = SettingsJumpTarget(
-      categoryId: entry.categoryId,
-      tileKey: entry.tileKey,
-      navPath: entry.navPath,
-    );
-    final navigator = navigatorKey.currentState;
-    if (navigator == null) return;
-    navigator.pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          ModuStrings.text(context, '设置', 'Settings'),
-          key: const ValueKey('search-section-settings'),
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge!
-              .copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        FilledContainer(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12.0),
-          child: entries.isEmpty
-              ? Center(
-                  child: Text(
-                    L10n.of(context).nothingHere,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final entry in entries)
-                      ListTile(
-                        key: ValueKey('settings-result-${entry.id}'),
-                        leading: const Icon(Icons.settings_outlined),
-                        title: Text(entry.label(zh)),
-                        subtitle: Text(entry.categoryLabel(zh)),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _open(entry),
-                      ),
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-}
-
 class _SearchScopeBar extends StatelessWidget {
   const _SearchScopeBar({required this.scope, required this.onChanged});
 
   final SearchScope scope;
-  final ValueChanged<SearchScope> onChanged;
+  final ValueChanged<SearchScope Function(SearchScope)> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -401,21 +381,24 @@ class _SearchScopeBar extends StatelessWidget {
               key: const ValueKey('search-scope-books'),
               selected: scope.books,
               label: Text(l10n.books),
-              onSelected: (value) => onChanged(scope.copyWith(books: value)),
+              onSelected: (value) =>
+                  onChanged((current) => current.copyWith(books: value)),
             ),
             const SizedBox(width: 8),
             FilterChip(
               key: const ValueKey('search-scope-notes'),
               selected: scope.notes,
               label: Text(l10n.notes),
-              onSelected: (value) => onChanged(scope.copyWith(notes: value)),
+              onSelected: (value) =>
+                  onChanged((current) => current.copyWith(notes: value)),
             ),
             const SizedBox(width: 8),
             FilterChip(
               key: const ValueKey('search-scope-settings'),
               selected: scope.settings,
-              label: Text(ModuStrings.text(context, '设置', 'Settings')),
-              onSelected: (value) => onChanged(scope.copyWith(settings: value)),
+              label: Text(L10n.of(context).navBarSettings),
+              onSelected: (value) =>
+                  onChanged((current) => current.copyWith(settings: value)),
             ),
           ],
         ),
@@ -431,10 +414,13 @@ String _searchHint(BuildContext context, SearchScope scope, bool showScopeBar) {
     return ModuStrings.text(
         context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
   }
+  if (scope.isEmpty) {
+    return ModuStrings.text(context, '请选择搜索范围', 'Select a search scope');
+  }
   // A settings-only query gets its own hint.
   if (!scope.books && !scope.notes && scope.settings) {
-    return ModuStrings.text(
-        context, '搜索设置项：关联微信读书、主题、同步…', 'Search settings: WeRead, theme, sync…');
+    return ModuStrings.text(context, '搜索设置项：关联微信读书、主题、同步…',
+        'Search settings: WeRead, theme, sync…');
   }
   if (!scope.books) {
     final noteHint = ModuStrings.text(
@@ -451,6 +437,6 @@ String _searchHint(BuildContext context, SearchScope scope, bool showScopeBar) {
         : bookHint;
   }
   return scope.settings
-      ? ModuStrings.text(context, '搜索书籍、笔记或设置', 'Search books, notes or settings')
+      ? SearchPage.shelfHint(context)
       : L10n.of(context).searchBooksOrNotes;
 }

@@ -48,6 +48,7 @@ class _OtherSettingsState extends State<OtherSettings> {
         ReaderSettingAvailability(enabled: !widget.documentMode, child: child);
     Widget screenTimeout() {
       return ListTile(
+        key: const ValueKey('screen-timeout'),
         contentPadding: EdgeInsets.zero,
         title: Text(
           L10n.of(context).readingPageScreenTimeout,
@@ -81,6 +82,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     ListTile fullScreen() {
       return ListTile(
+        key: const ValueKey('reader-fullscreen'),
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
             value: AnxPlatform.isDesktop
@@ -106,7 +108,8 @@ class _OtherSettingsState extends State<OtherSettings> {
     Widget pageTurningControl() {
       int currentType = _stylePrefs.pageTurningType;
       ScrollController scrollController = ScrollController();
-      PageTurnMode currentMode = PageTurnMode.fromCode(_stylePrefs.pageTurnMode);
+      PageTurnMode currentMode =
+          PageTurnMode.fromCode(_stylePrefs.pageTurnMode);
 
       return StatefulBuilder(builder: (
         BuildContext context,
@@ -135,15 +138,17 @@ class _OtherSettingsState extends State<OtherSettings> {
         }
 
         return ListTile(
+          key: const ValueKey('reader-page-turning'),
           contentPadding: EdgeInsets.zero,
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          title: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               Text(
                 L10n.of(context).readingPagePageTurningMethod,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const Spacer(),
               AnxSegmentedButton<PageTurnMode>(
                 segments: [
                   SegmentButtonItem(
@@ -210,6 +215,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     Widget autoTranslateSelection() {
       return ListTile(
+        key: const ValueKey('reader-auto-translate'),
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
           value: _stylePrefs.autoTranslateSelection,
@@ -223,6 +229,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     Widget autoMarkSelection() {
       return ListTile(
+        key: const ValueKey('auto-mark-selection'),
         contentPadding: EdgeInsets.zero,
         trailing: Switch(
           value: _stylePrefs.autoMarkSelection,
@@ -238,6 +245,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     ListTile autoAdjustReadingTheme() {
       return ListTile(
+        key: const ValueKey('reader-auto-theme'),
         contentPadding: EdgeInsets.zero,
         title: SettingHelpTitle(
             title: L10n.of(context).readingPageAutoAdjustReadingTheme,
@@ -258,6 +266,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     ListTile keyboardTurnPage() {
       return ListTile(
+        key: const ValueKey('volume-key-turn-page'),
         contentPadding: EdgeInsets.zero,
         title: AnxPlatform.isIOS
             ? SettingHelpTitle(
@@ -276,6 +285,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     ListTile swapPageTurnArea() {
       return ListTile(
+        key: const ValueKey('swap-page-turn-area'),
         contentPadding: EdgeInsets.zero,
         title: SettingHelpTitle(
             title: L10n.of(context).readingPageSwapPageTurnArea,
@@ -291,6 +301,7 @@ class _OtherSettingsState extends State<OtherSettings> {
 
     ListTile showMenuOnHover() {
       return ListTile(
+        key: const ValueKey('show-menu-on-hover'),
         contentPadding: EdgeInsets.zero,
         title: SettingHelpTitle(
             title: L10n.of(context).readingPageShowMenuOnHover,
@@ -342,6 +353,7 @@ class _OtherSettingsState extends State<OtherSettings> {
             ebookOnly(pageTurningControl()),
             if (widget.showKeyboardShortcuts)
               ListTile(
+                key: const ValueKey('reader-shortcuts'),
                 contentPadding: EdgeInsets.zero,
                 title: SettingHelpTitle(
                     title: ModuStrings.text(

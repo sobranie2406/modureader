@@ -202,6 +202,7 @@ class _DictionarySettingsState extends State<DictionarySettings> {
                     "导入字典后即可离线查词，也可选择在线字典。",
                     "Import a dictionary for offline lookup, or choose an online dictionary."))),
             TextButton.icon(
+                key: const ValueKey('dictionary-sources'),
                 onPressed: _busy || _loading
                     ? null
                     : () => showDictionarySources(context, _items),
@@ -217,6 +218,7 @@ class _DictionarySettingsState extends State<DictionarySettings> {
                     "Select an MDX and its MDD files, or StarDict files. Use a ZIP to include resource subfolders."))),
             const SizedBox(height: 16),
             FilledButton.icon(
+                key: const ValueKey('dictionary-import'),
                 onPressed: _busy || _loading ? null : _import,
                 icon: const Icon(Icons.file_open_outlined),
                 label: Text(

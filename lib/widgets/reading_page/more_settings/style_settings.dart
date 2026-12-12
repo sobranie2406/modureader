@@ -114,6 +114,7 @@ class _StyleSettingsState extends State<StyleSettings> {
   Widget build(BuildContext context) {
     Widget useBookStylesSwitch() {
       return SwitchListTile(
+        key: const ValueKey('reader-use-book-styles'),
         title: SettingHelpTitle(
             title: L10n.of(context).useBookStyles,
             description: L10n.of(context).useBookStylesDescription),
@@ -130,6 +131,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     Widget textIndent(BookStyle bookStyle, StateSetter setState) {
       bool enabled = !_document && !_stylePrefs.useBookStyles;
       return StyleSlider(
+        key: const ValueKey('reader-indent'),
         icon: Icons.format_indent_increase,
         label: L10n.of(context).readingPageIndent,
         value: bookStyle.indent,
@@ -151,6 +153,7 @@ class _StyleSettingsState extends State<StyleSettings> {
 
     Widget sideMarginSlider(BookStyle bookStyle, StateSetter setState) {
       return StyleSlider(
+        key: const ValueKey('reader-side-margin'),
         icon:
             !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
                 ? Bootstrap.arrows_vertical
@@ -180,6 +183,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     Widget letterSpacingSlider(BookStyle bookStyle, StateSetter setState) {
       bool enabled = _document || !_stylePrefs.useBookStyles;
       return StyleSlider(
+        key: const ValueKey('reader-letter-spacing'),
         icon: Icons.compare_arrows,
         label: L10n.of(context).readingPageLetterSpacing,
         value: bookStyle.letterSpacing,
@@ -201,7 +205,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     }
 
     Row topBottomMarginSlider(BookStyle bookStyle, StateSetter setState) {
-      return Row(children: [
+      return Row(key: const ValueKey('reader-vertical-margin'), children: [
         !_document && _stylePrefs.writingMode == WritingModeEnum.verticalRl
             ? IconAndText(
                 icon: const Icon(Bootstrap.chevron_bar_right),
@@ -264,6 +268,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     Widget headingFontSizeSlider(BookStyle bookStyle, StateSetter setState) {
       bool enabled = !_document && !_stylePrefs.useBookStyles;
       return StyleSlider(
+        key: const ValueKey('reader-heading-size'),
         icon: Icons.title,
         label: L10n.of(context).headingFontSize,
         value: bookStyle.headingFontSize,
@@ -311,13 +316,13 @@ class _StyleSettingsState extends State<StyleSettings> {
       ];
 
       return StatefulBuilder(
+        key: const ValueKey('reader-alignment'),
         builder: (context, setState) => Row(
           children: [
             Icon(Icons.format_align_left,
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 12),
-            Text(L10n.of(context).textAlignment),
-            const Spacer(),
+            Expanded(child: Text(L10n.of(context).textAlignment)),
             DropdownMenu<TextAlignmentEnum>(
               width: 140,
               key: ValueKey(_document

@@ -80,6 +80,7 @@ class _SelectionSearchSettingsState extends State<SelectionSearchSettings> {
         final zh = Localizations.localeOf(context).languageCode == 'zh';
         return ListView(padding: const EdgeInsets.only(bottom: 120), children: [
           SettingsSection.content(
+            key: const ValueKey('selection-default-engine'),
             title: Text(ModuStrings.text(context, '搜索引擎', 'Search engines')),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,6 +116,7 @@ class _SelectionSearchSettingsState extends State<SelectionSearchSettings> {
                           : null,
                     ),
                   FilledButton.icon(
+                      key: const ValueKey('selection-add-engine'),
                       onPressed: _busy || config.custom.length >= 20
                           ? null
                           : () => _edit(),

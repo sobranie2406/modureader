@@ -547,7 +547,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            L10n.of(context).searchBooksOrNotes,
+                            SearchPage.shelfHint(context),
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium

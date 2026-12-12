@@ -46,6 +46,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
     Widget convertChinese() {
       const iconStyle = TextStyle(fontSize: 16, fontWeight: FontWeight.bold);
       return StatefulBuilder(
+        key: const ValueKey('reading-convert'),
         builder: (context, setState) {
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -131,6 +132,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
 
     Widget columnCount() {
       return StatefulBuilder(
+        key: const ValueKey('reading-columns'),
         builder: (context, setState) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,6 +180,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
 
     Widget columnThreshold() {
       return StatefulBuilder(
+        key: const ValueKey('reading-threshold'),
         builder: (context, setState) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,6 +226,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
     Widget writingMode() {
       final player = widget.bookKey == null ? null : epubPlayerKey.currentState;
       Widget controls(BuildContext context, Widget? child) => Column(
+            key: const ValueKey('reading-direction'),
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -270,6 +274,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                   (_stylePrefs.writingMode == WritingModeEnum.auto &&
                       player?.writingMode.isVertical == true)) ...[
                 SwitchListTile.adaptive(
+                  key: const ValueKey('vertical-red-frame'),
                   contentPadding: EdgeInsets.zero,
                   title: SettingHelpTitle(
                       title: ModuStrings.text(
@@ -286,6 +291,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                 ),
               ],
               SwitchListTile.adaptive(
+                key: const ValueKey('ignore-blank-paragraphs'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(ModuStrings.text(
                     context, '忽略空白段落', 'Ignore blank paragraphs')),
@@ -448,12 +454,14 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
           }
 
           Widget buildSectionSettings({
+            required String anchor,
             required String title,
             required String verticalMarginLabel,
             required ReadingInfoSectionModel section,
             required ValueChanged<ReadingInfoSectionModel> onChanged,
           }) {
             return Column(
+              key: ValueKey(anchor),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
@@ -653,6 +661,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               buildSectionSettings(
+                anchor: 'reading-header',
                 title: L10n.of(context).readingPageHeaderSettings,
                 verticalMarginLabel: L10n.of(context).readingPageTopMargin,
                 section: readingInfo.header,
@@ -662,6 +671,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
               ),
               const Divider(),
               buildSectionSettings(
+                anchor: 'reading-footer',
                 title: L10n.of(context).readingPageFooterSettings,
                 verticalMarginLabel: L10n.of(context).readingPageBottomMargin,
                 section: readingInfo.footer,
@@ -689,6 +699,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
     /// 0 分钟即旧行为「打开书籍即打卡」。
     Widget dailyCheckIn() {
       return ListenableBuilder(
+        key: const ValueKey('daily-check-in'),
         listenable: Prefs(),
         builder: (context, _) {
           final minutes = Prefs().dailyCheckInMinutes;
@@ -737,6 +748,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
 
     Widget showLastReadingTime() {
       return ListenableBuilder(
+        key: const ValueKey('last-reading-time'),
         listenable: Prefs(),
         builder: (context, _) {
           return ListTile(
@@ -760,6 +772,7 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
 
     Widget codeHighlightTheme() {
       return StatefulBuilder(
+        key: const ValueKey('reading-code-highlight'),
         builder: (context, setState) {
           final lightThemes = [
             CodeHighlightThemeEnum.defaultTheme,

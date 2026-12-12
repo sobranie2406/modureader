@@ -294,6 +294,7 @@ class _GlobalSettingsPageState extends ConsumerState<GlobalSettingsPage> {
                           "Export a settings file or link, then import it on the other device."))),
                   const SizedBox(height: 16),
                   SwitchListTile(
+                      key: const ValueKey('backup-secrets'),
                       contentPadding: EdgeInsets.zero,
                       title: SettingHelp(
                           title: Text(ModuStrings.text(
@@ -310,22 +311,26 @@ class _GlobalSettingsPageState extends ConsumerState<GlobalSettingsPage> {
                           : (v) => setState(() => _includeSecrets = v)),
                   const SizedBox(height: 20),
                   FilledButton.icon(
+                      key: const ValueKey('backup-export'),
                       onPressed: _busy ? null : _export,
                       icon: const Icon(Icons.upload_file),
                       label: Text(ModuStrings.text(
                           context, '导出全局设置文件', 'Export global settings file'))),
                   OutlinedButton.icon(
+                      key: const ValueKey('backup-export-link'),
                       onPressed: _busy ? null : () => _export(asLink: true),
                       icon: const Icon(Icons.link),
                       label: Text(ModuStrings.text(
                           context, '导出 modu 链接', 'Export modu link'))),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
+                      key: const ValueKey('backup-import'),
                       onPressed: _busy ? null : _import,
                       icon: const Icon(Icons.settings_backup_restore),
                       label: Text(ModuStrings.text(
                           context, '从文件恢复设置', 'Restore settings from file'))),
                   OutlinedButton.icon(
+                      key: const ValueKey('backup-import-link'),
                       onPressed: _busy ? null : _importLink,
                       icon: const Icon(Icons.link),
                       label: Text(ModuStrings.text(

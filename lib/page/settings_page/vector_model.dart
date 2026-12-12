@@ -342,6 +342,7 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                 ),
               )),
               CustomSettingsTile(
+                key: const ValueKey('vector-models'),
                 child: _buildLocalModels(),
               ),
             ],
@@ -490,7 +491,6 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                           ModuStrings.text(context, '删除模型', 'Delete model')),
                     ),
                   AnxButton.text(
-                    key: ValueKey('test-inference-${model.id}'),
                     isLoading: testing,
                     onPressed: _importingId != null || testing || deleting
                         ? null
@@ -500,7 +500,6 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   ),
                   const SizedBox(width: 8),
                   AnxButton.outlined(
-                    key: ValueKey('use-model-${model.id}'),
                     onPressed: _importingId != null || selected || deleting
                         ? null
                         : () {
@@ -517,7 +516,6 @@ class _VectorModelSettingsState extends State<VectorModelSettings> {
                   ),
                 ] else
                   AnxButton.outlined(
-                    key: ValueKey('download-and-use-model-${model.id}'),
                     isLoading: progress != null,
                     onPressed: _importingId == null &&
                             _downloadProgress.isEmpty &&

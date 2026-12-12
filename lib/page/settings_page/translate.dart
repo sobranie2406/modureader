@@ -390,6 +390,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
             if ([TranslateService.baiduApi, TranslateService.microsoftApi]
                 .contains(fullTextService))
               CustomSettingsTile(
+                  key: const ValueKey('translation-api-config'),
                   child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
                       child: TranslationApiSettings(
@@ -407,6 +408,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       TextField(
+                        key: const ValueKey('translation-deepl-key'),
                         controller: _deepLApiKeyController,
                         obscureText: _obscureDeepLKey,
                         decoration: InputDecoration(
@@ -429,6 +431,7 @@ class _TranslateSettingState extends State<LanguageTranslateSetting> {
                       ),
                       const SizedBox(height: 14),
                       TextField(
+                        key: const ValueKey('translation-deepl-url'),
                         controller: _deepLBaseUrlController,
                         decoration: InputDecoration(
                           labelText: ModuStrings.text(

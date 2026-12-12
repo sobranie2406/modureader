@@ -11,6 +11,16 @@ import 'package:flutter/material.dart';
 class ChapterSplitRulesPage extends StatefulWidget {
   const ChapterSplitRulesPage({super.key});
 
+  static Future<bool> addRule(BuildContext context,
+      {Widget editor = const ChapterSplitRuleEditorPage()}) async {
+    final rule = await Navigator.of(context).push<ChapterSplitRule>(
+      MaterialPageRoute(builder: (_) => editor),
+    );
+    if (rule == null) return false;
+    Prefs().saveCustomChapterSplitRule(rule);
+    return true;
+  }
+
   @override
   State<ChapterSplitRulesPage> createState() => _ChapterSplitRulesPageState();
 }
@@ -56,18 +66,9 @@ class _ChapterSplitRulesPageState extends State<ChapterSplitRulesPage> {
   }
 
   Future<void> _onAddRule() async {
-    final rule = await Navigator.of(context).push<ChapterSplitRule>(
-      MaterialPageRoute(
-        builder: (context) => const ChapterSplitRuleEditorPage(),
-      ),
-    );
-
-    if (rule == null) {
-      return;
+    if (await ChapterSplitRulesPage.addRule(context) && mounted) {
+      await _refreshRules();
     }
-
-    Prefs().saveCustomChapterSplitRule(rule);
-    await _refreshRules();
   }
 
   Future<void> _onEditRule(ChapterSplitRule rule) async {

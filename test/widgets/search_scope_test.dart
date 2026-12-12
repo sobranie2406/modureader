@@ -62,7 +62,7 @@ void main() {
   bool chipSelected(WidgetTester tester, String key) =>
       tester.widget<FilterChip>(find.byKey(ValueKey(key))).selected;
 
-  testWidgets('both sources default on and can be narrowed independently',
+  testWidgets('all sources default on and can be narrowed independently',
       (tester) async {
     await pumpSearch(tester);
     expect(chipSelected(tester, 'search-scope-books'), isTrue);
@@ -77,7 +77,15 @@ void main() {
     expect(find.byKey(const ValueKey('search-section-books')), findsOneWidget);
     expect(find.byKey(const ValueKey('search-section-notes')), findsOneWidget);
 
-    // Notes only: the books source is not even queried.
+    final initialCalls = repository.calls.length;
+    for (final selected in [false, true]) {
+      await tester.tap(find.byKey(const ValueKey('search-scope-settings')));
+      await tester.pumpAndSettle();
+      expect(chipSelected(tester, 'search-scope-settings'), selected);
+      expect(repository.calls.length, initialCalls);
+    }
+
+    // The books source is not queried when it is deselected.
     await tester.tap(find.byKey(const ValueKey('search-scope-books')));
     await tester.pumpAndSettle();
     expect(chipSelected(tester, 'search-scope-books'), isFalse);
@@ -100,7 +108,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
     await tester.pumpAndSettle();
     expect(chipSelected(tester, 'search-scope-settings'), isTrue);
-    expect(find.byKey(const ValueKey('search-section-settings')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('search-section-settings')), findsOneWidget);
 
     // Unchecking all three sources announces the empty state instead of
     // silently searching everything. Only the final uncheck (leaving nothing

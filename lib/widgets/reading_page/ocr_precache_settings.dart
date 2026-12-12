@@ -46,12 +46,14 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
       builder: (context, _) =>
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SwitchListTile(
+              key: const ValueKey('ocr-vertical'),
               contentPadding: EdgeInsets.zero,
               title: Text(ModuStrings.text(context, '竖排识别', 'Vertical OCR')),
               value: Prefs().ocrVerticalEnabled,
               onChanged: _saving ? null : (v) => _save(vertical: v),
             ),
             ListTile(
+              key: const ValueKey('ocr-timeout'),
               contentPadding: EdgeInsets.zero,
               title: SettingHelpTitle(
                 title: ModuStrings.text(
@@ -76,6 +78,7 @@ class _OcrPrecacheSettingsState extends State<OcrPrecacheSettings> {
               ),
             ),
             PagePrefetchControls(
+                key: const ValueKey('ocr-background-cache'),
                 title: SettingHelpTitle(
                     title: ModuStrings.text(
                         context, '后台预缓存 OCR', 'Background OCR cache'),

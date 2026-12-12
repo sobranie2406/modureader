@@ -42,7 +42,8 @@ class _ReaderShortcutsSettingsState extends State<ReaderShortcutsSettings> {
                   final key = ReaderKey.fromEvent(event);
                   if (key == null) return KeyEventResult.handled;
                   final conflict = shortcuts.actions(
-                      ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)[key.id];
+                      ctrlBrackets:
+                          _stylePrefs.keyboardShortcutTurnPage)[key.id];
                   if (conflict != null) {
                     final owner = ReaderAction.values.byName(conflict);
                     update(() => error =
@@ -78,6 +79,7 @@ class _ReaderShortcutsSettingsState extends State<ReaderShortcutsSettings> {
                   "Select an action, then press a key to bind it."))),
           for (final action in ReaderAction.values)
             SettingsSection.content(
+                key: ValueKey('shortcut-${action.name}'),
                 title: Text(t(action.zh, action.en)),
                 child: Wrap(spacing: 8, runSpacing: 4, children: [
                   for (final key in shortcuts.bindings[action]!)
@@ -94,6 +96,7 @@ class _ReaderShortcutsSettingsState extends State<ReaderShortcutsSettings> {
                         onPressed: () => add(action)),
                 ])),
           TextButton(
+              key: const ValueKey('shortcut-reset'),
               onPressed: () async {
                 final confirmed = await showDialog<bool>(
                     context: context,

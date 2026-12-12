@@ -88,7 +88,9 @@ class _ReadingSettingsState extends ConsumerState<ReadingSettings> {
       ),
       SettingsSection.content(
         title: Text(ModuStrings.text(context, '阅读顶部菜单', 'Reader top toolbar')),
-        child: const ReaderTopActionsSettings(),
+        child: const ReaderTopActionsSettings(
+          key: ValueKey('reader-top-actions'),
+        ),
       ),
       SettingsSection(
         title: Text(ModuStrings.text(context, 'CSS 设置', 'CSS settings')),

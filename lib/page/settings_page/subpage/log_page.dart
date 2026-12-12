@@ -48,12 +48,14 @@ class _LogPageState extends State<LogPage> {
         title: Text(L10n.of(context).settingsAdvancedLog),
         actions: [
           IconButton(
+            key: const ValueKey('log-refresh'),
             icon: const Icon(Icons.refresh),
             onPressed: () {
               initData();
             },
           ),
           PopupMenuButton<_LogAction>(
+            key: const ValueKey('log-menu'),
             popUpAnimationStyle: AppMotion.style,
             onSelected: (action) {
               switch (action) {
@@ -65,7 +67,6 @@ class _LogPageState extends State<LogPage> {
             },
             itemBuilder: (context) => [
               PopupMenuItem(
-                key: const ValueKey('log-export'),
                 value: _LogAction.export,
                 enabled: !_exporting,
                 child: Row(children: [
@@ -75,7 +76,6 @@ class _LogPageState extends State<LogPage> {
                 ]),
               ),
               PopupMenuItem(
-                key: const ValueKey('log-clear'),
                 value: _LogAction.clear,
                 enabled: !_exporting,
                 child: Row(children: [

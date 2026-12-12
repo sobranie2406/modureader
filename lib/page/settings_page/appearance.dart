@@ -269,56 +269,56 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
               CustomSettingsTile(
                   key: const ValueKey('cover-width'),
                   child: ListTile(
-                title: Text(L10n.of(context).settingsBookshelfCoverWidth),
-                subtitle: Row(
-                  children: [
-                    Text(Prefs().bookCoverWidth.toStringAsFixed(0)),
-                    Expanded(
-                      child: Slider(
-                        value: Prefs().bookCoverWidth,
-                        onChanged: (value) {
-                          setState(() {
-                            Prefs().bookCoverWidth = value;
-                          });
-                        },
-                        max: 260,
-                        min: 80,
-                        divisions: 18,
-                      ),
+                    title: Text(L10n.of(context).settingsBookshelfCoverWidth),
+                    subtitle: Row(
+                      children: [
+                        Text(Prefs().bookCoverWidth.toStringAsFixed(0)),
+                        Expanded(
+                          child: Slider(
+                            value: Prefs().bookCoverWidth,
+                            onChanged: (value) {
+                              setState(() {
+                                Prefs().bookCoverWidth = value;
+                              });
+                            },
+                            max: 260,
+                            min: 80,
+                            divisions: 18,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              )),
+                  )),
               CustomSettingsTile(
                   key: const ValueKey('folder-style'),
                   child: ListTile(
-                title: Text(L10n.of(context).settingsBookshelfFolderStyle),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: AnxSegmentedButton<BookshelfFolderStyle>(
-                    segments: [
-                      SegmentButtonItem(
-                        label: L10n.of(context)
-                            .settingsBookshelfFolderStyleOverlap,
-                        value: BookshelfFolderStyle.stacked,
-                        icon: Icon(Icons.layers),
+                    title: Text(L10n.of(context).settingsBookshelfFolderStyle),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: AnxSegmentedButton<BookshelfFolderStyle>(
+                        segments: [
+                          SegmentButtonItem(
+                            label: L10n.of(context)
+                                .settingsBookshelfFolderStyleOverlap,
+                            value: BookshelfFolderStyle.stacked,
+                            icon: Icon(Icons.layers),
+                          ),
+                          SegmentButtonItem(
+                            label: L10n.of(context)
+                                .settingsBookshelfFolderStyleGrid,
+                            value: BookshelfFolderStyle.grid2x2,
+                            icon: Icon(Icons.grid_view),
+                          ),
+                        ],
+                        selected: {Prefs().bookshelfFolderStyle},
+                        onSelectionChanged: (value) {
+                          setState(() {
+                            Prefs().bookshelfFolderStyle = value.first;
+                          });
+                        },
                       ),
-                      SegmentButtonItem(
-                        label:
-                            L10n.of(context).settingsBookshelfFolderStyleGrid,
-                        value: BookshelfFolderStyle.grid2x2,
-                        icon: Icon(Icons.grid_view),
-                      ),
-                    ],
-                    selected: {Prefs().bookshelfFolderStyle},
-                    onSelectionChanged: (value) {
-                      setState(() {
-                        Prefs().bookshelfFolderStyle = value.first;
-                      });
-                    },
-                  ),
-                ),
-              )),
+                    ),
+                  )),
               SettingsTile.switchTile(
                 key: const ValueKey('show-book-format-badge'),
                 title: Text(ModuStrings.text(
