@@ -124,6 +124,18 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
         'connect-src \'none\'; frame-src \'none\'; object-src \'none\'; '
         'base-uri \'none\'; form-action \'none\'">'
         '<script nonce="$nonce">$bootstrap</script>';
+    const dataPrefix = 'data:text/html;charset=utf-8;base64,';
+    late final document = utf8.encode(html);
+    late final encoded = base64Encode(document);
+    WebResourceResponse bootstrapResponse() => WebResourceResponse(
+          statusCode: 200,
+          reasonPhrase: 'OK',
+          contentType: 'text/html',
+          contentEncoding: 'utf-8',
+          headers: {'Cache-Control': 'no-store'},
+          data: document,
+        );
+
     _diagnosticStage = 'webview_creation';
     _view = AnxHeadlessWebView(
       webViewEnvironment: environment,
@@ -153,27 +165,24 @@ class WebViewPluginScriptEngine implements PluginScriptEngine {
           ? NavigationActionPolicy.ALLOW
           : NavigationActionPolicy.CANCEL,
       shouldInterceptRequest: (_, request) async {
-        // Android loadDataWithBaseURL reports an empty placeholder here. Let
-        // WebView use initialData, never a data URL carrying its own payload.
-        if (!_disposed &&
-            !_started &&
-            request.isForMainFrame == true &&
-            request.method == 'GET' &&
-            request.url.rawValue == 'data:text/html;charset=utf-8;base64,') {
-          return null;
-        }
-        if (!_disposed &&
-            !_started &&
-            request.isForMainFrame != false &&
-            (request.method == null || request.method == 'GET') &&
-            request.url == pageUrl) {
-          return WebResourceResponse(
-              statusCode: 200,
-              reasonPhrase: 'OK',
-              contentType: 'text/html',
-              contentEncoding: 'utf-8',
-              headers: {'Cache-Control': 'no-store'},
-              data: Uint8List.fromList(utf8.encode(html)));
+        if (!_disposed && !_started) {
+          final raw = request.url.rawValue;
+          if (request.isForMainFrame == true &&
+              request.method == 'GET' &&
+              raw.startsWith(dataPrefix)) {
+            // Android reports an empty placeholder. ArkWeb includes the entire
+            // nonce-bound document. Only serve our own bytes for an exact match.
+            if (raw == dataPrefix) return null;
+            if (raw == '$dataPrefix$encoded' ||
+                raw == '$dataPrefix${Uri.encodeComponent(encoded)}') {
+              return bootstrapResponse();
+            }
+          }
+          if (request.isForMainFrame != false &&
+              (request.method == null || request.method == 'GET') &&
+              request.url == pageUrl) {
+            return bootstrapResponse();
+          }
         }
         return WebResourceResponse(
             statusCode: 403, reasonPhrase: 'Blocked', data: Uint8List(0));

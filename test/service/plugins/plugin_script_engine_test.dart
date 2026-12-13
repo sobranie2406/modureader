@@ -364,7 +364,8 @@ void main() {
     expect(engine.diagnosticStage, 'worker_error');
   });
 
-  test('a worker cannot invent a failure code the host does not know', () async {
+  test('a worker cannot invent a failure code the host does not know',
+      () async {
     final view = await start();
     view.loadStop();
     final rejected = expectLater(
@@ -492,6 +493,40 @@ void main() {
     expect((await intercept(method: null))!.statusCode, 403);
     view.loadStop();
     expect((await intercept())!.statusCode, 403);
+  });
+
+  test('ArkWeb can load only the current bootstrap as a main-frame GET',
+      () async {
+    final view = await start();
+    final html = view.params.initialData!.data;
+    const prefix = 'data:text/html;charset=utf-8;base64,';
+    final encoded = base64Encode(utf8.encode(html));
+    final url = '$prefix${Uri.encodeComponent(encoded)}';
+    FutureOr<WebResourceResponse?> intercept(String raw,
+            {bool? main = true, String? method = 'GET'}) =>
+        view.params.shouldInterceptRequest!(
+            view.controller,
+            WebResourceRequest(
+                url: WebUri(raw), isForMainFrame: main, method: method));
+
+    for (final address in [url, '$prefix$encoded']) {
+      final response = await intercept(address);
+      expect(response!.statusCode, 200);
+      expect(utf8.decode(response.data!), html);
+      expect(response.headers?['Cache-Control'], 'no-store');
+    }
+    final stale = html.replaceFirst('nonce-', 'nonce-other-');
+    expect(
+        (await intercept('$prefix${base64Encode(utf8.encode(stale))}'))!
+            .statusCode,
+        403);
+    expect((await intercept('$url#extra'))!.statusCode, 403);
+    expect((await intercept(url, main: false))!.statusCode, 403);
+    expect((await intercept(url, main: null))!.statusCode, 403);
+    expect((await intercept(url, method: 'POST'))!.statusCode, 403);
+    expect((await intercept(url, method: null))!.statusCode, 403);
+    view.loadStop();
+    expect((await intercept(url))!.statusCode, 403);
   });
 
   test('only the exact initial main document is served from memory', () async {
