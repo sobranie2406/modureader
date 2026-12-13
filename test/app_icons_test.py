@@ -47,6 +47,15 @@ class AppIconsTest(unittest.TestCase):
             self.assertEqual(alias.get(ANDROID + 'targetActivity'), '.IconLauncher')
             self.assertEqual(alias.get(ANDROID + 'icon'), '@mipmap/launcher_' + color)
 
+    def test_android_recents_only_shows_the_reader(self):
+        manifest = ElementTree.parse(ROOT / 'android/app/src/main/AndroidManifest.xml')
+        activities = {el.get(ANDROID + 'name'): el
+                      for el in manifest.findall('application/activity')}
+        for name in ('.LauncherModu', '.IconLauncher'):
+            self.assertEqual(activities[name].get(ANDROID + 'excludeFromRecents'), 'true', name)
+            self.assertEqual(activities[name].get(ANDROID + 'autoRemoveFromRecents'), 'true', name)
+        self.assertNotEqual(activities['.MainActivity'].get(ANDROID + 'excludeFromRecents'), 'true')
+
     def test_android_adaptive_icons_share_one_foreground(self):
         res = ROOT / 'android/app/src/main/res'
         foreground = res / 'mipmap-nodpi/ic_launcher_foreground.xml'

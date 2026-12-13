@@ -108,6 +108,7 @@
         <!-- Flutter tooling looks for a real launcher activity. Only switch launcher
              components; file, share and reading links always reach MainActivity. -->
         <activity android:name=".LauncherModu" android:taskAffinity="" android:exported="true"
+            android:excludeFromRecents="true" android:autoRemoveFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -115,6 +116,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".IconLauncher" android:taskAffinity="" android:exported="false"
+            android:excludeFromRecents="true" android:autoRemoveFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" android:noHistory="true" />
         <activity-alias android:name=".LauncherGreen" android:targetActivity=".IconLauncher"
             android:enabled="false" android:exported="true" android:icon="@mipmap/launcher_green">
