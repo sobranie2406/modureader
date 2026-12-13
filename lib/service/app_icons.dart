@@ -164,11 +164,6 @@ class AppIcons {
       await windowManager.setIcon(AnxPlatform.isWindows
           ? 'assets/icon/modu-${icon.name}.ico'
           : icon.asset);
-    } else if (AnxPlatform.isMacOS) {
-      final data =
-          icon == AppIcon.modu ? null : await rootBundle.load(icon.asset);
-      await channel.invokeMethod<void>('set',
-          data?.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
     } else {
       await channel.invokeMethod<void>('set', icon.name);
     }

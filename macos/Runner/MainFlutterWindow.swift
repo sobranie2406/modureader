@@ -28,10 +28,13 @@ class MainFlutterWindow: NSWindow {
                                      binaryMessenger: flutterViewController.engine.binaryMessenger)
     icons.setMethodCallHandler { call, result in
       guard call.method == "set" else { result(FlutterMethodNotImplemented); return }
-      if call.arguments == nil {
+      guard let id = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if id == "modu" {
         NSApp.applicationIconImage = nil
-      } else if let bytes = call.arguments as? FlutterStandardTypedData,
-                let image = NSImage(data: bytes.data) {
+      } else if let image = NSImage(named: "Modu" + id.capitalized) {
         NSApp.applicationIconImage = image
       } else {
         result(FlutterError(code: "app_icon", message: "Invalid Dock icon", details: nil))

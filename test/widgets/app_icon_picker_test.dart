@@ -47,6 +47,39 @@ void main() {
     expect(alpha(.4, .6), greaterThan(240));
   });
 
+  test('Apple icons fill the iOS tile and respect the macOS icon grid', () {
+    for (final icon in AppIcon.values) {
+      final primary = icon == AppIcon.modu;
+      final name = primary
+          ? 'AppIcon'
+          : 'Modu${icon.name[0].toUpperCase()}${icon.name.substring(1)}';
+      final ios = img.decodePng(
+          File('ios/Runner/Assets.xcassets/$name.appiconset/Modu-AppIcon.png')
+              .readAsBytesSync())!;
+      expect(ios.width, 1024);
+      expect(ios.height, 1024);
+      expect(ios.hasAlpha, isFalse);
+      // A second rounded tile creates a sharp change near the top edge.
+      final edge = ios.getPixel(512, 0);
+      final inside = ios.getPixel(512, 60);
+      for (var channel = 0; channel < 3; channel++) {
+        expect((edge[channel] - inside[channel]).abs(), lessThan(25),
+            reason: name);
+      }
+      final asset = primary
+          ? 'AppIcon.appiconset/1024-mac.png'
+          : '$name.imageset/$name.png';
+      final mac = img.decodePng(
+          File('macos/Runner/Assets.xcassets/$asset').readAsBytesSync())!;
+      // Full-size artwork makes macOS add a second background.
+      final inset = (mac.width * 100 / 1024).round();
+      final mid = mac.height ~/ 2;
+      expect(mac.getPixel(inset - 1, mid).a, 0, reason: name);
+      expect(mac.getPixel(inset + 1, mid).a, 255, reason: name);
+      expect(mac.getPixel(mac.width - inset, mid).a, 0, reason: name);
+    }
+  });
+
   test('each palette and scene resolves to an installed icon', () {
     for (final icon in AppIcon.values) {
       expect(AppIcon.forColor(icon.preset.colorValue), icon);
