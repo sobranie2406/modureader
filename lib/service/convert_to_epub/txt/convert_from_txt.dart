@@ -23,6 +23,12 @@ String readFileWithEncoding(File file) {
     return garbledCount / sampleContent.length > 20 / 500;
   }
 
+  final bytes = file.readAsBytesSync();
+  // UTF-32LE starts with the same two bytes as UTF-16LE.
+  if (hasUtf32Bom(bytes)) return utf32.decode(bytes);
+  if (hasUtf16Bom(bytes)) return utf16.decode(bytes);
+  if (bytes case [0xef, 0xbb, 0xbf, ...]) return utf8.decode(bytes);
+
   final decoder = {
     'utf8': utf8.decode,
     'gbk': gbk.decode,
@@ -34,7 +40,7 @@ String readFileWithEncoding(File file) {
   for (final entry in decoder.entries) {
     try {
       AnxLog.info('Convert: Reading file with encoding: ${entry.key}');
-      final content = entry.value(file.readAsBytesSync());
+      final content = entry.value(bytes);
       if (!checkGarbled(content)) {
         return content;
       }
