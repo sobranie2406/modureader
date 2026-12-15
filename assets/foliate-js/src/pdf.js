@@ -591,11 +591,24 @@ const makeTOCItem = item => ({
     subitems: item.items.length ? item.items.map(makeTOCItem) : null,
 })
 
-export const makePDF = async (file, { metadataOnly = false } = {}) => {
+export const makePDF = async (file, { metadataOnly = false, readerPlatform } = {}) => {
     const source = typeof file === 'string'
         ? { url: file, disableStream: true, disableAutoFetch: true, rangeChunkSize: 256 * 1024 }
         : { data: new Uint8Array(await file.arrayBuffer()) }
-    const pdf = await pdfjsLib.getDocument(source).promise
+    const task = pdfjsLib.getDocument(source)
+    let pdf, info, outline
+    try {
+        pdf = await task.promise
+        info = (await pdf.getMetadata())?.info
+        if (!metadataOnly) outline = await pdf.getOutline()
+    } catch (error) {
+        // Some ArkWeb builds reject PDF.js fetches but accept a plain same-origin GET.
+        if (readerPlatform !== 'ohos' || !source.url || error?.message !== 'Failed to fetch') throw error
+        await task.destroy()
+        const response = await fetch(source.url)
+        if (!response.ok) throw new Error(`Book request failed: HTTP ${response.status}`)
+        return makePDF(response, { metadataOnly })
+    }
 
     const book = { rendition: { layout: 'pre-paginated' } }
     book.documentAnalysis = createPdfAnalysis(pdf, pdfjsLib.OPS)
@@ -610,7 +623,6 @@ export const makePDF = async (file, { metadataOnly = false } = {}) => {
     book.cropRegionRenderer = createPdfRegionRenderer(pdf)
     book.thumbnailRenderer = createPdfRegionRenderer(pdf)
 
-    const info = (await pdf.getMetadata())?.info
     book.metadata = {
         title: info?.Title,
         author: info?.Author,
@@ -618,7 +630,6 @@ export const makePDF = async (file, { metadataOnly = false } = {}) => {
 
     book.getCover = async () => renderPage(await pdf.getPage(1), true)
     if (metadataOnly) return book
-    const outline = await pdf.getOutline()
     book.indexToc = Array.from({ length: pdf.numPages }, (_, i) => ({
         id: `page-${i + 1}`, label: `第 ${i + 1} 页`, href: `pdf-page:${i}`,
     }))

@@ -365,7 +365,7 @@ const loadBook = async file => {
   if (typeof file === 'string') {
     isPdf = true
     const { makePDF } = await import('./pdf.js')
-    book = await makePDF(file, { metadataOnly: importing })
+    book = await makePDF(file, { metadataOnly: importing, readerPlatform: style?.readerPlatform })
   }
   else if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file)

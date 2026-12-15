@@ -216,6 +216,57 @@ test('local PDF import uses range requests and skips the full outline', async ()
   assert.equal(book.indexToc, undefined)
 })
 
+test('ArkWeb retries a failed local PDF request once as bytes, including when opening a book', async t => {
+  const url = 'http://127.0.0.1:1234/book/' + 'b'.repeat(64) + '.pdf'
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async address => {
+    assert.equal(address, url)
+    calls.push('fetch')
+    return new Response('%PDF-')
+  })
+  const error = Object.assign(new Error('Failed to fetch'), { name: 'UnknownErrorException' })
+  for (const metadataOnly of [true, false]) {
+    calls.length = 0
+    globalThis.pdfjsLib = { getDocument: source => {
+      if (source.url) {
+        calls.push('url')
+        return { promise: Promise.reject(error), destroy: async () => { calls.push('destroy') } }
+      }
+      assert.deepEqual(source.data, new TextEncoder().encode('%PDF-'))
+      calls.push('bytes')
+      return { promise: Promise.resolve({
+        numPages: 3, getMetadata: async () => ({info: {Title: 'Recovered'}}),
+        getOutline: async () => { calls.push('outline'); return null },
+      }) }
+    } }
+    const book = await makePDF(url, { metadataOnly, readerPlatform: 'ohos' })
+    assert.equal(book.metadata.title, 'Recovered')
+    assert.deepEqual(calls, ['url', 'destroy', 'fetch', 'bytes', ...(metadataOnly ? [] : ['outline'])])
+  }
+})
+
+test('PDF fallback leaves other platforms and document errors alone and never loops', async t => {
+  const url = 'http://127.0.0.1:1234/book/' + 'c'.repeat(64) + '.pdf'
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('%PDF-'))
+  const failure = new TypeError('Failed to fetch')
+  for (const [readerPlatform, error, retries] of [
+    ['android', failure, 0], ['ios', failure, 0],
+    ['ohos', new Error('Invalid PDF structure.'), 0],
+    ['ohos', Object.assign(new Error('Password required'), {name: 'PasswordException'}), 0],
+    ['ohos', failure, 1],
+  ]) {
+    let attempts = 0
+    globalThis.pdfjsLib = { getDocument: () => {
+      assert.ok(++attempts <= 2)
+      return {promise: Promise.reject(error), destroy: async () => {}}
+    } }
+    fetch.mock.resetCalls()
+    await assert.rejects(makePDF(url, { readerPlatform }), e => e === error)
+    assert.equal(attempts, retries + 1)
+    assert.equal(fetch.mock.callCount(), retries)
+  }
+})
+
 test('actual PDF.js extracts the audited normal fixture and rejects encrypted/broken samples', async () => {
   const require = createRequire(import.meta.url)
   globalThis.pdfjsLib = require('../assets/foliate-js/src/vendor/pdfjs/pdf.js')
