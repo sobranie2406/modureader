@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:modu_reader/page/book_player/image_viewer.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +46,30 @@ void main() {
       expect(
           () => ImageGalleryIndex.fromBridge(payload), throwsFormatException);
     }
+  });
+
+  testWidgets('late gallery index keeps the displayed image on every frame',
+      (tester) async {
+    final index = Completer<ImageGalleryIndex>();
+    await tester.pumpWidget(MaterialApp(
+      home: ImageViewer(
+        image: pixel,
+        bookName: 'Test',
+        loadIndex: () => index.future,
+        loadImage: (_) async => pixel,
+      ),
+    ));
+    await ready(tester);
+    final image = tester.widget<RawImage>(find.byType(RawImage)).image;
+    expect(image, isNotNull);
+
+    index.complete(const ImageGalleryIndex(2830, 385));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image, same(image));
+    }
+    expect(find.text('386 / 2830'), findsOneWidget);
   });
 
   testWidgets('starts at sixth image and swipes to both neighbors',
