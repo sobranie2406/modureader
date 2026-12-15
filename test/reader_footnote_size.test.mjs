@@ -183,6 +183,33 @@ test('sizer measures text rather than the previous oversized iframe body', () =>
   assert.equal(dialog.style.width, width);
   win.close(); content.window.close();
 });
+test('opening hides the provisional box until the reader has laid out the note', async () => {
+  const { JSDOM } = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)('jsdom');
+  const dom = new JSDOM('<div id="note"><iframe style="visibility:hidden"></iframe></div>');
+  const win = dom.window, dialog = win.document.querySelector('#note');
+  const iframe = dialog.firstElementChild, doc = iframe.contentDocument;
+  doc.body.textContent = '短注释';
+  let height = 900, next;
+  doc.createRange = () => ({selectNodeContents() {}, getBoundingClientRect: () => ({height})});
+  win.ResizeObserver = class {observe() {} disconnect() {}};
+  win.requestAnimationFrame = callback => { next = callback; return 1; };
+  win.cancelAnimationFrame = () => { next = null; };
+  const sizing = attachFootnoteSizing(dialog, doc);
+  assert.equal(dialog.style.visibility, 'hidden');
+  const provisional = parseFloat(dialog.style.height);
+  next();
+  assert.equal(dialog.style.visibility, 'hidden', 'font loading still in progress');
+  height = 36;
+  next = null;
+  iframe.style.visibility = '';
+  await Promise.resolve();
+  next();
+  assert.equal(dialog.style.visibility, '');
+  assert.ok(parseFloat(dialog.style.height) < provisional);
+  sizing.destroy();
+  win.close();
+});
+
 test('HTML div popup no longer calls dialog-only APIs and reconnects sizing on each note', async () => {
   const book = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8');
   assert.ok(!book.includes('footnoteDialog.showModal()'));

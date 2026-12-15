@@ -24,10 +24,11 @@ try {
           samples.push([box.width, box.height, win.getComputedStyle(item).lineHeight]);
         }
         const css = win.getComputedStyle(list), body = doc.body.getBoundingClientRect(), rect = list.getBoundingClientRect();
-        return { samples, align: win.getComputedStyle(doc.documentElement).getPropertyValue('--modu-align-pages').trim(),
+        return { samples, firstSize:fixture.firstSize, align: win.getComputedStyle(doc.documentElement).getPropertyValue('--modu-align-pages').trim(),
           padding: [css.paddingInlineStart,css.paddingInlineEnd],
           margins: [rect.left-body.left,body.right-rect.right], inlineLineHeight: item.style.lineHeight };
       });
+      assert.deepEqual(result.firstSize, result.samples.at(-1).slice(0,2), 'popup must open at its final size');
       assert.equal(result.align, '0');
       assert.equal(result.inlineLineHeight, '', 'popup layout must not rewrite line height');
       assert.deepEqual(result.padding, ['0px','0px']);
@@ -56,9 +57,9 @@ try {
         const expectedText = range.toString(), before = doc.body.innerHTML;
         doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range);
         await control.beforeSelection();
-        const host = doc.querySelector('[data-modu-selection-handles]');
+        const highlight = doc.querySelector('[data-selection-highlight]');
         const expected = annotationRangeRects(range).map(r=>[r.left,r.top,r.width,r.height]);
-        const actual = [...host.shadowRoot.querySelectorAll('[data-selection-highlight] i')].map(el=>
+        const actual = [...highlight.shadowRoot.querySelectorAll('i')].map(el=>
           ['left','top','width','height'].map(name=>parseFloat(el.style[name])));
         const sameText = doc.getSelection().toString() === expectedText;
         const sameLayout = before === doc.body.innerHTML;

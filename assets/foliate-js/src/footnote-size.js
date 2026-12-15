@@ -189,16 +189,28 @@ export function attachFootnoteSizing(dialog, doc, { desktop = false, sourceEleme
     set('left', position.left);
     set('top', position.top);
   };
-  const schedule = () => { if (!disposed && !frame) frame = win.requestAnimationFrame(update); };
+  // The paginator hides its iframe while fonts load. Fit the wrapped text
+  // before showing either the popup border or its blurred background.
+  const iframe = doc.defaultView.frameElement;
+  const schedule = () => {
+    if (disposed || frame) return;
+    frame = win.requestAnimationFrame(() => {
+      update();
+      if (!disposed && iframe?.style.visibility !== 'hidden') dialog.style.visibility = '';
+    });
+  };
   const observer = new win.ResizeObserver(schedule);
   observer.observe(doc.body);
   const mutations = new win.MutationObserver(schedule);
   mutations.observe(doc.body, { childList: true, subtree: true, characterData: true });
+  if (iframe?.style.visibility === 'hidden')
+    mutations.observe(iframe, { attributes: true, attributeFilter: ['style'] });
   win.addEventListener('resize', schedule);
   viewport?.addEventListener('resize', schedule);
   viewport?.addEventListener('scroll', schedule);
   doc.addEventListener('load', schedule, true);
   doc.fonts?.ready.then(schedule);
+  dialog.style.visibility = 'hidden';
   dialog.style.display = 'block';
   update();
   schedule(); // The renderer will have laid out the new width on the next frame.

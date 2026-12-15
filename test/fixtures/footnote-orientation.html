@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8">
 <style>
 html,body{margin:0;height:100%;background:#faf8f2}
-#note{position:fixed;width:400px;height:200px;box-sizing:border-box;padding:8px;border:1px solid #888;border-radius:12px;transform:translate(-50%,-50%)}
+#note{position:fixed;width:0;height:0;display:none;box-sizing:border-box;padding:8px;border:1px solid #888;border-radius:12px;transform:translate(-50%,-50%)}
 #note main{width:100%;height:100%;overflow:hidden}foliate-view{display:block;width:100%;height:100%}
 </style>
 <div id="note"><main></main></div>
@@ -22,8 +22,18 @@ await view.open({sections:[{id:'note',size:text.length,linear:'yes',load:async()
 const r=view.renderer;
 r.setAttribute('footnote','');r.setAttribute('flow','scrolled');r.setAttribute('gap','5%');r.setAttribute('top-margin','0px');r.setAttribute('bottom-margin','0px');
 r.setStyles(`html{--modu-align-pages:1;writing-mode:${vertical?'vertical-rl':'horizontal-tb'}!important;font:${font}px/1.5 serif}p{margin:0}.duokan-footnote-content{list-style:none;margin:0;padding-block:0;padding-right:0}`+footnoteLayoutCSS);
+// Production starts sizing on load, before the paginator finishes laying out the iframe.
+view.addEventListener('load', ({detail:{doc}}) => {
+  const note=document.querySelector('#note');
+  const sizing=attachFootnoteSizing(note,doc,{desktop});
+  window.fixture={r,doc,view,sizing};
+  const firstVisible=()=>{
+    if (getComputedStyle(note).visibility==='hidden') return requestAnimationFrame(firstVisible);
+    const {width,height}=note.getBoundingClientRect();
+    fixture.firstSize=[width,height];
+    window.ready=true;
+  };
+  firstVisible();
+},{once:true});
 await r.goTo({index:0});
-const doc=r.getContents()[0].doc;
-const sizing=attachFootnoteSizing(document.querySelector('#note'),doc,{desktop});
-window.fixture={r,doc,view,sizing};window.ready=true;
 </script>
