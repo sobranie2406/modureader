@@ -27,6 +27,7 @@ part 'settings_search_entries.dart';
 enum SettingsSubpage {
   theme('appearance-theme'),
   weread('weread-connection'),
+  bangumi('bangumi-connection'),
   fonts('font-management'),
   css('reading-css-settings'),
   shortcuts('reader-shortcuts'),

@@ -31,6 +31,7 @@ import 'package:modu_reader/widgets/highlight_digit.dart';
 import 'package:modu_reader/widgets/hint/hint_banner.dart';
 import 'package:modu_reader/widgets/book_review/book_review_card.dart';
 import 'package:modu_reader/widgets/weread/weread_book_card.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_book_card.dart';
 import 'package:modu_reader/widgets/book_detail_typography.dart';
 import 'package:modu_reader/widgets/reading_round/reading_rounds_card.dart';
 import 'package:file_picker/file_picker.dart';
@@ -78,8 +79,12 @@ class _BookDetailState extends ConsumerState<BookDetail> {
     ref.read(bookListProvider.notifier).refresh();
   }
 
-  Future<void> _adoptWereadMetadata(
-      {String? description, Uint8List? cover}) async {
+  /// Explicit adoption of external metadata only replaces the cover and/or
+  /// description; ratings, reviews, rounds and progress are never rewritten.
+  Future<void> _adoptExternalMetadata(
+      {required String source,
+      String? description,
+      Uint8List? cover}) async {
     String? coverPath;
     File? created;
     if (cover != null) {
@@ -91,7 +96,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
           final png = await frame.image.toByteData(format: ImageByteFormat.png);
           if (png == null) throw StateError('Invalid cover');
           coverPath =
-              'cover/weread-${_book.id}-${DateTime.now().microsecondsSinceEpoch}.png';
+              'cover/$source-${_book.id}-${DateTime.now().microsecondsSinceEpoch}.png';
           created = File(getBasePath(coverPath));
           await created.parent.create(recursive: true);
           await created.writeAsBytes(png.buffer.asUint8List(), flush: true);
@@ -123,6 +128,16 @@ class _BookDetailState extends ConsumerState<BookDetail> {
     ref.read(bookListProvider.notifier).refresh();
     Sync().syncData(SyncDirection.upload, ref, trigger: SyncTrigger.auto);
   }
+
+  Future<void> _adoptWereadMetadata(
+          {String? description, Uint8List? cover}) =>
+      _adoptExternalMetadata(
+          source: 'weread', description: description, cover: cover);
+
+  Future<void> _adoptBangumiMetadata(
+          {String? description, Uint8List? cover}) =>
+      _adoptExternalMetadata(
+          source: 'bangumi', description: description, cover: cover);
 
   @override
   Widget build(BuildContext context) =>
@@ -916,6 +931,9 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                                     WereadBookCard(
                                         book: _book,
                                         onAdopt: _adoptWereadMetadata),
+                                    BangumiBookCard(
+                                        book: _book,
+                                        onAdopt: _adoptBangumiMetadata),
                                   ],
                                 ),
                               ),
@@ -948,6 +966,9 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                               ),
                               WereadBookCard(
                                   book: _book, onAdopt: _adoptWereadMetadata),
+                              BangumiBookCard(
+                                  book: _book,
+                                  onAdopt: _adoptBangumiMetadata),
                               const SizedBox(height: 15),
                               buildMoreDetail(),
                             ],

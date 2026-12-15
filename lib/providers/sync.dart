@@ -46,6 +46,7 @@ import 'package:modu_reader/service/sync/converted_book_checksum.dart';
 import 'package:modu_reader/service/sync/book_file_sync.dart';
 import 'package:modu_reader/service/sync/document_reflow_sync.dart';
 import 'package:modu_reader/service/sync/weread_metadata_sync.dart';
+import 'package:modu_reader/service/sync/bangumi_metadata_sync.dart';
 import 'package:modu_reader/service/sync/reading_round_sync.dart';
 import 'package:modu_reader/service/sync/sync_asset_listing.dart';
 import 'package:modu_reader/service/sync/sync_maintenance_schedule.dart';
@@ -669,6 +670,15 @@ class Sync extends _$Sync {
         cache: await getAnxCacheDir(),
         durableDirectory: await getAnxDataBasesDir(),
       ).sync(await bookDao.selectNotDeleteBooks());
+      try {
+        await BangumiMetadataSync(
+          client: client,
+          cache: await getAnxCacheDir(),
+          durableDirectory: await getAnxDataBasesDir(),
+        ).sync(await bookDao.selectNotDeleteBooks());
+      } catch (_) {
+        AnxLog.warning('Bangumi metadata transfer deferred');
+      }
       await this
           .ref
           .read(syncStatusProvider.notifier)
@@ -1132,6 +1142,15 @@ class Sync extends _$Sync {
           cache: await getAnxCacheDir(),
           durableDirectory: await getAnxDataBasesDir(),
         ).sync([book]);
+        try {
+          await BangumiMetadataSync(
+            client: client,
+            cache: await getAnxCacheDir(),
+            durableDirectory: await getAnxDataBasesDir(),
+          ).sync([book]);
+        } catch (_) {
+          AnxLog.warning('Bangumi metadata transfer deferred');
+        }
         await DocumentReflowSync(
           client: client,
           cache: await getAnxCacheDir(),
@@ -1282,6 +1301,20 @@ class Sync extends _$Sync {
         await _pendingSync.request();
         _retryPendingSyncLater();
         AnxLog.warning('WeRead metadata transfer deferred');
+      }
+      try {
+        final client = _syncClient;
+        if (client != null) {
+          await BangumiMetadataSync(
+            client: client,
+            cache: await getAnxCacheDir(),
+            durableDirectory: await getAnxDataBasesDir(),
+          ).sync([book]);
+        }
+      } catch (_) {
+        await _pendingSync.request();
+        _retryPendingSyncLater();
+        AnxLog.warning('Bangumi metadata transfer deferred');
       }
       try {
         final client = _syncClient;

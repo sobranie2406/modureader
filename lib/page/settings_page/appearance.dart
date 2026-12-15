@@ -15,6 +15,7 @@ import 'package:modu_reader/widgets/settings/settings_tile.dart';
 import 'package:modu_reader/enums/bookshelf_folder_style.dart';
 import 'package:modu_reader/page/settings_page/theme_colors.dart';
 import 'package:modu_reader/page/settings_page/weread_settings.dart';
+import 'package:modu_reader/page/settings_page/bangumi_settings.dart';
 
 const List<Map<String, String>> languageOptions = [
   {'system': 'System'},
@@ -402,6 +403,17 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
               onPressed: (context) => Navigator.of(context).push(
                   MaterialPageRoute(
                       builder: (_) => const WereadSettingsPage())),
+            ),
+            SettingsTile.navigation(
+              key: const ValueKey('bangumi-connection'),
+              leading: const Icon(Icons.menu_book_outlined),
+              title: Text(ModuStrings.text(
+                  context, '关联 Bangumi', 'Bangumi connection')),
+              description: Text(ModuStrings.text(context,
+                  '公开书籍资料的开关与说明，无需 API Key', 'Switch and notes for public book information; no API key needed')),
+              onPressed: (context) => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const BangumiSettingsPage())),
             ),
           ],
         ),
