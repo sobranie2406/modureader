@@ -559,6 +559,11 @@ void main() {
     expect(BangumiData.content(store.data, 'info')['name_cn'], '示例书名');
     expect(find.text('Bangumi rating'), findsNothing);
     expect(find.textContaining('Disabled. Enable in Settings'), findsOneWidget);
+    await tester.tap(find.text('Unlink'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(BangumiData.bookId(store.data), isNull);
     expect(tester.takeException(), isNull);
   });
 

@@ -103,8 +103,8 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
       _mineLoaded = false;
       _mineError = null;
     });
-    if (!enabled) {
-      _cachedWhenDisabled();
+    if (!enabled || !_loaded) {
+      unawaited(_read());
     } else {
       unawaited(_loadMine());
     }
@@ -112,13 +112,6 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
 
   String _endpointKey(BangumiEndpoints endpoints) =>
       '${endpoints.apiBase}|${endpoints.nextBase}|${endpoints.coverBase}';
-
-  Future<void> _cachedWhenDisabled() async {
-    try {
-      final data = await _store.read();
-      if (mounted) setState(() => _data = data);
-    } catch (_) {}
-  }
 
   Future<void> _read() async {
     final epoch = _epoch;
@@ -150,7 +143,8 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
       _error = null;
     });
     try {
-      await action(() => mounted && epoch == _epoch && Prefs().bangumiEnabled);
+      // Preference changes invalidate the epoch. Local unlink also works offline.
+      await action(() => mounted && epoch == _epoch);
     } on BangumiException catch (e) {
       if (mounted && epoch == _epoch) {
         setState(() => _error = bangumiError(context, e));
@@ -171,9 +165,10 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
           Future<void> Function(BangumiApi api, bool Function() valid)
               action) =>
       _run((valid) async {
-        final api =
-            _api = widget.apiFactory?.call() ?? await createBangumiApi();
+        final api = widget.apiFactory?.call() ?? await createBangumiApi();
         try {
+          if (!valid() || !Prefs().bangumiEnabled) return;
+          _api = api;
           await action(api, () => valid() && Prefs().bangumiEnabled);
         } finally {
           api.close();
@@ -243,13 +238,17 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
     });
     BangumiApi? api;
     try {
-      api = _mineApi = widget.apiFactory?.call() ?? await createBangumiApi();
-      final result = await api.myCollection(subjectId, token);
-      if (mounted &&
+      bool current() =>
+          mounted &&
           epoch == _mineEpoch &&
           Prefs().bangumiEnabled &&
           Prefs().bangumiAccessToken == token &&
-          BangumiData.bookId(_data) == subjectId) {
+          BangumiData.bookId(_data) == subjectId;
+      api = widget.apiFactory?.call() ?? await createBangumiApi();
+      if (!current()) return;
+      _mineApi = api;
+      final result = await api.myCollection(subjectId, token);
+      if (current()) {
         setState(() {
           _mine = result;
           _mineLoaded = true;
@@ -416,8 +415,8 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           Text(
-              ModuStrings.text(context, '与我的评分、书评、阅读进度分开保存；仅查阅公开资料',
-                  'Separate from your rating, review and progress; public information only'),
+              ModuStrings.text(context, '与本地评分、书评和阅读进度分开保存',
+                  'Stored separately from your local rating, review and reading progress'),
               style: Theme.of(context).textTheme.bodySmall),
           if (!_loaded) const LinearProgressIndicator(),
           if (_busy) Text(ModuStrings.text(context, '处理中…', 'Working…')),

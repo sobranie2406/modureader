@@ -393,7 +393,8 @@ Map<String, dynamic>? bangumiComment(Object? raw) {
     result['rate'] = rate.toInt();
   }
   final updated = raw['updatedAt'];
-  if (updated is num && updated.isFinite && updated > 0) {
+  // The review UI converts epoch seconds to a Dart DateTime.
+  if (updated is num && updated >= 1 && updated <= 8640000000000) {
     result['updatedAt'] = updated.toInt();
   }
   return result;
@@ -425,7 +426,7 @@ Map<String, dynamic> bangumiCommentsData(Object? raw) {
   return {
     'total': total,
     'nextOffset': nextOffset,
-    'hasMore': hasMore,
+    'hasMore': hasMore && items.length < bangumiMaxCachedComments,
     'items': items,
   };
 }
@@ -549,22 +550,24 @@ class BangumiApi {
         limit > 30) {
       throw const BangumiException('invalidQuery');
     }
-    final request =
-        http.Request('POST', endpoints.apiUri('/v0/search/subjects'))
-          ..headers.addAll({
-            'Accept': 'application/json',
-            'Content-Type': 'application/json; charset=utf-8',
-            'User-Agent': userAgent,
-          })
-          ..body = jsonEncode({
-            'keyword': query,
-            'filter': {
-              'type': [1],
-              'nsfw': false,
-            },
-            'limit': limit,
-            'offset': offset,
-          });
+    final request = http.Request(
+        'POST',
+        endpoints.apiUri('/v0/search/subjects', {
+          'limit': '$limit',
+          'offset': '$offset',
+        }))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        'Content-Type': 'application/json; charset=utf-8',
+        'User-Agent': userAgent,
+      })
+      ..body = jsonEncode({
+        'keyword': query,
+        'filter': {
+          'type': [1],
+          'nsfw': false,
+        },
+      });
     final data = await _json(request, maxSearchBytes);
     final rows = data['data'];
     final total = _nonNegative(data['total']);
@@ -651,7 +654,7 @@ class BangumiApi {
   }
 
   /// Reads the authenticated user's collection state. Returns null when the
-  /// subject is not collected (HTTP 404). The PAT is only sent to api.bgm.tv
+  /// subject is not collected (HTTP 404). The PAT is only sent to the configured API
   /// and is never included in exceptions, messages or caches.
   Future<Map<String, dynamic>?> myCollection(
       int subjectId, String accessToken) async {

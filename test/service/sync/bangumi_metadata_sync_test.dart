@@ -3,11 +3,14 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/service/bangumi/bangumi_api.dart';
 import 'package:modu_reader/service/bangumi/bangumi_store.dart';
+import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/sync/bangumi_metadata_sync.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'document_reflow_sync_test.dart' show OcrClient;
 
 Map<String, dynamic> info(int id, String title) => {
@@ -166,5 +169,20 @@ void main() {
     await sync(b, bookB);
     expect(client.uploaded.length, uploaded);
     expect(utf8.decode(client.files.values.first), isNot(contains('token')));
+  });
+  test('private and deleted books do not publish Bangumi links', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs().initPrefs();
+    final library = PrivateLibrary.instance;
+    library.setPluginActive(true);
+    addTearDown(() => library.setPluginActive(false));
+    await library.unlock();
+    await store(a, bookA).bind(info(9585, 'Private'));
+    await sync(a, bookA.copyWith(isDeleted: true));
+    await library.setBooksPrivate([bookA], true);
+    library.lock();
+    await sync(a, bookA);
+    expect(client.uploaded, isEmpty);
+    expect(client.downloads, 0);
   });
 }

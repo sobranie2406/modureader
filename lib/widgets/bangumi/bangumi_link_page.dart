@@ -41,18 +41,21 @@ class _BangumiLinkPageState extends State<BangumiLinkPage> {
       Future<void> Function(BangumiApi api, bool Function() valid)
           action) async {
     if (_busy) return;
-    final api = _api = widget.apiFactory?.call() ?? await createBangumiApi();
+    BangumiApi? api;
     bool valid() => mounted;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      api = widget.apiFactory?.call() ?? await createBangumiApi();
+      if (!mounted) return;
+      _api = api;
       await action(api, valid);
     } on Exception catch (error) {
       if (mounted) setState(() => _error = bangumiError(context, error));
     } finally {
-      api.close();
+      api?.close();
       if (identical(_api, api)) _api = null;
       if (mounted) setState(() => _busy = false);
     }

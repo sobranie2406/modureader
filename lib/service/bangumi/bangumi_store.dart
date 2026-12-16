@@ -233,16 +233,12 @@ class BangumiStore {
             }
           }
         }
-        var truncated = false;
         for (final raw in page.comments) {
           final comment = bangumiComment(raw);
           if (comment == null) continue;
           final id = comment['id'] as int;
           if (items.containsKey(id)) continue;
-          if (items.length >= bangumiMaxCachedComments) {
-            truncated = true;
-            break;
-          }
+          if (items.length >= bangumiMaxCachedComments) break;
           items[id] = comment;
         }
         (data['sections'] as Map)['comments'] = {
@@ -253,7 +249,7 @@ class BangumiStore {
           'data': {
             'total': page.total,
             'nextOffset': page.nextOffset,
-            'hasMore': page.hasMore && !truncated,
+            'hasMore': page.hasMore,
             'items': items.values.toList(),
           },
         };

@@ -252,8 +252,8 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                       Text(
                         ModuStrings.text(
                             context,
-                            '关联、公开资料与公开短评仅保存在本机；已下载的原书同步时，公开资料与公开短评会按原书校验和随书同步，私密书不同步。此开关仅本机生效。',
-                            'The association, public details and public reviews stay on this device; when a downloaded original book is synced, public details and reviews travel with its checksum. Private books are excluded. This switch is device-local.'),
+                            '开启书库同步后，条目关联、公开资料和公开短评会随书同步，私密书除外。此开关只控制本机的 Bangumi 查询。',
+                            'Library sync includes links, public details and public reviews for non-private books. This switch controls Bangumi queries on this device only.'),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       if (_message != null)

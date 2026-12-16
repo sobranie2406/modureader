@@ -168,6 +168,16 @@ void main() {
     expect(BangumiData.revision(rebound), BangumiData.revision(late));
   });
 
+  test('a full final cache page stops pagination without an extra request',
+      () async {
+    final bound = await store.bind(info());
+    final data = await store.saveComments(
+        BangumiData.revision(bound)!,
+        page(List.generate(bangumiMaxCachedComments, (i) => i + 1), 0,
+            total: 500));
+    expect(BangumiData.content(data, 'comments')['hasMore'], false);
+  });
+
   test('comment cache caps items and stops advertising more pages', () async {
     final bound = await store.bind(info());
     final revision = BangumiData.revision(bound)!;

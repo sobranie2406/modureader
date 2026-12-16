@@ -72,7 +72,9 @@ class _BangumiCommentsPanelState extends State<BangumiCommentsPanel> {
     });
     BangumiApi? api;
     try {
-      api = _api = widget.apiFactory?.call() ?? await createBangumiApi();
+      api = widget.apiFactory?.call() ?? await createBangumiApi();
+      if (!mounted || epoch != _epoch) return;
+      _api = api;
       final page =
           await api.comments(subjectId, offset: offset, limit: widget.pageSize);
       if (!mounted || epoch != _epoch) return;

@@ -62,7 +62,9 @@ void main() {
       client: MockClient((request) async {
         calls++;
         expect(request.method, 'POST');
-        expect(request.url.toString(), 'https://api.bgm.tv/v0/search/subjects');
+        expect(request.url.origin, 'https://api.bgm.tv');
+        expect(request.url.path, '/v0/search/subjects');
+        expect(request.url.queryParameters, {'limit': '10', 'offset': '0'});
         expect(request.followRedirects, false);
         expect(request.headers['User-Agent'], 'TestReader/1.0');
         expect(request.headers['Content-Type'], contains('application/json'));
@@ -70,8 +72,8 @@ void main() {
         expect(body['keyword'], '示例关键词 Author');
         expect((body['filter'] as Map)['type'], [1]);
         expect((body['filter'] as Map)['nsfw'], false);
-        expect(body['offset'], 0);
-        expect(body['limit'], 10);
+        expect(body.containsKey('offset'), false);
+        expect(body.containsKey('limit'), false);
         return http.Response.bytes(
           utf8.encode(jsonEncode({
             'data': [
@@ -123,6 +125,7 @@ void main() {
   test('empty page terminates pagination; invalid arguments rejected locally',
       () async {
     final api = BangumiApi(client: MockClient((request) async {
+      expect(request.url.queryParameters, {'limit': '10', 'offset': '20'});
       return http.Response(
           jsonEncode({'data': [], 'total': 20, 'limit': 10}), 200);
     }));
@@ -332,6 +335,15 @@ void main() {
           'sign': 'not stored',
         },
       };
+
+  test('invalid review timestamps cannot overflow the displayed date', () {
+    final item = bangumiComment({
+      'id': 1,
+      'comment': 'Review',
+      'updatedAt': 9999999999999999,
+    });
+    expect(item!['updatedAt'], isNull);
+  });
 
   test('comments use next host, offset pagination and a text-only whitelist',
       () async {
@@ -653,7 +665,7 @@ void main() {
     expect((await api.comments(9585)).total, 0);
     expect(await api.cover(info['cover'] as String), [7]);
     expect(seen, [
-      'POST https://relay.example/bgm-api/v0/search/subjects',
+      'POST https://relay.example/bgm-api/v0/search/subjects?limit=10&offset=0',
       'GET https://relay.example/bgm-api/v0/subjects/9585',
       'GET https://relay.example/bgm-api/v0/users/-/collections/9585',
       'GET https://relay.example/bgm-next/p1/subjects/9585/comments?limit=20&offset=0',
