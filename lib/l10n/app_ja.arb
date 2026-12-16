@@ -771,6 +771,8 @@
   "bookshelfFilterFinished": "読了",
   "bookshelfFilterReading": "読書中",
   "bookshelfFilterNotStarted": "未開始",
+  "bookshelfFilterShelved": "保留中",
+  "bookshelfFilterAbandoned": "読書中止",
   "bookshelfFilterTagsTooltip": "タグで絞り込む",
   "settingsNarrateTtsService": "TTS サービス",
   "settingsNarrateAliyunTts": "Aliyun",

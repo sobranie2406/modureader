@@ -771,6 +771,8 @@
   "bookshelfFilterFinished": "Terminado",
   "bookshelfFilterReading": "Leyendo",
   "bookshelfFilterNotStarted": "No iniciado",
+  "bookshelfFilterShelved": "Aparcado",
+  "bookshelfFilterAbandoned": "Abandonado",
   "bookshelfFilterTagsTooltip": "Filtrar etiquetas",
   "settingsNarrateTtsService": "Servicio TTS",
   "settingsNarrateAliyunTts": "Aliyun",

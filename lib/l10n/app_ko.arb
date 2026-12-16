@@ -771,6 +771,8 @@
   "bookshelfFilterFinished": "완독",
   "bookshelfFilterReading": "읽는 중",
   "bookshelfFilterNotStarted": "미시작",
+  "bookshelfFilterShelved": "보류",
+  "bookshelfFilterAbandoned": "중단",
   "bookshelfFilterTagsTooltip": "태그 필터",
   "settingsNarrateTtsService": "TTS 서비스",
   "settingsNarrateAliyunTts": "Aliyun",

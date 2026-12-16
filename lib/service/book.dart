@@ -34,6 +34,7 @@ import 'package:modu_reader/service/convert_to_epub/markdown/convert_from_markdo
 import 'package:modu_reader/service/convert_to_epub/umd/convert_from_umd.dart';
 import 'package:modu_reader/service/book_formats.dart';
 import 'package:modu_reader/service/book_source_format.dart';
+import 'package:modu_reader/service/bookshelf/reading_status_actions.dart';
 import 'package:modu_reader/service/book_player/document_reading_mode_store.dart';
 import 'package:modu_reader/service/md5_service.dart';
 import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
@@ -588,6 +589,8 @@ Future<void> pushToReadingPage(
   }
 
   ref.read(aiChatProvider(AiChatScope.reader).notifier).clear();
+  // 继续阅读某本书：自动清除其「搁置/弃读」手动状态，回到「跟随进度」。
+  await clearManualReadingStatusOnContinueReading(ref, book);
   final initialThemes = await themeDao.selectThemes();
   ref.read(currentReadingProvider.notifier).start(
         CurrentReadingState(

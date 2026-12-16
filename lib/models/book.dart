@@ -1,5 +1,6 @@
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
+import 'package:modu_reader/enums/reading_status.dart';
 
 class Book {
   int id;
@@ -18,8 +19,16 @@ class Book {
 
   /// 书籍备注/书评（支持 Markdown，允许为空表示尚未填写）
   String review;
+
+  /// 手动阅读状态覆盖值（跟随进度/搁置/弃读）。默认跟随进度；
+  /// 与 [review] 一样是本地字段，不随书籍元数据同步，由专用 DAO 方法维护。
+  ManualReadingStatus manualReadingStatus;
   DateTime createTime;
   DateTime updateTime;
+
+  /// 最终阅读状态：手动搁置/弃读优先，否则按 [readingPercentage] 派生。
+  ReadingStatus get readingStatus =>
+      resolveReadingStatus(manualReadingStatus, readingPercentage);
 
   /// Derived from the synchronized position record; never written as metadata.
   final int? readingPositionClock;
@@ -43,6 +52,7 @@ class Book {
       this.currentRound = 1,
       this.readingPositionClock,
       this.review = '',
+      this.manualReadingStatus = ManualReadingStatus.followProgress,
       required this.createTime,
       required this.updateTime});
 
@@ -88,8 +98,9 @@ class Book {
       'rating': rating,
       'group_id': groupId,
       'file_md5': md5,
-      // 注意：不写入 current_round 与 review，避免旧实例回写覆盖
-      // 轮次号与书评（分别由 BookDao.updateCurrentRound / updateReview 维护）
+      // 注意：不写入 current_round、review 与 manual_reading_status，避免旧实例回写覆盖
+      // 轮次号、书评与手动阅读状态（分别由 BookDao.updateCurrentRound /
+      // updateReview / updateManualReadingStatus 维护）
       'create_time': createTime.toIso8601String(),
       'update_time': updateTime.toIso8601String(),
     };
@@ -111,6 +122,7 @@ class Book {
     int? currentRound,
     int? readingPositionClock,
     String? review,
+    ManualReadingStatus? manualReadingStatus,
     DateTime? createTime,
     DateTime? updateTime,
   }) {
@@ -130,6 +142,7 @@ class Book {
       currentRound: currentRound ?? this.currentRound,
       readingPositionClock: readingPositionClock ?? this.readingPositionClock,
       review: review ?? this.review,
+      manualReadingStatus: manualReadingStatus ?? this.manualReadingStatus,
       createTime: createTime ?? this.createTime,
       updateTime: updateTime ?? this.updateTime,
     );
@@ -152,6 +165,7 @@ class Book {
       md5: map['file_md5'] as String?,
       currentRound: map['current_round'] as int? ?? 1,
       review: map['review'] as String? ?? '',
+      manualReadingStatus: parseManualReadingStatus(map['manual_reading_status']),
       createTime: DateTime.parse(map['create_time'] as String),
       updateTime: DateTime.parse(map['update_time'] as String),
     );

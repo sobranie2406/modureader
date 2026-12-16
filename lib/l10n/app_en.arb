@@ -834,6 +834,8 @@
   "bookshelfFilterFinished": "Finished",
   "bookshelfFilterReading": "Reading",
   "bookshelfFilterNotStarted": "Not started",
+  "bookshelfFilterShelved": "Shelved",
+  "bookshelfFilterAbandoned": "Abandoned",
   "bookshelfFilterTagsTooltip": "Filter tags",
   "settingsNarrateTtsService": "TTS Service",
   "settingsNarrateAliyunTts": "Aliyun",

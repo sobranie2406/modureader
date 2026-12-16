@@ -16,6 +16,8 @@ import 'dart:math';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/book.dart';
 import 'package:modu_reader/enums/hint_key.dart';
+import 'package:modu_reader/enums/reading_status.dart';
+import 'package:modu_reader/service/bookshelf/reading_status_actions.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/document_reading_mode.dart';
@@ -55,6 +57,7 @@ enum BookAction {
   details,
   scanned,
   pin,
+  markStatus,
   vectorize,
   vectorModel,
   share,
@@ -428,6 +431,9 @@ class BookBottomSheet extends ConsumerWidget {
                           'Could not save pin. Please retry.'));
                     }
                     break;
+                  case BookAction.markStatus:
+                    await showBookReadingStatusMenu(context, ref, book);
+                    break;
                   case BookAction.vectorize:
                     await queueBookForVectorization(book);
                     break;
@@ -502,6 +508,10 @@ class BookBottomSheet extends ConsumerWidget {
                   zh
                       ? (pinned ? '取消置顶' : '置顶')
                       : (pinned ? 'Unpin' : 'Pin to top')),
+              entry(
+                  BookAction.markStatus,
+                  Icons.bookmark_outline,
+                  ModuStrings.text(context, '标记状态', 'Mark status')),
               for (final action in PluginBookActionRegistry.instance.all.where(
                   (action) => isPluginBookActionAvailable(action, book: book)))
                 PopupMenuItem<BookAction>(
@@ -627,4 +637,72 @@ String _vectorActionLabel(
   return indexed
       ? (ModuStrings.text(context, '重新向量化', 'Reindex'))
       : (ModuStrings.text(context, '向量化', 'Vectorize'));
+}
+
+/// 「标记状态」子菜单：跟随进度（自动）/ 搁置 / 弃读，当前项带勾选标记。
+/// 选择后持久化到书籍并刷新书架列表。
+Future<void> showBookReadingStatusMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Book book,
+) async {
+  final current = book.manualReadingStatus;
+  String label(ManualReadingStatus status) => switch (status) {
+        ManualReadingStatus.followProgress =>
+          ModuStrings.text(context, '跟随进度（自动）', 'Follow progress (auto)'),
+        ManualReadingStatus.shelved =>
+          ModuStrings.text(context, '搁置', 'Shelved'),
+        ManualReadingStatus.abandoned =>
+          ModuStrings.text(context, '弃读', 'Abandoned'),
+      };
+  final selected = await showMenu<ManualReadingStatus>(
+    context: context,
+    position: _menuPosition(context),
+    items: [
+      for (final status in ManualReadingStatus.values)
+        PopupMenuItem<ManualReadingStatus>(
+          key: ValueKey('book-status-${status.name}'),
+          value: status,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: status == current
+                    ? const Icon(Icons.check, size: 18)
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Text(label(status)),
+            ],
+          ),
+        ),
+    ],
+  );
+  if (selected == null || selected == current) return;
+  try {
+    await setManualReadingStatus(ref, book, selected);
+  } catch (error) {
+    if (context.mounted) {
+      AnxToast.show(ModuStrings.text(context, '状态保存失败，请重试',
+          'Could not save status. Please retry.'));
+    }
+  }
+}
+
+/// 把子菜单定位在当前书籍菜单按钮附近；无法获取布局时退回左上角。
+RelativeRect _menuPosition(BuildContext context) {
+  final box = context.findRenderObject();
+  final overlay =
+      Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+  if (box is RenderBox && box.hasSize && overlay != null && overlay.hasSize) {
+    return RelativeRect.fromRect(
+      Rect.fromPoints(
+        box.localToGlobal(Offset.zero, ancestor: overlay),
+        box.localToGlobal(box.size.bottomRight(Offset.zero),
+            ancestor: overlay),
+      ),
+      Offset.zero & overlay.size,
+    );
+  }
+  return const RelativeRect.fromLTRB(0, 0, 0, 0);
 }

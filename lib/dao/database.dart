@@ -17,7 +17,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // Current app database version
 // v10: 多刷阅读统计（tb_reading_rounds + tb_books.current_round + tb_reading_time.round）
 // v11: 书籍备注/书评（tb_books.review）
-const int currentDbVersion = 11;
+// v12: 书架手动阅读状态（tb_books.manual_reading_status：auto/shelved/abandoned）
+const int currentDbVersion = 12;
 
 const createBookSQL = '''
 CREATE TABLE tb_books (
@@ -91,7 +92,7 @@ CREATE TABLE tb_reading_time (
 
 // 多刷阅读统计：每本书的每一轮阅读记录（v10 新增）
 const createReadingRoundSQL = '''
-CREATE TABLE tb_reading_rounds (
+   CREATE TABLE IF NOT EXISTS tb_reading_rounds (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   book_id INTEGER,
   round_number INTEGER NOT NULL DEFAULT 1,
@@ -512,18 +513,40 @@ class DBHelper {
     if (oldVersion < 8) await RowSyncStore.install(db);
     if (oldVersion < 9) await RowSyncStore.installNarration(db);
 
-    // v10：多刷阅读统计（全新库与升级库都走这里，故不放进 switch）
+    // v10：多刷阅读统计（全新库与升级库都走这里，故不放进 switch）。
+    // 向下兼容加固：旧客户端打开过新库后会把 user_version 静默写回自己的版本，
+    // 新版再次打开时会重跑这一段；因此建表/加列都先做存在性检查，保持幂等。
     if (oldVersion < 10) {
       await db.execute(createReadingRoundSQL);
-      await db.execute(
-          "ALTER TABLE tb_books ADD COLUMN current_round INTEGER NOT NULL DEFAULT 1");
-      await db.execute(
-          "ALTER TABLE tb_reading_time ADD COLUMN round INTEGER NOT NULL DEFAULT 1");
+      final bookColumns = await db.rawQuery('PRAGMA table_info(tb_books)');
+      if (!bookColumns.any((column) => column['name'] == 'current_round')) {
+        await db.execute(
+            "ALTER TABLE tb_books ADD COLUMN current_round INTEGER NOT NULL DEFAULT 1");
+      }
+      final timeColumns =
+          await db.rawQuery('PRAGMA table_info(tb_reading_time)');
+      if (!timeColumns.any((column) => column['name'] == 'round')) {
+        await db.execute(
+            "ALTER TABLE tb_reading_time ADD COLUMN round INTEGER NOT NULL DEFAULT 1");
+      }
     }
 
-    // v11：书籍备注/书评（tb_books.review，可空）
+    // v11：书籍备注/书评（tb_books.review，可空）。同样保持幂等，便于旧版回退后重升级。
     if (oldVersion < 11) {
-      await db.execute("ALTER TABLE tb_books ADD COLUMN review TEXT");
+      final columns = await db.rawQuery('PRAGMA table_info(tb_books)');
+      if (!columns.any((column) => column['name'] == 'review')) {
+        await db.execute("ALTER TABLE tb_books ADD COLUMN review TEXT");
+      }
+    }
+
+    // v12：书架手动阅读状态（tb_books.manual_reading_status，可空；空/未知视为跟随进度）
+    // 先检查列是否存在，保证升级幂等（含从重建的旧 schema 升级的回归场景）。
+    if (oldVersion < 12) {
+      final columns = await db.rawQuery('PRAGMA table_info(tb_books)');
+      if (!columns.any((column) => column['name'] == 'manual_reading_status')) {
+        await db.execute(
+            "ALTER TABLE tb_books ADD COLUMN manual_reading_status TEXT");
+      }
     }
 
     if (oldVersion != 0 && Prefs().webdavStatus) {

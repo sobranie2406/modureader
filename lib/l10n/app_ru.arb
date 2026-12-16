@@ -773,6 +773,8 @@
   "bookshelfFilterFinished": "Завершено",
   "bookshelfFilterReading": "Читаю",
   "bookshelfFilterNotStarted": "Не начато",
+  "bookshelfFilterShelved": "Отложено",
+  "bookshelfFilterAbandoned": "Заброшено",
   "bookshelfFilterTagsTooltip": "Фильтровать теги",
   "settingsNarrateAliyunTts": "Aliyun",
   "settingsNarrateTtsService": "Сервис TTS",

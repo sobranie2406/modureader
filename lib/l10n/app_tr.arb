@@ -773,6 +773,8 @@
   "bookshelfFilterFinished": "Bitti",
   "bookshelfFilterReading": "Okunuyor",
   "bookshelfFilterNotStarted": "Başlanmadı",
+  "bookshelfFilterShelved": "Rafta",
+  "bookshelfFilterAbandoned": "Bırakıldı",
   "bookshelfFilterTagsTooltip": "Etiket filtrele",
   "settingsNarrateTtsService": "TTS Servisi",
   "settingsNarrateAliyunTts": "Aliyun",
