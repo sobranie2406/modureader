@@ -1286,6 +1286,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         verticalReaderShortcuts: ${jsonEncode(AnxPlatform.isDesktop ? readerPageShortcuts(vertical: true, stylePrefs: stylePrefs) : null)},
         tapOnlyPageTurn: ${stylePrefs.tapOnlyPageTurn},
         longPressSelectParagraph: ${stylePrefs.longPressSelectParagraph},
+        doubleClickDeleteMark: ${stylePrefs.doubleClickDeleteMark},
         selectionLocale: ${jsonEncode(Prefs().effectiveLocale.toLanguageTag())},
         selectionSafeInsets: ${jsonEncode(_selectionSafeInsets)},
         scrollPagePercent: ${stylePrefs.scrollPagePercent},
@@ -1715,6 +1716,24 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     webViewController.evaluateJavascript(source: '''
       addBookmarkHere()
       ''');
+  }
+
+  Future<void> _deletePlainMark(int id, String cfi) async {
+    try {
+      final removed = await bookNoteDao.deletePlainMark(book.id, id, cfi);
+      if (!mounted) return;
+      if (removed) {
+        await removeAnnotation(cfi);
+        return;
+      }
+      await renderAnnotations(webViewController);
+    } catch (error) {
+      AnxLog.warning('Quick mark deletion failed: ${error.runtimeType}');
+    }
+    if (mounted) {
+      AnxToast.show(ModuStrings.text(context, '删除失败，请单击标注后重试',
+          'Could not delete. Tap the mark and try again.'));
+    }
   }
 
   Future<void> removeAnnotation(String cfi) async {
@@ -3031,6 +3050,14 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
           int id = annotation['annotation']['id'];
           String cfi = annotation['annotation']['value'];
+          if (annotation['quickDelete'] == true &&
+              stylePrefs.doubleClickDeleteMark &&
+              !quickMarkEnabled &&
+              id > 0 &&
+              cfi.isNotEmpty) {
+            unawaited(_deletePlainMark(id, cfi));
+            return;
+          }
           String note = annotation['annotation']['note'];
           final rawContextText = annotation['contextText']?.toString();
           _lastSelectionContextText =

@@ -51,7 +51,7 @@ function fixture(touch, mark) {
   return { dom, doc, click, actions, range }
 }
 
-for (const touch of [false, true]) for (const mark of ['underline', 'highlight']) {
+for (const touch of [false, true]) for (const mark of ['underline', 'highlight', 'squiggly']) {
   test(`${touch ? 'touch' : 'mouse'} ${mark}: footnotes and links win over annotation capture`, () => {
     const f = fixture(touch, mark)
     try {
@@ -90,3 +90,54 @@ for (const touch of [false, true]) for (const mark of ['underline', 'highlight']
     } finally { f.dom.window.close() }
   })
 }
+
+test('only a trusted second click near the same live mark requests quick deletion', () => {
+  const handlers = {}, actions = [], timers = new Set()
+  const doc = {
+    addEventListener: (name, cb) => { handlers[name] = cb },
+    defaultView: { setTimeout: cb => { timers.add(cb); return cb }, clearTimeout: cb => timers.delete(cb) },
+    getSelection: () => ({ isCollapsed: true }),
+  }
+  const range = { startContainer: { isConnected: true } }
+  const View = runInNewContext(`(class {
+    #searchResults = new Map()
+    #emit(name, detail) { if (name === 'show-annotation') actions.push(detail.quickDelete || false) }
+    install(doc) { this.#createOverlayer({ doc, index: 0 }) }
+    ${method('  #createOverlayer(', '\n  async showAnnotation(')}
+  })`, { actions, imageFootnoteText, SEARCH_PREFIX: 'search:',
+    Overlayer: class { hitTest(e) { return [e.value, range] } },
+  })
+  const view = new View()
+  view.install(doc)
+  const click = (value = 'a', x = 10, time = 0, isTrusted = true) => handlers.click({
+    value, clientX: x, clientY: 10, timeStamp: time, button: 0, isTrusted,
+    preventDefault() {}, stopPropagation() {},
+  })
+  const flush = () => { for (const cb of timers) cb(); timers.clear() }
+  click()
+  assert.deepEqual(actions.splice(0), [false], 'default opens immediately')
+  let mark = {}
+  view.quickDeleteTarget = () => mark
+  click()
+  assert.equal(actions.length, 0)
+  click('a', 14, 250)
+  flush()
+  assert.deepEqual(actions.splice(0), [true], 'no menu before or after deletion')
+  for (const second of [
+    () => click('b'), () => click('a', 50), () => click('a', 10, 400),
+    () => click('a', 10, 10, false), () => { mark = {}; click() },
+  ]) {
+    click()
+    second()
+    flush()
+    assert.deepEqual(actions.splice(0), [false])
+  }
+  click()
+  flush()
+  assert.deepEqual(actions.splice(0), [false], 'single click still opens the menu')
+  click()
+  doc.getSelection = () => ({ isCollapsed: false })
+  click()
+  flush()
+  assert.deepEqual(actions, [], 'selection wins')
+})

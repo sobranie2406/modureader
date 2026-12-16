@@ -8,6 +8,9 @@ class _Notes extends BookNoteDao {
   _Notes(this.db);
   final Database db;
   @override
+  Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) =>
+      db.delete(table, where: where, whereArgs: whereArgs);
+  @override
   Future<T> transaction<T>(Future<T> Function(Transaction) action) =>
       db.transaction(action);
   @override
@@ -79,6 +82,29 @@ void main() {
     await seed();
   });
   tearDown(() => db.close());
+
+  test('direct deletion removes only the exact undecorated text mark',
+      () async {
+    await db.update(BookNoteDao.table, {'type': 'squiggly'}, where: 'id = 1');
+    expect(await dao.deletePlainMark(8, 1, left), isFalse);
+    expect(await dao.deletePlainMark(7, 1, right), isFalse);
+    expect(await dao.deletePlainMark(7, 2, left), isFalse);
+    expect(await dao.deletePlainMark(7, 1, left), isTrue);
+    expect(await dao.deletePlainMark(7, 1, left), isFalse);
+    expect((await all()).single.id, 2);
+  });
+
+  test('notes, bookmarks and duplicate ranges never get silently deleted',
+      () async {
+    await db.update(BookNoteDao.table, {'reader_note': '保留'}, where: 'id = 1');
+    expect(await dao.deletePlainMark(7, 1, left), isFalse);
+    await db.update(BookNoteDao.table, {'type': 'bookmark'}, where: 'id = 2');
+    expect(await dao.deletePlainMark(7, 2, right), isFalse);
+    await db.update(BookNoteDao.table, {'type': 'underline', 'cfi': left},
+        where: 'id = 2');
+    expect(await dao.deletePlainMark(7, 2, left), isFalse);
+    expect(await all(), hasLength(2));
+  });
 
   test(
       'connected strokes become one persistent note preserving id and creation metadata',

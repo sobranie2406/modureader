@@ -18,12 +18,8 @@ class BookNoteDao extends BaseDao {
 
   static const String table = 'tb_notes';
 
-  /// Annotation types for highlight/underline notes (excludes book reviews)
-  static const List<String> annotationTypes = [
-    'highlight',
-    'underline',
-    'bookmark'
-  ];
+  static const textMarkTypes = ['highlight', 'underline', 'squiggly'];
+  static const annotationTypes = [...textMarkTypes, 'bookmark'];
 
   /// Helper to build type filter SQL
   static String get _typeFilter =>
@@ -190,6 +186,18 @@ class BookNoteDao extends BaseDao {
     );
 
     return result ?? const {'numberOfNotes': 0, 'numberOfBooks': 0};
+  }
+
+  // Check the current row at deletion time, including notes added by sync.
+  Future<bool> deletePlainMark(int bookId, int id, String cfi) async {
+    final count = await delete(table,
+        where: "book_id = ? AND id = ? AND cfi = ? AND "
+            "type IN ('${textMarkTypes.join("', '")}') AND "
+            "COALESCE(reader_note, '') = '' AND "
+            "NOT EXISTS (SELECT 1 FROM $table WHERE book_id = ? AND cfi = ? "
+            "AND id != ? AND $_typeFilter)",
+        whereArgs: [bookId, id, cfi, bookId, cfi, id]);
+    return count == 1;
   }
 
   Future<void> deleteBookNoteById(int id) async {

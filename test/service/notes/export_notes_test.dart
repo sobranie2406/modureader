@@ -21,6 +21,19 @@ BookNote note(
     );
 
 void main() {
+  test('wavy annotations keep their excerpt, type and colour after reload', () {
+    final mark = note(text: null)
+      ..type = 'squiggly'
+      ..color = '66CCFF';
+    final saved = BookNote.fromDb(mark.toMap());
+    expect(saved.toJson()['type'], 'squiggly');
+    expect(formatNotesMarkdown([saved]), contains('书中的原文'));
+    expect(formatNotesText([saved]), contains('书中的原文'));
+    final rows = const CsvToListConverter().convert(formatNotesCsv([saved]));
+    expect(rows[1][5], 'squiggly');
+    expect(rows[1][6], '#66CCFF');
+  });
+
   test('Markdown brackets excerpts and highlights only reader notes', () {
     final entry = note()..content = '第一段\r\n第二行\r\n\r\n第二段';
     final result = formatNotesMarkdown([entry], title: '书名', author: '作者');

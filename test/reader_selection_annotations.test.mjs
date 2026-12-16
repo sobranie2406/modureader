@@ -23,6 +23,10 @@ const cfiModule = `data:text/javascript;base64,${Buffer.from(await read('epubcfi
 const source = (await read('selection-annotations')).replace("'./epubcfi.js'", JSON.stringify(cfiModule))
 const { selectionAnnotationIds } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 const cfi = (start, end, chapter = 4, node = 2) => `epubcfi(/6/${chapter}!/4/${node},/1:${start},/1:${end})`
+test('wavy marks participate in selection deletion', () => {
+  const value = cfi(10, 30)
+  assert.deepEqual(selectionAnnotationIds(value, [{ value, id: 17, type: 'squiggly' }]), [17])
+})
 const marks = [
   { id: 1, type: 'highlight', value: cfi(10, 30) },
   { id: 2, type: 'underline', value: cfi(40, 60) },

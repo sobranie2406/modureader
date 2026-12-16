@@ -423,6 +423,8 @@ final settingsSearchIndex = <SettingsSearchEntry>[
       'reading', 'auto-mark-selection', '选中即标注', 'Mark selection automatically',
       localized: (l) => l.readingPageAutoMarkSelection,
       keywords: ['自动标注', '自动划线']),
+  SettingsSearchEntry('reading', 'double-click-delete-mark', '双击删除标注',
+      'Double-click to delete a mark', keywords: ['双击', '快速删除', '划线', 'double tap']),
   SettingsSearchEntry('reading', 'long-press-select-paragraph', '长按选择整段',
       'Select paragraph on long press',
       keywords: ['长按选段']),

@@ -146,6 +146,7 @@ class SelectionToolbarConfig {
     SelectionToolbarItem('delete', 'delete'),
     SelectionToolbarItem('highlight', 'highlight'),
     SelectionToolbarItem('underline', 'underline'),
+    SelectionToolbarItem('squiggly', 'squiggly'),
     SelectionToolbarItem('colors', 'colors'),
   ];
   static const templateItems = [
@@ -202,6 +203,7 @@ class SelectionToolbarConfig {
     'delete',
     'highlight',
     'underline',
+    'squiggly',
     'colors',
     'star',
     'heart',
@@ -371,12 +373,19 @@ class SelectionToolbarConfig {
       items.add(templateItems
           .singleWhere((item) => item.id == 'custom-preset-classical-chinese'));
     }
+    final annotations =
+        (raw['annotations'] as List).map(SelectionToolbarItem.fromJson).toList();
+    // Upgrade saved toolbars without changing existing order, colours or toggles.
+    final underline = annotations.indexWhere((item) => item.id == 'underline');
+    if (underline >= 0 && !annotations.any((item) => item.id == 'squiggly')) {
+      annotations.insert(underline + 1,
+          defaultAnnotations.singleWhere((item) => item.id == 'squiggly'));
+    }
     final config = SelectionToolbarConfig(
         enabled: raw['enabled'],
         visibleCount: raw['visibleCount'],
         items: List<SelectionToolbarItem>.unmodifiable(items),
-        annotations: List<SelectionToolbarItem>.unmodifiable(
-            (raw['annotations'] as List).map(SelectionToolbarItem.fromJson)),
+        annotations: List<SelectionToolbarItem>.unmodifiable(annotations),
         colors:
             List<String>.unmodifiable((raw['colors'] as List).cast<String>()));
     config.validate();

@@ -548,18 +548,47 @@ export class View extends HTMLElement {
   }
   #createOverlayer({ doc, index }) {
     const overlayer = new Overlayer(doc)
-    doc.addEventListener('click', e => {
-      // Capture runs before the link/image handlers. Let footnotes and book
-      // links receive their click even when a highlight/underline covers them.
-      // Only the marker yields: adjacent marked text keeps its annotation menu.
+    let pending
+    const cancel = () => {
+      if (pending) doc.defaultView?.clearTimeout(pending.timer)
+      pending = null
+    }
+    const hit = e => {
+      // Footnotes and links always win, even under a text mark.
       const target = e.target?.nodeType === 1 ? e.target : e.target?.parentElement
-      if (target?.closest?.('a[href]') || imageFootnoteText(target) !== null) return
-      const [value, range] = overlayer.hitTest(e)
-      if (value && !value.startsWith(SEARCH_PREFIX)) {
+      if (target?.closest?.('a[href]') || imageFootnoteText(target) !== null) return []
+      return overlayer.hitTest(e)
+    }
+    const sameHit = (e, value) => pending && value === pending.value &&
+      pending.mark === this.quickDeleteTarget?.(value) &&
+      e.timeStamp - pending.time <= 300 &&
+      Math.hypot(e.clientX - pending.x, e.clientY - pending.y) <= 12
+    doc.addEventListener('mousedown', e => {
+      // Stop native double-click word selection before pointerup publishes it.
+      if (pending && e.isTrusted && e.button === 0 && sameHit(e, hit(e)[0]))
         e.preventDefault()
-        e.stopPropagation()
-        this.#emit('show-annotation', { value, index, range })
+    }, true)
+    doc.addEventListener('click', e => {
+      const [value, range] = hit(e)
+      if (!value || value.startsWith(SEARCH_PREFIX)) return cancel()
+      e.preventDefault()
+      e.stopPropagation()
+      const mark = e.isTrusted && e.button === 0 && this.quickDeleteTarget?.(value)
+      const quickDelete = !!mark && sameHit(e, value)
+      cancel()
+      if (!mark) return this.#emit('show-annotation', { value, index, range })
+      if (doc.getSelection()?.isCollapsed === false) return
+      if (quickDelete) {
+        this.#emit('show-annotation', { value, index, range, quickDelete: true })
+        return
       }
+      const timer = doc.defaultView.setTimeout(() => {
+        pending = null
+        if (range.startContainer.isConnected && this.quickDeleteTarget?.(value) === mark &&
+            doc.getSelection()?.isCollapsed !== false)
+          this.#emit('show-annotation', { value, index, range })
+      }, 300)
+      pending = { value, mark, x: e.clientX, y: e.clientY, time: e.timeStamp, timer }
     }, true)
 
     const list = this.#searchResults.get(index)

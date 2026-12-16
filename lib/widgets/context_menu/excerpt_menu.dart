@@ -228,7 +228,7 @@ class ExcerptMenuState extends State<ExcerptMenu> {
         continue; // A remotely deleted or merged mark is no longer a target.
       }
       if (_bookId != null && note.bookId != _bookId) continue;
-      if (note.type != 'highlight' && note.type != 'underline') continue;
+      if (!BookNoteDao.textMarkTypes.contains(note.type)) continue;
       targets[id] = note;
       // Old imports/syncs may contain multiple records for the same range.
       // Include them in the confirmation instead of leaving a hidden copy
@@ -236,7 +236,7 @@ class ExcerptMenuState extends State<ExcerptMenu> {
       for (final duplicate
           in await _dao.selectBookNoteByCfiAndBookId(note.cfi, note.bookId)) {
         if (duplicate.id != null &&
-            (duplicate.type == 'highlight' || duplicate.type == 'underline')) {
+            BookNoteDao.textMarkTypes.contains(duplicate.type)) {
           targets[duplicate.id!] = duplicate;
         }
       }
@@ -586,7 +586,7 @@ class ExcerptMenuState extends State<ExcerptMenu> {
         ),
       );
     }
-    final type = item.action == 'highlight' ? 'highlight' : 'underline';
+    final type = item.action;
     return Tooltip(
       message: selectionToolbarLabel(context, item),
       child: iconButton(

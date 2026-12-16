@@ -16,6 +16,7 @@ const selectionToolbarIcons = <String, IconData>{
   'delete': Icons.delete_outline,
   'highlight': Icons.highlight_alt,
   'underline': Icons.format_underline,
+  'squiggly': Icons.waves,
   'colors': Icons.palette_outlined,
   'star': Icons.star_outline,
   'heart': Icons.favorite_border,
@@ -47,6 +48,7 @@ String selectionToolbarLabel(BuildContext context, SelectionToolbarItem item) {
     'delete' => l10n.contextMenuDelete,
     'highlight' => l10n.contextMenuHighlight,
     'underline' => l10n.contextMenuUnderline,
+    'squiggly' => ModuStrings.text(context, '波浪线', 'Wavy underline'),
     'colors' => ModuStrings.text(context, '批注颜色', 'Colours'),
     _ => ModuStrings.text(context, 'AI 命令', 'AI command'),
   };

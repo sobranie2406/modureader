@@ -87,6 +87,7 @@ String generateUrl(
     'readerPlatform': AnxPlatform.type.name,
     'tapOnlyPageTurn': stylePrefs.tapOnlyPageTurn,
     'longPressSelectParagraph': stylePrefs.longPressSelectParagraph,
+    'doubleClickDeleteMark': stylePrefs.doubleClickDeleteMark,
     'selectionLocale': Prefs().effectiveLocale.toLanguageTag(),
     'selectionSafeInsets': selectionSafeInsets,
     'scrollPagePercent': stylePrefs.scrollPagePercent,

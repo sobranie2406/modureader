@@ -109,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final type in ['highlight', 'underline']) {
+  for (final type in ['highlight', 'underline', 'squiggly']) {
     testWidgets('trash visibly confirms and removes an existing $type',
         (tester) async {
       final dao = _Notes(note(type: type));

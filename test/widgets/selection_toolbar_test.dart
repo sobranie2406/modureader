@@ -200,7 +200,8 @@ void main() {
     await reveal(tester, key('toolbar-item-delete'));
     final annotations =
         tester.widget<SliverReorderableList>(key('selection-annotation-order'));
-    annotations.onReorderItem!(0, 3);
+    annotations.onReorderItem!(
+        0, Prefs().selectionToolbar.annotations.length - 1);
     await tester.pumpAndSettle();
     expect(Prefs().selectionToolbar.annotations.last.id, 'delete');
     expect(tester.takeException(), isNull);

@@ -1034,14 +1034,21 @@ class Reader {
       const opts = { color, writingMode: this.view.renderer.writingMode }
       if (type === 'highlight') draw(Overlayer.highlight, { ...opts })
       else if (type === 'underline') draw(Overlayer.underline, { ...opts })
+      else if (type === 'squiggly') draw(Overlayer.squiggly, opts)
     })
 
+    view.quickDeleteTarget = value => {
+      if (!style.doubleClickDeleteMark || quickMarkEnabled) return
+      const mark = this.annotationsByValue.get(value)
+      if (mark?.id && !mark.hasReaderNote && ['highlight', 'underline', 'squiggly'].includes(mark.type))
+        return mark
+    }
     view.addEventListener('show-annotation', e => {
       const annotation = this.annotationsByValue.get(e.detail.value)
       const pos = getPosition(e.detail.range)
       if (window.getSelection()?.toString()) return
       const contextText = buildRangeContextText(e.detail.range)
-      onAnnotationClick({ annotation, pos, contextText })
+      onAnnotationClick({ annotation, pos, contextText, quickDelete: e.detail.quickDelete === true })
     })
     view.addEventListener('external-link', e => {
       e.preventDefault()

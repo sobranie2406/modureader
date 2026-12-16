@@ -93,6 +93,7 @@ class ToolbarRegistry {
     'delete',
     'highlight',
     'underline',
+    'squiggly',
     'colors',
     'star',
     'heart',

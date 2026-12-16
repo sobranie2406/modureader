@@ -15,6 +15,34 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
   });
+  test('quick delete requires explicit opt-in', () {
+    expect(Prefs().doubleClickDeleteMark, isFalse);
+    Prefs().doubleClickDeleteMark = true;
+    expect(Prefs().doubleClickDeleteMark, isTrue);
+  });
+
+  test(
+      'upgrade keeps reordered, renamed and disabled actions and custom colours',
+      () {
+    final raw =
+        jsonDecode(const SelectionToolbarConfig(colors: ['FF0000']).encode());
+    final old = (raw['annotations'] as List)
+        .reversed
+        .where((a) => a['id'] != 'squiggly')
+        .toList();
+    old[1]['enabled'] = false;
+    old[1]['name'] = '细线';
+    raw['annotations'] = old;
+    final config = SelectionToolbarConfig.decode(jsonEncode(raw));
+    expect(config.annotations.map((a) => a.id),
+        ['colors', 'underline', 'squiggly', 'highlight', 'delete']);
+    expect(config.annotations[1].enabled, isFalse);
+    expect(config.annotations[1].name, '细线');
+    expect(config.colors, ['FF0000']);
+    expect(SelectionToolbarConfig.decode(config.encode()).encode(),
+        config.encode());
+  });
+
   const own = SelectionToolbarItem('custom-own', 'aiCommand',
       name: '改写', icon: 'note', prompt: '请改写 {selection}');
 

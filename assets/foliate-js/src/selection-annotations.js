@@ -12,7 +12,7 @@ export function selectionAnnotationIds(cfi, annotations) {
   } catch { return [] }
   const ids = new Set()
   for (const annotation of annotations) {
-    if (!['highlight', 'underline'].includes(annotation.type)
+    if (!['highlight', 'underline', 'squiggly'].includes(annotation.type)
       || !Number.isInteger(annotation.id) || annotation.id <= 0
       || !isCFI.test(annotation.value)) continue
     try {

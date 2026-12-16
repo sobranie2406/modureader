@@ -34,4 +34,5 @@ const List<NoteTypeOption> notesType = [
     type: 'underline',
     icon: Icons.format_underline,
   ),
+  NoteTypeOption(type: 'squiggly', icon: Icons.waves),
 ];

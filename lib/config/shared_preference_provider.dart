@@ -351,6 +351,7 @@ class Prefs extends ChangeNotifier {
     'tapOnlyPageTurn',
     'autoTranslateSelection',
     'autoMarkSelection',
+    'doubleClickDeleteMark',
     'showReadingIntervals',
   };
   static const _styleKeys = {
@@ -1564,6 +1565,14 @@ class Prefs extends ChangeNotifier {
 
   bool get showLastReadingTime {
     return _styleValue<bool>('showReadingIntervals') ?? true;
+  }
+
+  bool get doubleClickDeleteMark =>
+      _styleValue<bool>('doubleClickDeleteMark') ?? false;
+
+  set doubleClickDeleteMark(bool value) {
+    _writeStyleValue('doubleClickDeleteMark', value);
+    _instance.notifyListeners();
   }
 
   set autoMarkSelection(bool status) {

@@ -30,6 +30,7 @@ import 'package:modu_reader/service/tts/tts_page_source.dart';
 import 'package:modu_reader/service/ocr/document_reflow_loader.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/dao/book_note.dart';
 import 'package:modu_reader/models/book_note.dart';
 import 'package:modu_reader/service/book_player/reader_word_selection.dart';
 import 'package:modu_reader/page/settings_page/ocr_model.dart';
@@ -2573,7 +2574,7 @@ class _ReflowTextController extends TextEditingController {
         final anchor =
             page!.visibleAnchor(DocumentReflowAnchor.parse(note.cfi));
         if (anchor != null &&
-            (note.type == 'highlight' || note.type == 'underline')) {
+            BookNoteDao.textMarkTypes.contains(note.type)) {
           marks.add((anchor, note));
         }
       }
@@ -2634,13 +2635,19 @@ class _ReflowTextController extends TextEditingController {
 
   TextStyle _styleAt(int offset, List<(DocumentReflowAnchor, BookNote)> marks) {
     Color? background, underline;
+    TextDecorationStyle? lineStyle;
     for (final (anchor, note) in marks) {
       if (offset < anchor.start || offset >= anchor.end) continue;
       final color = Color(
           int.tryParse('ff${note.color.replaceFirst('#', '')}', radix: 16) ??
               0xffffff00);
       if (note.type == 'highlight') background = color.withValues(alpha: .35);
-      if (note.type == 'underline') underline = color;
+      if (note.type == 'underline' || note.type == 'squiggly') {
+        underline = color;
+        lineStyle = note.type == 'squiggly'
+            ? TextDecorationStyle.wavy
+            : TextDecorationStyle.solid;
+      }
     }
     final range = _narrationRange;
     if (range != null && offset >= range.start && offset < range.end) {
@@ -2658,6 +2665,7 @@ class _ReflowTextController extends TextEditingController {
     return TextStyle(
         backgroundColor: background,
         decoration: underline == null ? null : TextDecoration.underline,
+        decorationStyle: lineStyle,
         decorationColor: underline);
   }
 }
