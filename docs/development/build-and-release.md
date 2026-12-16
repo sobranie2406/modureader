@@ -21,6 +21,19 @@ The command groups tests by runtime and runs those groups concurrently. Each com
 3. The two Flutter workers take alternating paths from one sorted file list. Analysis, native lifecycle checks, Python discovery and JavaScript regression tests each run once. The platform builds, model verification and community checks can run alongside the test workers.
 4. Require the applicable quality, installation, architecture and signing checks before publishing. Test the packaged AppImage on Ubuntu 24.04, Ubuntu 26.04 and Arch. Keep the public release to eleven installers with matching bilingual notes.
 
+## Release timing and optimization
+
+Use the job and step timestamps from the same release attempt. Record runner queue time (`started_at - created_at`), execution time and the gap between an artifact becoming available and its first consumer starting. Include cache restore and post-job saves. Compare the time to publication across similar runs, not the sum of parallel job durations.
+
+When changing the workflow, prioritize work that delays publication. These are scheduling targets. Check the actual dependencies in [Modu Packages](../../.github/workflows/build.yaml) before assuming they run in parallel.
+
+- **AppImage**. Let the three distribution tests start as soon as the verified AppImage is uploaded. Avoid waiting for unrelated Windows and macOS matrix jobs. Test the same artifact on all three distributions and require all results before publication. Preserve the recovery path for a verified previous run.
+- **Windows x64**. Run reader extraction, callback and offline model tests alongside packaging where independent. Use isolated build directories or separate runners and the same revision, generated sources and verified model fixtures. Keep installation and uninstallation checks on the final installer. Require both test and packaging results.
+- **Flutter caches**. Check SDK and package cache hits separately. Compare restore, compression and upload time with a cold setup. Avoid duplicate writers for identical keys. Preserve platform, architecture, SDK and dependency isolation and keep signature and digest checks.
+- **Apple runners**. Check actual queue time before reacting to capacity warnings. Keep iOS and macOS ARM64 jobs independent. If repeated runs show a queue bottleneck, evaluate available compatible Apple Silicon capacity against cost and signing requirements. Keep the requested architectures.
+
+For [1.3.16](https://github.com/sobranie2406/modureader/actions/runs/49716624956), iOS and macOS ARM64 queued for 4 and 3 seconds. AppImage finished at 04:25 UTC and its distribution tests started around 04:46. Windows x64 spent 10 min 49 s compiling and another 9 min 33 s on reader extraction and offline inference. Overlap can save only the work removed from the path to publication.
+
 ## Reuse and recovery
 
 - Run `python3 scripts/release/status.py RUN_ID --watch` for changed job states and failed-step links. It only reads the specified Modu run. Inspect the failed step first.

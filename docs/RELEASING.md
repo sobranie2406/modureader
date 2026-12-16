@@ -200,6 +200,8 @@ A stable-release request includes **GitHub and Gitee publication by default**. G
 5. Do not run upstream store publishing or signing-service workflows. Modu uses its own Telegram release notifier described below.
 6. Mirror the identical original packages following [UPDATE_MIRROR.md](UPDATE_MIRROR.md). On Gitee, confirm deletion authority and that GitHub retains the old release, then delete only the old app release/assets before uploading the new release. Verify every hash before updating the manifest. Retain local packages for retries; do not publish an unverified manifest. Do not delete model mirrors, source, tags or branches. GitHub retains release history from 1.1.0 onward.
 
+For slow runs, follow [Release timing and optimization](development/build-and-release.md#release-timing-and-optimization). Measure the time to publication and retain all platform checks when changing job dependencies.
+
 ### Completion checklist
 
 - [ ] GitHub has the exact source tag, bilingual notes with Simplified Chinese first, and all eleven verified installers.
