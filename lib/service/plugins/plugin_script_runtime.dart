@@ -558,7 +558,15 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       _ScriptJob job) async {
     _check(id, job);
     _bounded(args, maxInputBytes);
-    if (++job.calls > 16 || job.callBusy) {
+    // A submitted answer or a retry opens another native dialog. Budget
+    // these independently, without increasing AI, storage or network calls.
+    final dialog = hostApi?.services.reader != null &&
+        hostApi?.automaticReader == false &&
+        const {'ui.select', 'ui.confirm', 'ui.prompt'}.contains(method) &&
+        manifest.contributions
+            .whereType<ScriptActionContribution>()
+            .any((a) => a.readingReminder);
+    if (job.callBusy || (dialog ? ++job.dialogs > 23 : ++job.calls > 16)) {
       throw const PluginScriptFailure('quota');
     }
     final permission = kPluginMethodCapabilities[method] ??
@@ -912,7 +920,7 @@ class _ScriptJob {
   Timer? timer;
   Duration remaining = Duration.zero, nativeRemaining = Duration.zero;
   final executionClock = Stopwatch(), nativeClock = Stopwatch();
-  int calls = 0, requests = 0;
+  int calls = 0, requests = 0, dialogs = 0;
   String? authenticatedScope;
   bool callBusy = false;
 }

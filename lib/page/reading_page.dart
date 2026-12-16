@@ -51,6 +51,10 @@ import 'package:modu_reader/service/reader_keyboard.dart';
 import 'package:modu_reader/service/reader_page_keys.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
 import 'package:modu_reader/service/plugins/plugin_reader_mark_store.dart';
+import 'package:modu_reader/service/plugins/reading_reminder.dart';
+import 'package:modu_reader/service/plugins/plugin_host_api.dart'
+    show PluginChapterSegments;
+import 'package:modu_reader/widgets/plugins/reading_reminder_settings.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/utils/env_var.dart';
 import 'package:modu_reader/utils/toast/common.dart';
@@ -866,16 +870,20 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     _autoScrollVisibility.setEnabled(autoAvailable);
     if (!autoAvailable) stopAutoScroll();
     epubPlayerKey.currentState?.setDocumentReaderActive(_canUsePageKeys);
+    final canMark = readingForeground && _canMarkSelection;
     _pageKeys.update(
-        active: _canUsePageKeys || _canUseNarrationKeys,
+        active: _canUsePageKeys || _canUseNarrationKeys || canMark,
         volume: _canUsePageKeys && _stylePrefs.volumeKeyTurnPage,
         shortcuts: [
           ..._stylePrefs.readerShortcuts
               .nativeBindings(
+                  selection: canMark,
                   ctrlBrackets: _stylePrefs.keyboardShortcutTurnPage)
               .where((binding) =>
                   _canUsePageKeys ||
-                  const [4, 6, 7].contains(binding['action']))
+                  (_canUseNarrationKeys &&
+                      const [4, 6, 7].contains(binding['action'])) ||
+                  (canMark && const [21, 22, 23].contains(binding['action'])))
               .where((binding) =>
                   !_documentArrowPan ||
                   binding['modifiers'] != 0 ||
@@ -917,6 +925,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
   @override
   void initState() {
+    FocusManager.instance.addEarlyKeyEventHandler(_markKey);
     _readerFocusNode = FocusNode(debugLabel: 'reading_page_focus');
     _pageKeys = ReaderPageKeys(
         onShortcut: (code) {
@@ -928,6 +937,11 @@ class ReadingPageState extends ConsumerState<ReadingPage>
             return;
           }
           for (final action in ReaderAction.values) {
+            if (action.nativeCode == code &&
+                ReaderAction.marks.contains(action.name)) {
+              unawaited(handleReaderShortcut(action.name));
+              return;
+            }
             if (action.nativeCode == code &&
                 (_isNarrationShortcut(action.name)
                     ? _canUseNarrationKeys
@@ -969,6 +983,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     setAwakeTimer(_stylePrefs.awakeTime);
 
     _book = widget.book;
+    _restoreReminder();
     heroTag = widget.heroTag ?? 'preventHeroWhenStart';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -991,6 +1006,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
   @override
   void dispose() {
     _autoScroll.removeListener(_syncAutoScrollAwake);
+    _reminderTimer?.cancel();
     _autoScroll.dispose();
     _autoScrollVisibility.dispose();
     _ttsVisibility.dispose();
@@ -1015,6 +1031,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_saveReadingInterval());
     audioHandler.stop();
+    FocusManager.instance.removeEarlyKeyEventHandler(_markKey);
     _readerFocusNode.dispose();
     _readerWebViewFocusScope.dispose();
     _bookmarkExists.dispose();
@@ -1141,6 +1158,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         epubPlayerKey.currentState?.pagedVerticalText == true;
     final action = readerPageShortcuts(
         vertical: vertical, stylePrefs: _stylePrefs)[key?.id];
+    if (ReaderAction.marks.contains(action)) return KeyEventResult.ignored;
     if (action != null) {
       if (event is! KeyRepeatEvent ||
           action == 'previous' ||
@@ -1185,12 +1203,68 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
   }
 
+  bool get _canMarkSelection {
+    if (!mounted ||
+        widget.book.isDeleted ||
+        !_readingRouteVisible ||
+        _observedRoute?.isCurrent != true ||
+        _aiChat != null ||
+        _searchDialogOpen ||
+        _readerDrawerOpen ||
+        epubPlayerKey.currentState?.markSelection == null) {
+      return false;
+    }
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final editor = focus?.widget is EditableText
+        ? focus!.widget as EditableText
+        : focus?.findAncestorWidgetOfExactType<EditableText>();
+    return editor == null || editor.readOnly;
+  }
+
+  KeyEventResult _markKey(KeyEvent event) {
+    if (event is KeyUpEvent || !_canMarkSelection) {
+      return KeyEventResult.ignored;
+    }
+    final action = readerPageShortcuts(
+        stylePrefs: _stylePrefs)[ReaderKey.fromEvent(event)?.id];
+    if (action == null || !ReaderAction.marks.contains(action)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) unawaited(handleReaderShortcut(action));
+    return KeyEventResult.handled;
+  }
+
   bool _shortcutBusy = false;
   Future<void> handleReaderShortcut(String action) async {
+    if (ReaderAction.marks.contains(action)) {
+      if (_canMarkSelection) {
+        await epubPlayerKey.currentState?.markSelection?.call(action);
+      }
+      return;
+    }
     if ((_isNarrationShortcut(action)
             ? !_canUseNarrationKeys
             : !_canUsePageKeys) ||
         _shortcutBusy) {
+      return;
+    }
+    if (action == 'reminderNow' || action == 'reminderPause') {
+      final item = _activeReminder;
+      final reminder = _reminder;
+      if (item == null || reminder == null || _launchingReminder) return;
+      if (action == 'reminderNow') {
+        await _startReminder(item);
+      } else {
+        setState(() {
+          reminder.paused = !reminder.paused;
+          reminder.interrupt();
+        });
+        final player = epubPlayerKey.currentState;
+        if (player != null) onReminderPage(player, false);
+        AnxToast.show(reminder.paused
+            ? ModuStrings.text(context, '本次阅读已暂停提醒', 'Reminders paused')
+            : ModuStrings.text(context, '已恢复提醒', 'Reminders resumed'));
+      }
       return;
     }
     if (action == 'menu') {
@@ -2009,53 +2083,273 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
   }
 
-  List<PopupMenuEntry<ReaderTopAction>> _pluginReaderMenuItems(
-      BuildContext context) {
-    final registry = PluginScriptActionRegistry.instance;
+  String get _reminderKey => 'reader.reminder.${_book.id}';
+  String? _reminderId;
+  ReadingReminder? _reminder;
+  Timer? _reminderTimer;
+  int _sample = 0;
+  bool _launchingReminder = false;
+
+  bool _canRunReaderAction(RegisteredPluginScriptAction item) {
     final privacy = PrivateLibrary.instance;
+    return mounted &&
+        _readingRouteVisible &&
+        !isReflowReading &&
+        !_book.isDeleted &&
+        !privacy.corrupt &&
+        !privacy.isPrivate(_book) &&
+        identical(PluginScriptActionRegistry.instance.byId(item.id), item) &&
+        item.action.supportsFormat(
+            p.extension(_book.filePath).replaceFirst('.', '').toLowerCase());
+  }
+
+  RegisteredPluginScriptAction? get _activeReminder {
+    final item = PluginScriptActionRegistry.instance.byId(_reminderId ?? '');
+    return item != null &&
+            item.action.readingReminder &&
+            _canRunReaderAction(item)
+        ? item
+        : null;
+  }
+
+  void _restoreReminder() {
+    final fields = Prefs().prefs.getStringList(_reminderKey);
+    if (fields == null || fields.length != 3) return;
+    final unit =
+        ReminderUnit.values.where((u) => u.name == fields[1]).firstOrNull;
+    final n = int.tryParse(fields.last) ?? 0;
+    if (unit == null || n < 1 || n > unit.maxInterval) return;
+    _reminderId = fields.first;
+    _reminder = ReadingReminder(unit, n);
+  }
+
+  Future<ReadPage?> _visibleExcerpt(EpubPlayerState player) async {
+    final cfi = player.cfi;
+    try {
+      final value = await player.webViewController
+          .evaluateJavascript(source: 'window.getReadingExcerpt()');
+      if (!mounted ||
+          !player.mounted ||
+          player.cfi != cfi ||
+          value is! Map ||
+          value['cfi'] != cfi ||
+          value['text'] is! String ||
+          value['offset'] is! int ||
+          player.chapterCurrentPage < 1 ||
+          player.chapterTotalPages < player.chapterCurrentPage) {
+        return null;
+      }
+      return (
+        chapter: player.currentChapter,
+        page: player.chapterCurrentPage,
+        pages: player.chapterTotalPages,
+        title: player.chapterTitle,
+        href: player.chapterHref,
+        text: value['text'] as String,
+        offset: value['offset'] as int
+      );
+    } catch (_) {
+      // A WebView being replaced has no reliable visible range.
+      return null;
+    }
+  }
+
+  void onReminderPage(EpubPlayerState player, bool advanced) {
+    final reminder = _reminder;
+    if (reminder == null || reminder.paused) return;
+    final request = ++_sample;
+    _reminderTimer?.cancel();
+    final item = _activeReminder;
+    if (item == null ||
+        _launchingReminder ||
+        !identical(epubPlayerKey.currentState, player)) {
+      reminder.interrupt();
+      return;
+    }
+    _reminderTimer = Timer(const Duration(milliseconds: 450), () async {
+      final page = await _visibleExcerpt(player);
+      if (!mounted ||
+          request != _sample ||
+          reminder != _reminder ||
+          reminder.paused ||
+          item != _activeReminder ||
+          _launchingReminder) {
+        return;
+      }
+      if (page == null ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        reminder.interrupt();
+        return;
+      }
+      final previous = reminder.pending;
+      reminder.visit(page, advanced: advanced);
+      if (previous != reminder.pending) setState(() {});
+    });
+  }
+
+  Future<void> _configureReminder(RegisteredPluginScriptAction item) async {
+    if (!_canRunReaderAction(item)) return;
+    final current = item.id == _reminderId ? _reminder : null;
+    final result = await showReminderSettings(
+        context,
+        item.action.name
+            .resolve(Localizations.localeOf(context).toLanguageTag()),
+        current);
+    final player = epubPlayerKey.currentState;
+    if (result == null || player == null || !_canRunReaderAction(item)) return;
+    switch (result.choice) {
+      case ReminderChoice.pause:
+        setState(() {
+          current?.paused = true;
+          current?.dismiss();
+        });
+      case ReminderChoice.off:
+        setState(() {
+          _reminder = null;
+          _reminderId = null;
+        });
+        await Prefs().prefs.remove(_reminderKey);
+      case ReminderChoice.save:
+        setState(() {
+          _reminderId = item.id;
+          _reminder = ReadingReminder(result.unit, result.interval);
+        });
+        onReminderPage(player, false);
+        await Prefs().prefs.setStringList(_reminderKey,
+            [item.id, result.unit.name, result.interval.toString()]);
+      case ReminderChoice.start:
+        await _startReminder(item);
+    }
+  }
+
+  Future<void> _startReminder(RegisteredPluginScriptAction item) async {
+    final player = epubPlayerKey.currentState;
+    if (player == null || _launchingReminder || !_canRunReaderAction(item)) {
+      return;
+    }
+    _launchingReminder = true;
+    try {
+      final current = item.id == _reminderId ? _reminder : null;
+      final excerpt = current?.pending ?? await _visibleExcerpt(player);
+      if (!mounted ||
+          !_canRunReaderAction(item) ||
+          player != epubPlayerKey.currentState) {
+        return;
+      }
+      if (excerpt == null || excerpt.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(ModuStrings.text(
+                context, '当前页没有可用文字', 'No readable text on this page'))));
+        return;
+      }
+      setState(() => current?.dismiss());
+      await _runReaderAction(item, excerpt: excerpt);
+    } finally {
+      _launchingReminder = false;
+      if (mounted && player.mounted) onReminderPage(player, false);
+    }
+  }
+
+  Widget _reminderCard(
+      BuildContext context, RegisteredPluginScriptAction item) {
+    String t(String zh, String en) => ModuStrings.text(context, zh, en);
+    final reminder = _reminder!;
+    if (reminder.deferred) {
+      return Positioned(
+          right: 12,
+          bottom: 20,
+          child: SafeArea(
+              child: FloatingActionButton.small(
+                  heroTag: null,
+                  tooltip: t('展开阅读提醒', 'Show reminder'),
+                  onPressed: () => setState(() => reminder.deferred = false),
+                  child: const Icon(Icons.schedule))));
+    }
+    final name = item.action.name
+        .resolve(Localizations.localeOf(context).toLanguageTag());
+    return Positioned(
+        left: 12,
+        right: 12,
+        bottom: 20,
+        child: SafeArea(
+            top: false,
+            child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Card(
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                  icon: const Icon(Icons.extension_outlined),
+                                  label: Text('$name · ${t("开始", "Start")}'),
+                                  onPressed: () => _startReminder(item)),
+                              TextButton(
+                                  onPressed: () =>
+                                      setState(() => reminder.deferred = true),
+                                  child: Text(t('稍后', 'Later'))),
+                              TextButton(
+                                  onPressed: () => setState(reminder.dismiss),
+                                  child: Text(t('跳过', 'Skip'))),
+                              IconButton(
+                                  tooltip: t('本书提醒', 'Book reminders'),
+                                  icon: const Icon(Icons.tune),
+                                  onPressed: () => _configureReminder(item)),
+                            ]))))));
+  }
+
+  Future<void> _runReaderAction(RegisteredPluginScriptAction item,
+      {ReadPage? excerpt}) async {
     final player = epubPlayerKey.currentState;
     final book = _book;
     bool isCurrent() =>
-        mounted &&
-        _readingRouteVisible &&
-        identical(epubPlayerKey.currentState, player) &&
-        _book.id == book.id &&
-        !isReflowReading &&
-        !book.isDeleted &&
-        !privacy.corrupt &&
-        !privacy.isPrivate(book);
+        _canRunReaderAction(item) &&
+        player == epubPlayerKey.currentState &&
+        book.id == _book.id;
+    if (player == null || !isCurrent()) return;
+    // Keep the book:content check in books.segments, even for a reminder.
+    Future<PluginChapterSegments> snapshot(
+        {String? href, int from = 0, required int maxCharacters}) async {
+      final page = excerpt!;
+      final start = math.min(from, page.text.length);
+      final end = math.min(start + maxCharacters, page.text.length);
+      return PluginChapterSegments(
+          href: page.href,
+          text: page.text.substring(start, end),
+          characterOffset: null,
+          offsetBase: page.offset + start,
+          truncated: end < page.text.length);
+    }
 
-    if (player == null || !isCurrent()) return const [];
-    final format =
-        p.extension(book.filePath).replaceFirst('.', '').toLowerCase();
+    await runPluginAction(context,
+        pluginId: item.pluginId,
+        action: item.action,
+        chapter: excerpt?.title ?? player.chapterTitle,
+        bookId: book.id,
+        isReaderCurrent: isCurrent,
+        readingPosition: player.pluginReadingPosition,
+        applyReadingPosition: player.applyPluginReadingPosition,
+        segments: excerpt == null ? player.getChapterSegments : snapshot,
+        toc: player.loadPluginToc,
+        locateCharacter: player.locateCharacterOffset,
+        publishMarks: PluginReaderMarkStore.instance.publish,
+        currentChapterHref: () => player.chapterHref);
+  }
+
+  List<PopupMenuEntry<ReaderTopAction>> _pluginReaderMenuItems(
+      BuildContext context) {
+    if (epubPlayerKey.currentState == null) return const [];
+    final registry = PluginScriptActionRegistry.instance;
     final locale = Localizations.localeOf(context).toLanguageTag();
     return [
       for (final item in registry.forSurface(PluginScriptSurface.reader))
-        if (item.action.supportsFormat(format))
+        if (_canRunReaderAction(item))
           PopupMenuItem<ReaderTopAction>(
             key: ValueKey(item.id),
-            onTap: () {
-              if (!isCurrent() || !identical(registry.byId(item.id), item)) {
-                return;
-              }
-              unawaited(runPluginAction(
-                this.context,
-                pluginId: item.pluginId,
-                action: item.action,
-                bookId: book.id,
-                isReaderCurrent: isCurrent,
-                readingPosition: player.pluginReadingPosition,
-                applyReadingPosition: player.applyPluginReadingPosition,
-                // Without these three the reader-bound API answers
-                // `permission`: the plugin would see a book but no text, no
-                // position and nowhere to publish marks.
-                segments: player.getChapterSegments,
-                toc: player.loadPluginToc,
-                locateCharacter: player.locateCharacterOffset,
-                publishMarks: PluginReaderMarkStore.instance.publish,
-                currentChapterHref: () => player.chapterHref,
-              ));
-            },
+            onTap: () => unawaited(item.action.readingReminder
+                ? _configureReminder(item)
+                : _runReaderAction(item)),
             child: Row(children: [
               const Icon(Icons.extension_outlined),
               const SizedBox(width: 12),
@@ -2538,6 +2832,13 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                         ]))
                                       : null,
                                 ),
+                                if (_reminder?.paused == false &&
+                                    _reminder?.pending != null &&
+                                    bottomBarOffstage &&
+                                    _aiChat == null &&
+                                    !_readerDrawerOpen)
+                                  if (_activeReminder case final item?)
+                                    _reminderCard(context, item),
                                 if (_isResizingAiChat)
                                   SizedBox.expand(
                                     child: Container(

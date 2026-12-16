@@ -42,7 +42,8 @@ class ReaderPageKeys {
     if (!_active || (_ios && !_volume)) return;
     if (call.method == 'shortcut') {
       final action = call.arguments;
-      if (action is int && action >= 3 && action <= 11) {
+      if (action is int &&
+          ((action >= 3 && action <= 11) || (action >= 21 && action <= 25))) {
         onShortcut?.call(action);
       }
       return;

@@ -32,6 +32,10 @@ Future<void> showContextMenu(
   final playerKey = epubPlayerKey.currentState;
   if (playerKey == null) return;
   final parentRoute = ModalRoute.of(context);
+  final canMark = allowAnnotations &&
+      !footnote &&
+      annoId == null &&
+      annoContent.trim().isNotEmpty;
   bool isNewNote = false;
 
   if (allowAnnotations &&
@@ -130,6 +134,14 @@ Future<void> showContextMenu(
   );
 
   playerKey.removeOverlay();
+  final excerptKey = GlobalKey<ExcerptMenuState>();
+  if (canMark) {
+    playerKey.markSelection = (type) async {
+      if (parentRoute?.isCurrent == true) {
+        await excerptKey.currentState?.markFromShortcut(type);
+      }
+    };
+  }
 
   void onClose() {
     playerKey.clearReaderSelection();
@@ -164,6 +176,7 @@ Future<void> showContextMenu(
     return ReaderMenuAppearance.wrap(
         context,
         ReaderContextMenuOverlay(
+          excerptKey: excerptKey,
           axis: axis,
           selectionRect: selectionRect,
           viewportRect: viewportRect,
@@ -181,7 +194,8 @@ Future<void> showContextMenu(
           menuConstraints: menuConstraints,
           initialPosition: initialPlacement.offset,
           initialReverse: initialPlacement.shouldReverse,
-          showTranslationDefault: !isNewNote && playerKey.stylePrefs.autoTranslateSelection,
+          showTranslationDefault:
+              !isNewNote && playerKey.stylePrefs.autoTranslateSelection,
           horizontalMargin: horizontalMargin,
           verticalMargin: verticalMargin,
           gap: gap,
@@ -191,6 +205,9 @@ Future<void> showContextMenu(
   });
 
   Overlay.of(context).insert(playerKey.contextMenuEntry!);
+  if (canMark && AnxPlatform.isAndroid) {
+    readingPageKey.currentState?.refreshDocumentReaderActivity();
+  }
 }
 
 class _MenuPlacement {
@@ -278,6 +295,7 @@ class ReaderContextMenuOverlay extends StatefulWidget {
     required this.viewportRect,
     required this.annoContent,
     required this.annoCfi,
+    this.excerptKey,
     required this.annoId,
     required this.annotationIds,
     required this.bookId,
@@ -303,6 +321,7 @@ class ReaderContextMenuOverlay extends StatefulWidget {
   final Rect viewportRect;
   final String annoContent;
   final String annoCfi;
+  final GlobalKey<ExcerptMenuState>? excerptKey;
   final int? annoId;
   final List<int> annotationIds;
   final int bookId;
@@ -591,6 +610,7 @@ class _ContextMenuOverlayState extends State<ReaderContextMenuOverlay>
                               axis: widget.axis,
                               children: [
                                 ExcerptMenu(
+                                  key: widget.excerptKey,
                                   selectionRect: widget.selectionRect,
                                   annoCfi: widget.annoCfi,
                                   annoContent: widget.annoContent,

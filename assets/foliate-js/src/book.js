@@ -2460,6 +2460,14 @@ window.getChapterContentByHref = async (href, opts) =>
 window.getChapterSegments = (opts) => reader.getChapterSegments(opts)
 
 window.getCharacterOffset = () => reader.getCharacterOffset()
+// Called only for an explicitly enabled reading reminder. Keep the excerpt
+// inside the host until the reader chooses to launch a plugin action.
+window.getReadingExcerpt = () => {
+  const location = reader.view.lastLocation
+  const text = location?.range?.toString() ?? ''
+  return { cfi: location?.cfi, text: text.slice(-8000),
+    offset: (reader.getCharacterOffset() ?? 0) + Math.max(0, text.length - 8000) }
+}
 
 window.getTocEntries = () => reader.getTocEntries()
 

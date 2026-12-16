@@ -113,16 +113,19 @@ void main() {
     await send(8, 'shortcut');
     await send(11, 'shortcut');
     await send(12, 'shortcut');
+    await send(21, 'shortcut');
+    await send(25, 'shortcut');
+    await send(26, 'shortcut');
     await send('3', 'shortcut');
-    expect(actions, [3, 7, 8, 11]);
+    expect(actions, [3, 7, 8, 11, 21, 25]);
     bridge.update(active: true, volume: false, shortcuts: []);
     expect(calls, hasLength(2));
     bridge.update(active: false, volume: false, shortcuts: []);
     await send(4, 'shortcut');
-    expect(actions, [3, 7, 8, 11]);
+    expect(actions, [3, 7, 8, 11, 21, 25]);
     bridge.dispose();
     await send(5, 'shortcut');
-    expect(actions, [3, 7, 8, 11]);
+    expect(actions, [3, 7, 8, 11, 21, 25]);
   });
 
   test(

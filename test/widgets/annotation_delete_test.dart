@@ -30,6 +30,14 @@ class _Notes extends BookNoteDao {
   _Notes(BookNote saved) : rows = {saved.id!: saved};
   final Map<int, BookNote> rows;
   final deleted = <int>[];
+  int saves = 0;
+  @override
+  Future<int> save(BookNote value) async {
+    saves++;
+    rows[value.id!] = value;
+    return value.id!;
+  }
+
   bool fail = false;
   Completer<void>? deletion;
 
@@ -82,6 +90,7 @@ void main() {
             onDeletionVisibilityChanged: onDeletionVisibilityChanged,
             dao: dao,
             removeAnnotation: remove,
+            renderAnnotation: (_) async {},
             annoCfi: cfi,
             annoContent: '用于测试的正文',
             onClose: close,
@@ -100,6 +109,22 @@ void main() {
     await tester.pumpAndSettle();
     return key.currentState!;
   }
+
+  testWidgets(
+      'selection shortcut updates one auto-saved note and keeps the comment',
+      (tester) async {
+    final dao = _Notes(note());
+    final state = await mount(tester,
+        dao: dao, id: 41, remove: (_) async {}, close: () {});
+    await state.markFromShortcut('underline');
+    await state.markFromShortcut('underline');
+    await state.markFromShortcut('squiggly');
+    await tester.pumpAndSettle();
+    expect(dao.saves, 2);
+    expect(dao.rows.keys, [41]);
+    expect(dao.rows[41]!.readerNote, note().readerNote);
+    expect(dao.rows[41]!.type, 'squiggly');
+  });
 
   Future<void> confirm(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('annotation-action-delete')));

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "hostApi": 1,
+  "id": "com.modu.reading-quiz",
+  "version": "1.0.0",
+  "name": {
+    "zh-CN": "随读测验",
+    "en": "Reading quiz"
+  },
+  "description": {
+    "zh-CN": "按本书阅读进度提醒，确认后用已配置的 AI 出题。可重做、换题和复习本地错题。",
+    "en": "Opt in to reminders, request a quiz with your AI provider and review mistakes locally."
+  },
+  "author": {
+    "name": "Modu contributors"
+  },
+  "license": "MIT",
+  "minAppVersion": "1.3.16",
+  "capabilities": [
+    "script:run",
+    "ui:reader-action",
+    "ui:selection-action",
+    "storage:plugin",
+    "book:content",
+    "ai:invoke",
+    "ui:dialog",
+    "share:text"
+  ],
+  "contributes": [
+    {
+      "kind": "scriptAction",
+      "schema": 1,
+      "id": "quiz",
+      "name": {
+        "zh-CN": "随读测验",
+        "en": "Reading quiz"
+      },
+      "entry": "main.js",
+      "scope": "selection",
+      "surface": "reader",
+      "formats": [
+        "epub"
+      ],
+      "readingReminder": true
+    },
+    {
+      "kind": "scriptAction",
+      "schema": 1,
+      "id": "chapter",
+      "name": {
+        "zh-CN": "本章测验",
+        "en": "Chapter quiz"
+      },
+      "entry": "main.js",
+      "scope": "selection",
+      "surface": "reader",
+      "formats": [
+        "epub"
+      ]
+    },
+    {
+      "kind": "scriptAction",
+      "schema": 1,
+      "id": "review",
+      "name": {
+        "zh-CN": "本书错题本",
+        "en": "Review mistakes"
+      },
+      "entry": "main.js",
+      "scope": "selection",
+      "surface": "reader"
+    },
+    {
+      "kind": "scriptAction",
+      "schema": 1,
+      "id": "selected",
+      "name": {
+        "zh-CN": "选段测验",
+        "en": "Quiz selection"
+      },
+      "entry": "main.js",
+      "scope": "selection",
+      "surface": "selection"
+    }
+  ]
+}

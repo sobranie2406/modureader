@@ -121,10 +121,15 @@ void main() {
     expect(
         Prefs().readerShortcuts.encode(), ReaderShortcuts.defaults().encode());
     final restore = find.text('恢复默认按键');
-    await tester.scrollUntilVisible(restore, 250);
+    await tester.scrollUntilVisible(find.text('朗读：播放 / 暂停'), 250);
     expect(find.text('朗读：播放 / 暂停'), findsOneWidget);
     expect(find.text('朗读：播放'), findsNothing);
     expect(find.text('朗读：暂停'), findsNothing);
+    for (final label in ['划选高亮', '划选下划线', '划选波浪线', '立即开始阅读提醒插件', '暂停或恢复阅读提醒']) {
+      await tester.scrollUntilVisible(find.text(label), 180);
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.scrollUntilVisible(restore, 250);
     expect(restore, findsOneWidget);
     expect(tester.takeException(), isNull);
   });

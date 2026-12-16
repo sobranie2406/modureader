@@ -90,6 +90,30 @@ test('zoom arrows pan before shortcut mapping, including native fallback, withou
   await settle();assert.deepEqual(turns,[]);assert.deepEqual(actions,[]);assert.equal(pans.length,5);
   input.destroy();
 });
+test('selection marks require a live selection and ignore repeats, composition and editors', () => {
+  const doc = new EventTarget(), actions = [];
+  doc.getSelection = () => '';
+  const controller = installDesktopPageInput(doc, {enabled:()=>true,
+    shortcuts:()=>({'0:1':'highlight','0:2':'underline','1:j':'squiggly'}),onAction:a=>actions.push(a)});
+  const send=(key,props={})=>{
+    const event = Object.assign(new Event('keydown',{cancelable:true}),{key,...props});
+    doc.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(send('1'),false);
+  assert.equal(controller.actionFromKeyboard('underline'),false);
+  doc.getSelection=()=> 'selected';
+  assert.equal(send('1'),true);
+  send('1',{repeat:true});
+  send('2',{isComposing:true});
+  send('j',{ctrlKey:true});
+  assert.equal(controller.actionFromKeyboard('underline'),true);
+  doc.activeElement={isContentEditable:true};
+  assert.equal(controller.actionFromKeyboard('highlight'),false);
+  assert.deepEqual(actions,['highlight','squiggly','underline']);
+  controller.destroy();
+});
+
 test('shifted symbols use the same binding as native key capture', () => {
   assert.equal(readerShortcutAction({key:'!',code:'Digit1',shiftKey:true}, {'2:1':'menu'}),'menu');
   assert.equal(readerShortcutAction({key:'{',code:'BracketLeft',shiftKey:true}, {'2:[':'previous'}),'previous');

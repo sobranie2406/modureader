@@ -2831,6 +2831,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
               );
           widget.updateParent();
           _schedulePluginOffset(chapterHref);
+          readingPageKey.currentState
+              ?.onReminderPage(this, location['readingAction'] == true);
           _dispatchChapterPlugins(chapterHref);
           _dispatchOpeningPlugins();
           if (location['readingAction'] == true) {
@@ -3306,7 +3308,19 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     // Translation starts only from an explicit action in this reader session.
   }
 
+  Future<void> Function(String)? markSelection;
+
   void removeOverlay() {
+    if (markSelection != null) {
+      markSelection = null;
+      if (AnxPlatform.isAndroid) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            readingPageKey.currentState?.refreshDocumentReaderActivity();
+          }
+        });
+      }
+    }
     _selectionClearLocked = false;
     _selectionClearPending = false;
     if (contextMenuEntry == null || contextMenuEntry?.mounted == false) return;

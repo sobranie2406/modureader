@@ -18,6 +18,8 @@ export function desktopPageKey(event, ctrlBrackets = false) {
   return 0;
 }
 
+const selectionMark = action => ['highlight', 'underline', 'squiggly'].includes(action);
+
 export function readerShortcutAction(event, bindings) {
   if (event.defaultPrevented || event.isComposing || interactive(event)) return null;
   let key = event.key === ' ' ? 'space' : event.key?.toLowerCase();
@@ -104,12 +106,19 @@ export function installDesktopPageInput(doc, { enabled, turnPage, hasSelection,
       .finally(() => { turning = false; });
   };
   on(doc, 'keydown', e => {
-    if (!enabled() || selected()) return;
+    if (!enabled()) return;
+    const bindings = shortcuts();
+    const action = readerShortcutAction(e, bindings);
+    if (selectionMark(action)) {
+      if (!selected()) return;
+      consume(e);
+      if (!e.repeat) onAction(action);
+      return;
+    }
+    if (selected()) return;
     if (!e.defaultPrevented && !e.isComposing && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey &&
         !interactive(e) && panArrow(e.key?.toLowerCase())) { consume(e); return; }
-    const bindings = shortcuts();
     if (bindings != null) {
-      const action = readerShortcutAction(e, bindings);
       if (!action) return;
       consume(e);
       if (action === 'previous' || action === 'next') {
@@ -166,7 +175,7 @@ export function installDesktopPageInput(doc, { enabled, turnPage, hasSelection,
     },
     actionFromKeyboard(action) {
       const narration = ['playPause', 'previousPassage', 'nextPassage'].includes(action);
-      if (!nativeKeysEnabled() || (!narration && selected()) || interactive({ target: doc.activeElement })) return false;
+      if (!nativeKeysEnabled() || (!narration && selectionMark(action) !== !!selected()) || interactive({ target: doc.activeElement })) return false;
       onAction(action);
       return true;
     },

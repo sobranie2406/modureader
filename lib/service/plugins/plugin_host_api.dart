@@ -678,6 +678,7 @@ class PluginHostApi {
     return {
       'bookId': reader.book.id,
       'href': segments.href,
+      if (href == null && reader.chapter.isNotEmpty) 'chapter': reader.chapter,
       'text': segments.text,
       'offsetBase': segments.offsetBase,
       'characterOffset':

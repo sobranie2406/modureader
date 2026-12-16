@@ -7,7 +7,14 @@ enum ReaderAction {
   menu('打开菜单', 'Open menu', 3),
   playPause('朗读：播放 / 暂停', 'Narration: play / pause', 4),
   previousPassage('朗读：上一段', 'Narration: previous passage', 6),
-  nextPassage('朗读：下一段', 'Narration: next passage', 7);
+  nextPassage('朗读：下一段', 'Narration: next passage', 7),
+  highlight('划选高亮', 'Highlight selection', 21),
+  underline('划选下划线', 'Underline selection', 22),
+  squiggly('划选波浪线', 'Wavy underline selection', 23),
+  reminderNow('立即开始阅读提醒插件', 'Run reading reminder', 24),
+  reminderPause('暂停或恢复阅读提醒', 'Pause or resume reminders', 25);
+
+  static const marks = {'highlight', 'underline', 'squiggly'};
 
   const ReaderAction(this.zh, this.en, this.nativeCode);
   final String zh, en;
@@ -107,6 +114,11 @@ class ReaderShortcuts {
         ReaderAction.playPause: [const ReaderKey('p')],
         ReaderAction.previousPassage: [const ReaderKey('[')],
         ReaderAction.nextPassage: [const ReaderKey(']')],
+        ReaderAction.highlight: [const ReaderKey('1')],
+        ReaderAction.underline: [const ReaderKey('2')],
+        ReaderAction.squiggly: [const ReaderKey('3')],
+        ReaderAction.reminderNow: [],
+        ReaderAction.reminderPause: [],
       });
   factory ReaderShortcuts.decode(String? source) {
     if (source == null) return ReaderShortcuts.defaults();
@@ -155,12 +167,15 @@ class ReaderShortcuts {
         for (final entry in bindings.entries)
           for (final key in entry.value) key.id: entry.key.name,
       };
-  List<Map<String, int>> nativeBindings({bool ctrlBrackets = false}) => [
+  List<Map<String, int>> nativeBindings(
+          {bool ctrlBrackets = false, bool selection = false}) =>
+      [
         for (final entry in actions(ctrlBrackets: ctrlBrackets).entries)
-          {
-            'keyCode': readerShortcutKeys[entry.key.split(':').last]!.$2,
-            'modifiers': int.parse(entry.key.split(':').first),
-            'action': ReaderAction.values.byName(entry.value).nativeCode
-          },
+          if (selection || !ReaderAction.marks.contains(entry.value))
+            {
+              'keyCode': readerShortcutKeys[entry.key.split(':').last]!.$2,
+              'modifiers': int.parse(entry.key.split(':').first),
+              'action': ReaderAction.values.byName(entry.value).nativeCode
+            },
       ];
 }

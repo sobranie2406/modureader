@@ -505,6 +505,7 @@ void main() {
       expect(result, {
         'bookId': 11,
         'href': 'ch1.xhtml',
+        'chapter': 'Chapter 1',
         'text': '正文开头',
         'offsetBase': 0,
         'characterOffset': 2,

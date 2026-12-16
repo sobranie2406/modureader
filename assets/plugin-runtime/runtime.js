@@ -47,7 +47,7 @@
     }
     const prelude = `
       'use strict';
-      const pending = new Map(); let next = 0;
+      const pending = new Map(); let next = 0, calls = 0, dialogs = 0;
       const post = self.postMessage.bind(self);
       const deny = () => { throw new Error('Use the host API'); };
       for (const key of ['fetch','XMLHttpRequest','WebSocket','EventSource','importScripts','Worker','SharedWorker','indexedDB','caches']) {
@@ -71,7 +71,10 @@
         log:log('log'),info:log('info'),warn:log('warn'),error:log('error'),debug:log('debug')
       }),writable:false,configurable:false});
       const request = (method,argumentsValue={}) => new Promise((resolve,reject) => {
-        if (pending.size || ++next > 16) { reject(new Error('Plugin request limit')); return; }
+        // Dart additionally checks the reader context and all capabilities.
+        const dialog = ['ui.select','ui.confirm','ui.prompt'].includes(method);
+        if (pending.size || (dialog ? ++dialogs > 23 : ++calls > 16)) { reject(new Error('Plugin request limit')); return; }
+        next++;
         pending.set(next,{resolve,reject}); post({kind:'call',id:next,method,arguments:argumentsValue});
       });
       const modu = Object.freeze({

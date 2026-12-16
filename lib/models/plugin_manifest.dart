@@ -686,6 +686,8 @@ class ScriptActionContribution extends PluginContribution {
   final String? enabledSetting;
   final Set<String> formats;
 
+  bool get readingReminder => raw['readingReminder'] == true;
+
   bool supportsFormat(String format) =>
       formats.isEmpty || formats.contains(format);
 
@@ -743,6 +745,13 @@ class ScriptActionContribution extends PluginContribution {
             !settingKeyPattern.hasMatch(enabledSetting))) {
       throw PluginInstallError(PluginErrorCode.invalidContribution,
           'contributes[$index].enabledSetting is invalid.');
+    }
+    if (raw.containsKey('readingReminder') &&
+        (raw['readingReminder'] is! bool ||
+            surface != PluginScriptSurface.reader ||
+            enabledSetting != null)) {
+      throw const PluginInstallError(PluginErrorCode.invalidContribution,
+          'Reading reminders require a manual reader action.');
     }
     final formats = raw['formats'];
     if (raw.containsKey('formats') &&
@@ -1253,6 +1262,8 @@ class PluginManifest {
     }
     for (final action in contributions.whereType<ScriptActionContribution>()) {
       if (!capabilities.contains(kScriptRunCapability) ||
+          (action.readingReminder &&
+              !capabilities.contains(kBookContentCapability)) ||
           (action.surface == PluginScriptSurface.selection &&
               !capabilities.contains(kSelectionActionCapability)) ||
           ((action.surface == PluginScriptSurface.reader ||

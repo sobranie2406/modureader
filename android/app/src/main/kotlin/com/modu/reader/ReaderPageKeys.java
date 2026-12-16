@@ -20,7 +20,7 @@ final class ReaderPageKeys {
             Number key = binding.get("keyCode"), modifiers = binding.get("modifiers"), action = binding.get("action");
             if (key == null || modifiers == null || action == null) continue;
             int a = action.intValue(), m = modifiers.intValue(), k = key.intValue();
-            if (k < 0 || k > 300 || m < 0 || m > 15 || (a != -1 && a != 1 && (a < 3 || a > 11))) continue;
+            if (k < 0 || k > 300 || m < 0 || m > 15 || (a != -1 && a != 1 && (a < 3 || a > 11) && (a < 21 || a > 25))) continue;
             shortcuts.put((k << 4) | m, a);
         }
     }

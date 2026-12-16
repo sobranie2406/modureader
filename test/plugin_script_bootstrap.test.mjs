@@ -400,3 +400,83 @@ test('a host failure keeps its code and does not become a script error', async t
   assert.equal(message.code, 'denied');
   assert.match(message.detail, /Plugin request failed/);
 });
+
+const quizSource = await readFile(new URL('../docs/reading-quiz/package/main.js', import.meta.url),'utf8');
+async function quizSession(t, {answers=[], confirms=[], actionId='quiz', data={}, bad=false, denied=false, brief=false}={}) {
+  const calls=[], storage=data, shared=[];
+  const f=fixture({onCall:async ({method, arguments:args})=>{
+    calls.push(method);
+    switch (method) {
+      case 'permissions.status': return {value:{granted:[]}};
+      case 'permissions.request': return {value:{granted:denied ? [] : args.capabilities}};
+      case 'storage.list': return {value:Object.keys(storage).map(name=>({name}))};
+      case 'storage.read': return {value:{text:storage[args.name]}};
+      case 'storage.write': storage[args.name]=args.text; return {value:{written:true}};
+      case 'books.segments': return {value:{text:'海水含盐，海水有咸味。',href:'ch1',offsetBase:150}};
+      case 'ui.select': return {value:{selected:args.options[answers.shift()]??null}};
+      case 'ui.confirm': return {value:{confirmed:confirms.shift()??true}};
+      case 'ui.prompt': return {value:{text:'盐'}};
+      case 'ai.complete': {
+        const {avoid, answer}=JSON.parse(args.prompt);
+        const q=answer ? {ok:true,feedback:'已覆盖要点'} :
+          {question:avoid?'为什么海水是咸的？':'海水中含有什么？',
+          options:['盐','糖','牛奶','咖啡'],correct:brief?'盐':0,
+          explanation:'海水含盐',quote:bad?'未读内容':'海水含盐',topic:'海水的成分'};
+        if(args.system.includes('questions')) return {value:{text:JSON.stringify({
+          summary:'章节要点',questions:[q,{...q,question:'水中有哪些物质？'},{...q,correct:'盐'}]
+        })}};
+        return {value:{text:JSON.stringify(q)}};
+      }
+      case 'share.text': shared.push(args.text); return {value:{shared:true}};
+      default: throw Error(method);
+    }
+  }});
+  t.after(()=>f.dispose());
+  f.start(quizSource,{book:{id:7},selection:'海水含盐',actionId});
+  const out=await within(f.result);
+  assert.equal(out.kind,'result',JSON.stringify(out));
+  return {out:out.value.text,calls,storage,shared,records:JSON.parse(storage['quiz-7-1.json']||'[]')};
+}
+test('quiz: consent precedes AI, retries retain original reasons and corrections',async t=>{
+  const result=await quizSession(t,{answers:[0,2,1,1,0,4,1,1,0,0]});
+  assert.equal(result.calls.filter(m=>m==='ai.complete').length,2,result.out);
+  const [r]=result.records;
+  assert.equal(r.first.ok,false);
+  assert.equal(r.reason,'概念混淆');
+  assert.equal(r.corrected,true);
+  assert.notEqual(r.first.question,r.retries[0].question);
+  assert.equal(r.retries[0].ok,true);
+  assert.ok(result.calls.indexOf('ui.confirm')<result.calls.indexOf('ai.complete'));
+  assert.ok(result.calls.length>16);
+  const review=await quizSession(t,{actionId:'review',data:result.storage,answers:[0]});
+  assert.match(review.out,/订正/);
+  assert.ok(!review.calls.includes('ai.complete'));
+  const exported=await quizSession(t,{actionId:'review',data:result.storage,answers:[4,1]});
+  assert.match(exported.shared[0],/概念混淆/);
+});
+test('quiz: untrusted quotes, cancellation, rejected grants and accidental answers',async t=>{
+  for(const params of [{denied:true},{answers:[0],confirms:[false]}]) {
+    const r=await quizSession(t,params);
+    assert.ok(!r.calls.includes('ai.complete') && !r.calls.includes('storage.write'));
+  }
+  const bad=await quizSession(t,{bad:true,answers:[0]});
+  assert.equal(bad.records.length,0);
+  assert.match(bad.out,/引用/);
+  const erased=await quizSession(t,{answers:[0,3,0,2]});
+  assert.deepEqual(erased.records,[]);
+  assert.equal(erased.calls.filter(m=>m==='storage.write').length,2);
+});
+test('quiz: selection short answer uses selected text only and retries stop after three',async t=>{
+  const brief=await quizSession(t,{actionId:'selected',brief:true,answers:[1]});
+  assert.equal(brief.records[0].first.ok,true);
+  assert.equal(brief.calls.includes('books.segments'),false);
+  const retry=await quizSession(t,{answers:[0,2,0,0,2,0,0,2,0,0,2,0]});
+  assert.equal(retry.records[0].retries.length,3);
+  assert.equal(retry.calls.filter(m=>m==='ai.complete').length,1);
+});
+
+test('quiz: chapter summary and mixed questions save each answer',async t=>{
+  const r=await quizSession(t,{actionId:'chapter',answers:[3,0,0,2,0]});
+  assert.equal(r.records.length,3,r.out);
+  assert.deepEqual(r.records.map(a=>a.first.ok),[true,false,true]);
+});

@@ -50,8 +50,7 @@ void main() {
     }
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   });
-  test(
-      'defaults retain paging keys and all actions cross native/DOM boundaries',
+  test('default marks stay selection-scoped while paging keys reach native',
       () {
     final defaults = ReaderShortcuts.defaults();
     expect(defaults.bindings[ReaderAction.previous], hasLength(3));
@@ -60,7 +59,16 @@ void main() {
     expect(defaults.actions()['0:p'], 'playPause');
     expect(defaults.actions()['0:o'], isNull);
     expect(defaults.actions(ctrlBrackets: true)['1:['], 'previous');
-    expect(defaults.nativeBindings().length, defaults.actions().length);
+    expect(defaults.nativeBindings().length, defaults.actions().length - 3);
+    expect(defaults.nativeBindings(selection: true).length,
+        defaults.actions().length);
+    expect(defaults.actions()['0:1'], 'highlight');
+    expect(defaults.actions()['0:2'], 'underline');
+    expect(defaults.actions()['0:3'], 'squiggly');
+    final legacy =
+        ReaderShortcuts.decode('{"next":[{"key":"1","modifiers":0}]}');
+    expect(legacy.actions()['0:1'], 'next');
+    expect(legacy.bindings[ReaderAction.highlight], isEmpty);
     expect(
         ReaderShortcuts.decode(defaults.encode()).encode(), defaults.encode());
   });
