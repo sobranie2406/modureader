@@ -103,10 +103,20 @@ PDF 单独配色、AI 识别对话和图标跟随主题需 1.3.15 或更高版�
 
 [插件仓库](https://github.com/sobranie2406/modu-plugin) · [开发规范](docs/development/plugin-development.md) · [运行接口](docs/development/plugin-script-runtime.md) · [审核与上架](docs/development/plugin-trust.md)
 
-[Star 历史](https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left) · [配图说明](docs/images/README.md)
+[配图说明](docs/images/README.md)
 
 [上游与修改说明](UPSTREAM.md) · [第三方声明](NOTICE) · [相关许可](LICENSES/ReadAny-GPL-3.0-or-later.txt)
 
 </details>
 
 默读按 [GPL-3.0-or-later](LICENSE) 发布，基于 [Anx Reader](LICENSES/Anx-Reader-MIT.txt)。
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;theme=dark&amp;legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" />
+    <img alt="默读 GitHub Star 数量随时间变化的趋势图" src="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" width="800" />
+  </picture>
+</a>

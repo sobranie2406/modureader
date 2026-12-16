@@ -99,10 +99,20 @@ Per-book PDF colors, AI dialogue detection and theme-based icons require version
 
 [Plugin repository](https://github.com/sobranie2406/modu-plugin) · [Development guide](docs/development/plugin-development.md) · [Runtime API](docs/development/plugin-script-runtime.md) · [Review process](docs/development/plugin-trust.md)
 
-[Star history](https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left) · [About the images](docs/images/README.md)
+[About the images](docs/images/README.md)
 
 [Upstream changes](UPSTREAM.md) · [Third-party notices](NOTICE) · [Additional license](LICENSES/ReadAny-GPL-3.0-or-later.txt)
 
 </details>
 
 Modu is released under [GPL-3.0-or-later](LICENSE) and is based on [Anx Reader](LICENSES/Anx-Reader-MIT.txt).
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;theme=dark&amp;legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" />
+    <img alt="Modu GitHub stars over time" src="https://api.star-history.com/chart?repos=sobranie2406%2Fmodureader&amp;type=date&amp;legend=top-left" width="800" />
+  </picture>
+</a>
