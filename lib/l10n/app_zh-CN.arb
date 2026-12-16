@@ -833,6 +833,8 @@
   "bookshelfFilterFinished": "已读完",
   "bookshelfFilterReading": "正在读",
   "bookshelfFilterNotStarted": "未开始",
+  "bookshelfFilterShelved": "搁置",
+  "bookshelfFilterAbandoned": "弃读",
   "bookshelfFilterTagsTooltip": "筛选标签",
   "settingsNarrateTtsService": "TTS 服务",
   "settingsNarrateAliyunTts": "阿里云",

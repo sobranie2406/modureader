@@ -805,6 +805,8 @@
   "bookshelfFilterFinished": "已讀完",
   "bookshelfFilterReading": "閱讀中",
   "bookshelfFilterNotStarted": "未開始",
+  "bookshelfFilterShelved": "擱置",
+  "bookshelfFilterAbandoned": "棄讀",
   "bookshelfFilterTagsTooltip": "篩選標籤",
   "settingsNarrateTtsService": "TTS 服務",
   "settingsNarrateAliyunTts": "阿里雲",

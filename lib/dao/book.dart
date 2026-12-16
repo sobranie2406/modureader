@@ -3,6 +3,7 @@ import 'package:modu_reader/service/folder_import_collections.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/narration_position.dart';
+import 'package:modu_reader/enums/reading_status.dart';
 import 'package:modu_reader/models/reading_position_snapshot.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
@@ -410,6 +411,32 @@ class BookDao extends BaseDao {
       where: 'id = ?',
       whereArgs: [bookId],
     );
+  }
+
+  /// 仅更新手动阅读状态（跟随进度/搁置/弃读）。
+  /// 单独维护，避免被较早加载的 Book 实例整行覆盖（同 current_round/review）。
+  /// 返回实际更新的行数。
+  Future<int> updateManualReadingStatus(
+      int bookId, ManualReadingStatus status) {
+    return update(
+      table,
+      {
+        'manual_reading_status': status.name,
+        'update_time': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [bookId],
+    );
+  }
+
+  /// 读取手动阅读状态（字段为空/未知时返回跟随进度）。
+  Future<ManualReadingStatus> selectManualReadingStatus(int bookId) async {
+    final value = await rawQuerySingle<String>(
+      'SELECT manual_reading_status FROM $table WHERE id = ?',
+      arguments: [bookId],
+      mapper: (row) => row['manual_reading_status'] as String? ?? '',
+    );
+    return parseManualReadingStatus(value);
   }
 
   /// 读取书籍备注/书评（未填写或字段为空时返回空字符串）

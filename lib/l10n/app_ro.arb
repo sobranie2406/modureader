@@ -773,6 +773,8 @@
   "bookshelfFilterFinished": "Terminate",
   "bookshelfFilterReading": "În curs de citire",
   "bookshelfFilterNotStarted": "Neîncepute",
+  "bookshelfFilterShelved": "Pus deoparte",
+  "bookshelfFilterAbandoned": "Abandonat",
   "bookshelfFilterTagsTooltip": "Filtrează după etichete",
   "settingsNarrateTtsService": "Serviciu TTS",
   "settingsNarrateAliyunTts": "Aliyun",

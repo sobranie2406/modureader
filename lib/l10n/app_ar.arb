@@ -771,6 +771,8 @@
   "bookshelfFilterFinished": "مكتمل",
   "bookshelfFilterReading": "جارٍ القراءة",
   "bookshelfFilterNotStarted": "لم تبدأ",
+  "bookshelfFilterShelved": "مؤجل",
+  "bookshelfFilterAbandoned": "مهجور",
   "bookshelfFilterTagsTooltip": "تصفية الوسوم",
   "settingsNarrateTtsService": "خدمة تحويل النص إلى كلام",
   "settingsNarrateAliyunTts": "Aliyun",

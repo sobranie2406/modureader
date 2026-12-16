@@ -134,20 +134,24 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
     }
 
     Widget buildFilterBar() {
+      // chip 顺序固定：未开始 → 正在读 → 已读完 → 搁置 → 弃读。
+      // 主状态组（前三项）互斥单选、特殊状态组（后两项）互斥单选、两组可叠加。
       final statusChips = [
         _StatusChip(
-          label: L10n.of(context).bookshelfFilterFinished,
-          selected: statusFilter == ReadingStatusFilter.finished,
+          key: const ValueKey('bookshelf-status-notStarted'),
+          label: L10n.of(context).bookshelfFilterNotStarted,
+          selected: statusFilter.isSelected(ReadingStatusFilter.notStarted),
           onTap: () {
             ref
                 .read(readingStatusFilterNotifierProvider.notifier)
-                .toggle(ReadingStatusFilter.finished);
+                .toggle(ReadingStatusFilter.notStarted);
             ref.read(bookListProvider.notifier).refresh();
           },
         ),
         _StatusChip(
+          key: const ValueKey('bookshelf-status-reading'),
           label: L10n.of(context).bookshelfFilterReading,
-          selected: statusFilter == ReadingStatusFilter.reading,
+          selected: statusFilter.isSelected(ReadingStatusFilter.reading),
           onTap: () {
             ref
                 .read(readingStatusFilterNotifierProvider.notifier)
@@ -156,12 +160,35 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
           },
         ),
         _StatusChip(
-          label: L10n.of(context).bookshelfFilterNotStarted,
-          selected: statusFilter == ReadingStatusFilter.notStarted,
+          key: const ValueKey('bookshelf-status-finished'),
+          label: L10n.of(context).bookshelfFilterFinished,
+          selected: statusFilter.isSelected(ReadingStatusFilter.finished),
           onTap: () {
             ref
                 .read(readingStatusFilterNotifierProvider.notifier)
-                .toggle(ReadingStatusFilter.notStarted);
+                .toggle(ReadingStatusFilter.finished);
+            ref.read(bookListProvider.notifier).refresh();
+          },
+        ),
+        _StatusChip(
+          key: const ValueKey('bookshelf-status-shelved'),
+          label: L10n.of(context).bookshelfFilterShelved,
+          selected: statusFilter.isSelected(ReadingStatusFilter.shelved),
+          onTap: () {
+            ref
+                .read(readingStatusFilterNotifierProvider.notifier)
+                .toggle(ReadingStatusFilter.shelved);
+            ref.read(bookListProvider.notifier).refresh();
+          },
+        ),
+        _StatusChip(
+          key: const ValueKey('bookshelf-status-abandoned'),
+          label: L10n.of(context).bookshelfFilterAbandoned,
+          selected: statusFilter.isSelected(ReadingStatusFilter.abandoned),
+          onTap: () {
+            ref
+                .read(readingStatusFilterNotifierProvider.notifier)
+                .toggle(ReadingStatusFilter.abandoned);
             ref.read(bookListProvider.notifier).refresh();
           },
         ),
@@ -722,6 +749,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
 
 class _StatusChip extends StatelessWidget {
   const _StatusChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

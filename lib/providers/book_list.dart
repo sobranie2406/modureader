@@ -89,27 +89,17 @@ class BookList extends _$BookList {
     return books;
   }
 
-  bool _matchesStatus(Book book, ReadingStatusFilter status) {
-    const notStartThreshold = 0.02;
-    const finishedThreshold = 0.98;
-    switch (status) {
-      case ReadingStatusFilter.none:
-        return true;
-      case ReadingStatusFilter.finished:
-        return book.readingPercentage >= finishedThreshold;
-      case ReadingStatusFilter.reading:
-        return book.readingPercentage > notStartThreshold &&
-            book.readingPercentage < finishedThreshold;
-      case ReadingStatusFilter.notStarted:
-        return book.readingPercentage <= notStartThreshold;
-    }
+  /// 状态筛选：两组都未选时显示全部；只选一组时按最终状态或手动标记；
+  /// 两组都选时按进度派生状态与手动标记取交集（见 [ReadingStatusSelection.matches]）。
+  bool _matchesStatus(Book book, ReadingStatusSelection selection) {
+    return selection.matches(book);
   }
 
   Future<List<List<Book>>> _buildWithFilters({String? query}) async {
     ref.watch(privateLibraryRevisionProvider);
     ref.watch(syncDatabaseRevisionProvider);
     ref.watch(bookshelfPinsProvider);
-    final status = ref.watch(readingStatusFilterNotifierProvider);
+    final statusSelection = ref.watch(readingStatusFilterNotifierProvider);
     final selectedTags = ref.watch(tagSelectionProvider);
 
     final books = await bookDao.selectNotDeleteBooks(visibleOnly: true);
@@ -122,8 +112,9 @@ class BookList extends _$BookList {
             )
             .toList();
 
-    final filteredByStatus =
-        filteredByQuery.where((book) => _matchesStatus(book, status)).toList();
+    final filteredByStatus = filteredByQuery
+        .where((book) => _matchesStatus(book, statusSelection))
+        .toList();
 
     List<Book> filteredByTags = filteredByStatus;
     if (selectedTags.isNotEmpty) {
