@@ -21,6 +21,7 @@ import 'package:modu_reader/page/settings_page/theme_colors.dart';
 import 'package:modu_reader/page/settings_page/translate.dart';
 import 'package:modu_reader/page/settings_page/vector_model.dart';
 import 'package:modu_reader/page/settings_page/weread_settings.dart';
+import 'package:modu_reader/page/settings_page/bangumi_settings.dart';
 import 'package:modu_reader/service/remote_library/ftp_connection.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/utils/settings_search/settings_jump_scroller.dart';
@@ -88,6 +89,7 @@ void openSettingsSearchResult(BuildContext context, SettingsSearchEntry target,
   final destination = switch (subpage) {
     SettingsSubpage.theme => reveal(const ThemeColorsPage()),
     SettingsSubpage.weread => reveal(const WereadSettingsPage()),
+    SettingsSubpage.bangumi => reveal(const BangumiSettingsPage()),
     SettingsSubpage.fonts => reveal(const FontManagementPage()),
     SettingsSubpage.shortcuts => reveal(const ReaderShortcutsSettings()),
     SettingsSubpage.providers => reveal(const AiProviderListPage()),

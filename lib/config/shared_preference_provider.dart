@@ -118,6 +118,15 @@ const Set<String> _prefsImportSkipKeys = {
   'readerMenuOpacityPercent',
   'iapPurchaseStatus',
   'iapLastCheckTime',
+  // Optional native metadata source is device-local; never restore from backup.
+  'bangumiEnabled',
+  // Personal access token: never imported, exported or synced.
+  'bangumiAccessToken',
+  // User-supplied relay endpoints stay device-local; importing them could
+  // silently route credentials to a server this device never confirmed.
+  'bangumiApiBase',
+  'bangumiNextBase',
+  'bangumiCoverBase',
   // Enabling sensitive sync requires an explicit risk confirmation on each
   // device. Never restore this switch or its local-only password silently.
   'syncAiSettingsToWebdav',
@@ -169,6 +178,11 @@ const Set<String> _prefsExportSkipKeys = {
   'readerPopupMaxHeightPercent',
   'readerPopupOutputStyle',
   'readerMenuOpacityPercent',
+  'bangumiEnabled',
+  'bangumiAccessToken',
+  'bangumiApiBase',
+  'bangumiNextBase',
+  'bangumiCoverBase',
   // The encryption password must remain local and must not be copied into an
   // app backup or uploaded alongside the encrypted payload.
   'syncAiSettingsEncryptionPassword',
@@ -178,6 +192,56 @@ const Set<String> _prefsExportSkipKeys = {
 class Prefs extends ChangeNotifier {
   bool get wereadEnabled => prefs.getBool('wereadEnabled') ?? false;
   String get wereadApiKey => prefs.getString('wereadApiKey') ?? '';
+
+  /// Device-local switch for the optional native Bangumi source. Public
+  /// metadata needs no account or credential; ordinary book sync ignores it.
+  bool get bangumiEnabled => prefs.getBool('bangumiEnabled') ?? false;
+
+  Future<void> saveBangumiEnabled(bool enabled) async {
+    if (!await prefs.setBool('bangumiEnabled', enabled)) {
+      throw StateError('Could not save Bangumi settings');
+    }
+    notifyListeners();
+  }
+
+  /// Optional personal access token for reading the user's own Bangumi
+  /// collection. Empty means not configured. Never sent to sidecar sync.
+  String get bangumiAccessToken =>
+      (prefs.getString('bangumiAccessToken') ?? '').trim();
+
+  Future<void> saveBangumiAccessToken(String? token) async {
+    final value = (token ?? '').trim();
+    final saved = value.isEmpty
+        ? await prefs.remove('bangumiAccessToken')
+        : await prefs.setString('bangumiAccessToken', value);
+    if (!saved) {
+      throw StateError('Could not save Bangumi access token');
+    }
+    notifyListeners();
+  }
+
+  /// Optional user-owned relay bases (advanced). Empty means official host.
+  String get bangumiApiBase => (prefs.getString('bangumiApiBase') ?? '').trim();
+  String get bangumiNextBase =>
+      (prefs.getString('bangumiNextBase') ?? '').trim();
+  String get bangumiCoverBase =>
+      (prefs.getString('bangumiCoverBase') ?? '').trim();
+
+  Future<void> saveBangumiEndpoints(
+      {String? apiBase, String? nextBase, String? coverBase}) async {
+    final entries = {
+      'bangumiApiBase': (apiBase ?? '').trim(),
+      'bangumiNextBase': (nextBase ?? '').trim(),
+      'bangumiCoverBase': (coverBase ?? '').trim(),
+    };
+    for (final entry in entries.entries) {
+      final saved = entry.value.isEmpty
+          ? await prefs.remove(entry.key)
+          : await prefs.setString(entry.key, entry.value);
+      if (!saved) throw StateError('Could not save Bangumi endpoints');
+    }
+    notifyListeners();
+  }
 
   Future<void> saveWereadSettings({bool? enabled, String? apiKey}) async {
     if (apiKey != null &&
