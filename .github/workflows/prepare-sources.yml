@@ -20,7 +20,7 @@ jobs:
     outputs:
       revision: ${{ steps.checkout.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         id: checkout
         with:
           ref: ${{ inputs.pr_number && format('refs/pull/{0}/merge', inputs.pr_number) || github.sha }}
@@ -32,7 +32,7 @@ jobs:
           channel: stable
           flutter-version: ${{ steps.sdk.outputs.version }}
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
@@ -48,7 +48,7 @@ jobs:
           test -s lib/gen/assets.gen.dart
           test -s lib/l10n/generated/L10n.dart
           test -s assets/foliate-js/dist/bundle.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: generated-${{ steps.checkout.outputs.commit }}
           path: |

@@ -40,7 +40,7 @@ jobs:
       matrix:
         shard: [0, 1]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare.outputs.revision || github.sha }}
           persist-credentials: false
@@ -73,10 +73,11 @@ jobs:
       - name: Run all Python checks once
         if: matrix.shard == 1
         run: python3 -m unittest discover -s test -p '*_test.py'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: matrix.shard == 1
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Reader JavaScript regression tests
         if: matrix.shard == 1
         run: |
@@ -89,10 +90,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: QQ community integration regression tests
         run: |
           node --test scripts/community/qq-bot.test.mjs

@@ -40,11 +40,11 @@ jobs:
         run: |
           apt-get update
           apt-get install -y ca-certificates git gh python3 desktop-file-utils patchelf
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Trust the checked-out CI workspace in the Debian container
         if: matrix.platform == 'linux'
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: matrix.platform != 'linux'
         with:
           python-version: '3.12'
@@ -69,7 +69,7 @@ jobs:
           python3 scripts/release/verify_linux_install.py ${{ matrix.arch }}
           apt-get remove -y modureader
           test ! -e /opt/modureader/modu
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: native-${{ matrix.platform }}-${{ matrix.arch }}
           path: dist-native/*

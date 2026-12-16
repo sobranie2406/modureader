@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Validate Bug Report
         if: github.event.label.name == 'bug'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const issue = context.issue;
@@ -64,7 +64,7 @@ jobs:
             }
       - name: Handle need-test-file Label
         if: github.event.label.name == 'need-test-file'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const issue = context.issue;
@@ -87,7 +87,7 @@ jobs:
             
       - name: Handle need-more-info Label  
         if: github.event.label.name == 'need-more-info'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const issue = context.issue;

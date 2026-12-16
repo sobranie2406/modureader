@@ -61,7 +61,7 @@ jobs:
       ios: ${{ steps.matrix.outputs.ios }}
       harmony: ${{ steps.matrix.outputs.harmony }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: matrix
         env:
           MODU_BUILD_TARGETS: ${{ inputs.targets || 'all' }}
@@ -94,14 +94,14 @@ jobs:
     if: inputs.reader_diagnostic != true && !inputs.appimage_smoke_run_id
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v5
         with:
           path: build/model-test-fixtures
           key: model-test-fixtures-${{ hashFiles('assets/models/embeddings/manifest.json') }}
       - name: Fetch and verify four pinned native-test fixtures (not app assets)
         run: python3 scripts/release/bundle_models.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: embedding-test-fixtures
           path: build/model-test-fixtures/
@@ -148,16 +148,17 @@ jobs:
             libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
             libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev libasound2-dev libpulse-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         if: matrix.model_test == true
         with:
           name: embedding-test-fixtures
           path: build/model-test-fixtures
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
         if: matrix.platform != 'linux'
         with:
           python-version: '3.12'
@@ -169,7 +170,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev libwpewebkit-2.0-dev libwpebackend-fdo-1.0-dev libwpe-1.0-dev libepoxy-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libpulse-dev libsqlite3-dev
-      - uses: NuGet/setup-nuget@v2
+      - uses: NuGet/setup-nuget@v3
         if: matrix.platform == 'windows'
       - name: Verify Windows redistributable toolchain before compilation
         # Resolve packaging compatibility before spending time compiling Flutter.
@@ -215,7 +216,7 @@ jobs:
       - name: Check for this branch's previously built SDK
         if: matrix.appimage == true
         id: local-sdk
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: build/wpe-archive/wpe-sdk.tar.gz
           key: wpe-sdk-ubuntu24-x64-clang18-lld18-${{ hashFiles('scripts/release/build_appimage_wpe.py', 'scripts/release/*appimage*.patch') }}
@@ -246,13 +247,13 @@ jobs:
           tar -C /opt/modu-wpe -czf "$GITHUB_WORKSPACE/build/wpe-archive/wpe-sdk.tar.gz" .
       - name: Keep cold builds available for retries
         if: matrix.appimage == true && steps.local-sdk.outputs.cache-hit != 'true' && steps.sdk.outputs.ready != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: build/wpe-archive/wpe-sdk.tar.gz
           key: ${{ steps.local-sdk.outputs.cache-primary-key }}
       - name: Keep SDK available for the next stable branch
         if: matrix.appimage == true && inputs.release_tag != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: wpe-sdk-ubuntu24-x64-clang18-lld18-${{ hashFiles('scripts/release/build_appimage_wpe.py', 'scripts/release/*appimage*.patch') }}
           path: build/wpe-archive/wpe-sdk.tar.gz
@@ -315,7 +316,7 @@ jobs:
         run: ./scripts/release/setup-inno.ps1
       - name: Retain Windows symbols separately (not in the installer)
         if: always() && matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: windows-symbols-${{ matrix.arch }}-${{ github.sha }}
           path: |
@@ -358,7 +359,7 @@ jobs:
           python scripts/release/verify_linux_install.py ${{ matrix.arch }}
           sudo apt-get remove -y modureader
           test ! -e /opt/modureader/modu
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.appimage && 'modu-linux-x64-appimage' || format('modu-{0}-{1}', matrix.platform, matrix.arch) }}
           path: |
@@ -396,10 +397,10 @@ jobs:
         env:
           APPIMAGE_RUN_ID: ${{ inputs.appimage_smoke_run_id || inputs.reuse_run_id }}
         run: '[[ "$APPIMAGE_RUN_ID" =~ ^[1-9][0-9]*$ ]]'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: modu-linux-x64-appimage
           path: dist-release
@@ -498,17 +499,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
         with:
           name: embedding-test-fixtures
           path: build/model-test-fixtures
       - name: Verify separate instrumentation model fixtures
         run: python3 scripts/release/bundle_models.py --verify-only
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - uses: actions/setup-java@v4
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -527,7 +529,7 @@ jobs:
           name: generated-${{ github.sha }}
           digest-mismatch: error
       - name: Install XML-v4-capable Android command-line tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           cmdline-tools-version: '12266719'
           accept-android-sdk-licenses: false
@@ -578,7 +580,7 @@ jobs:
             adb install build/app/outputs/apk/androidTest/release/app-release-androidTest.apk
             adb shell am instrument -w com.modu.reader.test/com.modu.reader.EmbeddingReleaseInstrumentation | tee /tmp/modu-release-inference.log
             grep -q 'MODU_RELEASE_INFERENCE_PASS models=4 runs=12' /tmp/modu-release-inference.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: modu-android
           path: |
@@ -594,13 +596,14 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.2'
@@ -619,7 +622,7 @@ jobs:
         run: flutter build ios --release --no-codesign --build-name "$(python3 scripts/release/verify_mobile.py --apple-build-name)"
       - name: Package unsigned IPA (requires user's own signing)
         run: python3 scripts/release/package.py ios arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: modu-ios-arm64
           path: |
@@ -653,8 +656,8 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: modu-*
           path: dist-release
