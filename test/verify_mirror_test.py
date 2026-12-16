@@ -14,7 +14,7 @@ import verify_mirror as verify
 
 
 class MirrorTest(unittest.TestCase):
-    tag = 'v1.3.15'
+    tag = 'v1.3.16'
     sha = 'a' * 40
 
     def setUp(self):

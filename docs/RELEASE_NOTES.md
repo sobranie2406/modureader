@@ -1,38 +1,39 @@
-# Modu 1.3.15
+# Modu 1.3.16
 
-正式版 · Build **10206**
+正式版 · Build **10207**
 
 ## 简体中文
 
-- Feat(reader): 英文两端对齐时，只有词间距过宽才尝试断开长词，减少行尾连字符。
-- Feat(pdf): 「本书页码」可读取 PDF 自带页码或识别目录边界，也可手动分段，让前言、目录和正文分别使用字母、罗马数字和阿拉伯数字。
-- Feat(tts): 朗读前可用 AI 区分旁白和角色对话，并为这一步单独选择 AI 服务。 感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。 [PR #112](https://github.com/sobranie2406/modureader/pull/112) [PR #116](https://github.com/sobranie2406/modureader/pull/116)
-- Feat(fonts): 管理和选择本地字体时，优先显示字体内置的中文名或本地化名称。
-- Feat(plugins): 获授权的阅读插件可以读取当前章节、在正文上添加标记，并在切换章节后更新标记。 感谢 [@RuizeSun](https://github.com/RuizeSun)。 [PR #118](https://github.com/sobranie2406/modureader/pull/118)
-- Feat(ai): 新增 AI/ML API 服务预设，已停用的服务仍保持关闭。 感谢 [@Lookoff-AIMLAPI](https://github.com/Lookoff-AIMLAPI)。 [PR #120](https://github.com/sobranie2406/modureader/pull/120)
-- Feat(settings): 搜索时选择「设置」，可以按名称或关键词查找设置项，点结果直接定位。 感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。 [PR #122](https://github.com/sobranie2406/modureader/pull/122)
-- Feat(pdf): 每本 PDF 都能单独选择纯色或纸张配色，也能自定义纸色和文字颜色。反色时可保留彩色插图。 感谢 [@gewuagewua](https://github.com/gewuagewua)。 [Issue #123](https://github.com/sobranie2406/modureader/issues/123)
-- Feat(appearance): 各平台统一使用默读青图标。支持的平台可手动换色或开启「跟随主题」，默认关闭跟随。
-- Feat(reader): 在「设置 → 阅读 → 阅读弹出菜单」里统一调整字典释义、百科摘要、译文和 AI 回复的字体与字号。菜单和输入框保持原样，点「恢复默认」即可还原。
-- Fix(android): 修复书名过长时图片无法保存到相册的问题。
-- Fix(ios): 修复查看大图时缺少当前序号、全书图片总数和切换按钮的问题。
-- Fix(pdf): 修复连续滚动时适宽页面横移露白的问题。
-- Fix(epub): 开启「忽略空白段落」后，标题或段落后的连续换行和重复空段也会被清理。
-- Fix(sync): WebDAV 探测请求遇到重定向时，改用逐条同步。
-- Fix(plugins): 更新官方插件目录的签名验证，兼容新签名的目录。
-- Fix(sync): 修复书籍恢复或重新导入后，旧的删除请求仍可能删除云端书籍的问题。
-- Fix(bookshelf): 改进书库备份与恢复，批量导入时单个文件无法读取不再影响其余书籍。
-- Fix(tts): 改进小数、缩写和引号附近的朗读断句与定位。
-- Perf(pdf): 连续滚动时优先准备即将显示的扫描页，停稳后再补充高清细节。
-- Perf(pdf): 本地导入大 PDF 时按需读取文件内容，减少导入时的等待和内存占用。
-- Ci(icons): 增加多平台图标资源检查。
+### Feat · 新功能
+
+- **Bangumi 书籍详情** 书籍详情可关联 Bangumi 条目，确认版本后查看评分、短评和个人收藏状态。访问令牌仅保存在本机。 感谢 [@RuizeSun](https://github.com/RuizeSun)。 [PR #127](https://github.com/sobranie2406/modureader/pull/127)
+- **波浪线标注** 标注新增波浪线样式。可开启双击快速删除标注，默认关闭。
+- **划选快捷键** 可为高亮、下划线和波浪线分别绑定快捷键，选中文字后按键即可标注。
+- **阅读提醒** 阅读插件可按书设置提醒。安装「随读测验」试用插件后，可按阅读字数或章节出题，回顾错题。
+- **书架筛选** 新增「搁置」和「弃读」，可与「未开始」「正在读」「已读完」组合筛选。标记只保存在本机，继续阅读时自动恢复为跟随进度。 感谢 [@1Cookie2gavh](https://github.com/1Cookie2gavh)。 [PR #128](https://github.com/sobranie2406/modureader/pull/128)
+
+### Fix · 修复
+
+- **应用图标** 去除 Android、iOS 和 macOS 应用图标多余的内框或底板。
+- **阅读插件** 修复部分阅读插件在 Android 和鸿蒙上无法启动的问题。
+- **PDF 配色** 修复连续切换 PDF 配色时页面不刷新的问题，配色面板可直接选择默读主题色。
+- **PDF 页码** PDF 默认显示文件实际页码，保留每本书已选的页码方式，并修正分栏阅读时的进度显示。
+- **安卓最近任务** 修复从桌面图标启动后，最近任务中可能多出一张空白卡片的问题。
+- **TXT 导入** 导入 TXT 时优先识别文件开头的编码标记，修复部分 UTF-16 中文书籍显示乱码的问题。
+- **鸿蒙 PDF** 鸿蒙打开本地 PDF 时，若分段读取失败，会改用完整文件重试一次。
+- **图片浏览** 打开大图时保留当前图片，减少加载全书图片列表时的黑闪。
+- **脚注弹窗** 脚注弹窗在排版完成后显示，避免打开时先放大再缩小。
+
+### CI · 构建与发布
+
+- **安卓安装包** 64 位 APK 文件名改用 arm64-v8a，32 位沿用 armeabi-v7a。1.3.14 和 1.3.15 均可识别新文件名。
 
 ### 下载
 
 | 安卓设备 | ABI | 安装包 |
 | --- | --- | --- |
-| 常用 64 位 ARM | `arm64-v8a` | `Modu-1.3.15-android-arm64.apk` |
-| 32 位 ARM | `armeabi-v7a` | `Modu-1.3.15-android-armeabi-v7a.apk` |
+| 常用 64 位 ARM | `arm64-v8a` | `Modu-1.3.16-android-arm64-v8a.apk` |
+| 32 位 ARM | `armeabi-v7a` | `Modu-1.3.16-android-armeabi-v7a.apk` |
 
 其他平台提供 iOS ARM64、macOS ARM64 / x64、Windows ARM64 / x64、Debian 13 DEB ARM64 / x64、Linux x64 AppImage 和鸿蒙 ARM64。
 
@@ -40,38 +41,39 @@ iOS IPA 与鸿蒙 HAP 需自行签名。macOS 使用临时签名。Windows 需�
 
 ## English
 
-- Feat(reader): Hyphenate long English words only when justified lines would otherwise have large gaps.
-- Feat(pdf): Use embedded PDF page labels or detect the table of contents. Add custom breaks to number front matter, contents and main text separately with letters, Roman numerals or digits.
-- Feat(tts): Use AI to distinguish narration from dialogue before reading aloud. Choose a separate AI service for this step. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #112](https://github.com/sobranie2406/modureader/pull/112) [PR #116](https://github.com/sobranie2406/modureader/pull/116)
-- Feat(fonts): Show localized font names when managing and selecting installed fonts.
-- Feat(plugins): Authorized reader plugins can read the current chapter, add marks to the text and refresh them when you change chapters. Thanks [@RuizeSun](https://github.com/RuizeSun). [PR #118](https://github.com/sobranie2406/modureader/pull/118)
-- Feat(ai): Add an AI/ML API preset and preserve disabled services. Thanks [@Lookoff-AIMLAPI](https://github.com/Lookoff-AIMLAPI). [PR #120](https://github.com/sobranie2406/modureader/pull/120)
-- Feat(settings): Select Settings in search to find a control by name or keyword and jump to it. Thanks [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #122](https://github.com/sobranie2406/modureader/pull/122)
-- Feat(pdf): Choose solid or paper colors per PDF, customize paper and text colors, and preserve color illustrations when inverting pages. Thanks [@gewuagewua](https://github.com/gewuagewua). [Issue #123](https://github.com/sobranie2406/modureader/issues/123)
-- Feat(appearance): Use the new teal Modu icon across platforms. On supported platforms, pick a color or turn on Follow theme, which is off by default.
-- Feat(reader): In Settings → Reading → Reader popups, change the font and size of definitions, encyclopedia excerpts, translations and AI replies. Menus and input fields stay unchanged. Use Reset to defaults to restore previous styles.
-- Fix(android): Fix saving images to the gallery when a book has a long title.
-- Fix(ios): Restore the image index, book-wide count and navigation arrows in the image viewer.
-- Fix(pdf): Keep fit-to-width PDF pages aligned during continuous scrolling.
-- Fix(epub): When Ignore blank paragraphs is on, collapse extra breaks and empty blocks after headings and paragraphs.
-- Fix(sync): Fall back to record-by-record sync when a WebDAV probe is redirected.
-- Fix(plugins): Verify the official plugin catalog with its new signing key.
-- Fix(sync): Prevent stale deletion requests from removing cloud copies after a book is restored or reimported.
-- Fix(bookshelf): Improve library backup and restore. Continue importing other books when one file is unreadable.
-- Fix(tts): Improve sentence boundaries and reading positions around decimals, abbreviations and closing quotes.
-- Perf(pdf): Prioritize upcoming scanned pages during scrolling and refine details after scrolling stops.
-- Perf(pdf): Read local PDFs in ranges during import to reduce the time and memory needed for large files.
-- Ci(icons): Check app icon assets across platforms.
+### Feat · Features
+
+- **Bangumi** Link a book to a Bangumi entry after confirming the edition. View ratings, short reviews and your collection status. Access tokens stay on this device. Thanks to [@RuizeSun](https://github.com/RuizeSun). [PR #127](https://github.com/sobranie2406/modureader/pull/127)
+- **Wavy underlines** Use wavy underlines for annotations. Double-tap deletion is available as an opt-in setting.
+- **Selection shortcuts** Assign separate shortcuts to highlight, underline or add a wavy underline to selected text.
+- **Reading reminders** Reading plugins can schedule reminders per book. Install the optional Reading Quiz preview to take quizzes by character count or chapter and review mistakes.
+- **Bookshelf filters** Mark books as shelved or abandoned and combine either filter with Not started, Reading or Finished. Marks stay on this device and clear when you resume reading. Thanks to [@1Cookie2gavh](https://github.com/1Cookie2gavh). [PR #128](https://github.com/sobranie2406/modureader/pull/128)
+
+### Fix · Fixes
+
+- **App icons** Remove extra borders and backplates from app icons on Android, iOS and macOS.
+- **Reading plugins** Fix startup failures affecting some reading plugins on Android and HarmonyOS.
+- **PDF colors** Refresh PDF pages after consecutive color changes and offer Modu theme colors directly in the palette.
+- **PDF numbering** Show physical PDF page numbers by default, preserve each book’s numbering preference and correct progress in column view.
+- **Android Recents** Prevent an extra blank card from appearing in Recents after launching from the home screen.
+- **TXT import** Honor the byte order mark when importing TXT files so Chinese text in UTF-16 books displays correctly.
+- **HarmonyOS PDF** Retry with the full local PDF once if a range request fails on HarmonyOS.
+- **Image viewer** Keep the current image visible while the gallery loads to reduce flicker.
+- **Footnotes** Display footnotes after layout so the popup opens at its final size.
+
+### CI · Build and release
+
+- **Android installers** The 64-bit APK now uses arm64-v8a in its filename. The 32-bit APK keeps armeabi-v7a. Versions 1.3.14 and 1.3.15 recognize the new name.
 
 ### Downloads
 
 | Android device | ABI | Installer |
 | --- | --- | --- |
-| Standard 64-bit ARM | `arm64-v8a` | `Modu-1.3.15-android-arm64.apk` |
-| 32-bit ARM | `armeabi-v7a` | `Modu-1.3.15-android-armeabi-v7a.apk` |
+| Standard 64-bit ARM | `arm64-v8a` | `Modu-1.3.16-android-arm64-v8a.apk` |
+| 32-bit ARM | `armeabi-v7a` | `Modu-1.3.16-android-armeabi-v7a.apk` |
 
 Also available for iOS ARM64, macOS ARM64 / x64, Windows ARM64 / x64, Debian 13 DEB ARM64 / x64, Linux x64 AppImage, and HarmonyOS ARM64.
 
 Sign the iOS IPA and HarmonyOS HAP before installing. macOS packages use ad-hoc signing. Windows requires WebView2. See the installation guide for AppImage dependencies and Ubuntu 24.04 setup.
 
-[源码 / Source](https://github.com/sobranie2406/modureader/tree/v1.3.15) · [安装说明 / Installation](https://github.com/sobranie2406/modureader/blob/v1.3.15/docs/RELEASING.md) · [许可 / License](https://github.com/sobranie2406/modureader/blob/v1.3.15/LICENSE) · [致谢 / Notice](https://github.com/sobranie2406/modureader/blob/v1.3.15/NOTICE)
+[源码 / Source](https://github.com/sobranie2406/modureader/tree/v1.3.16) · [安装说明 / Installation](https://github.com/sobranie2406/modureader/blob/v1.3.16/docs/RELEASING.md) · [许可 / License](https://github.com/sobranie2406/modureader/blob/v1.3.16/LICENSE) · [致谢 / Notice](https://github.com/sobranie2406/modureader/blob/v1.3.16/NOTICE)

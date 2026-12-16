@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from validate_assets import installer_names
 
 
 def create_manifest(release):
@@ -16,16 +17,11 @@ def create_manifest(release):
             or release.get("prerelease") is not False):
         raise ValueError("Expected a stable published Modu release")
     version = tag[1:]
-    names = {
-        f"Modu-{version}-{platform}-{arch}{suffix}"
-        for platform, suffix in [("android", ".apk"), ("macos", ".dmg"),
-                                 ("linux", ".deb"), ("windows", "-setup.exe")]
-        for arch in ("arm64", "x64")
-        if platform != "android" or arch == "arm64"
-    } | {f"Modu-{version}-ios-arm64.ipa"}
+    names = installer_names(tag)
     appimage = f"Modu-{version}-linux-x64.AppImage"
-    if tuple(map(int, version.split("."))) >= (1, 3, 14):
-        names.add(f"Modu-{version}-android-armeabi-v7a.apk")
+    names.remove(appimage)  # Optional for historical releases.
+    if tuple(map(int, version.split("."))) < (1, 3, 14):
+        names.remove(f"Modu-{version}-android-armeabi-v7a.apk")
     assets = []
     seen = set()
     for asset in release.get("assets", []):

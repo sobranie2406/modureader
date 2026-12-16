@@ -48,6 +48,19 @@ class UpdateManifestTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_manifest(release)
 
+    def test_android_abi_names_from_1_3_16(self):
+        release = self.fixture("v1.3.16")
+        old = release["assets"].pop(0)
+        for abi in ("arm64-v8a", "armeabi-v7a"):
+            release["assets"].append(dict(old, name=old["name"].replace("arm64", abi),
+                browser_download_url=old["browser_download_url"].replace("arm64", abi)))
+        names = {a["name"] for a in create_manifest(release)["assets"]}
+        self.assertEqual({n for n in names if n.endswith(".apk")},
+                         {"Modu-1.3.16-android-arm64-v8a.apk", "Modu-1.3.16-android-armeabi-v7a.apk"})
+        release["assets"][-2] = old
+        with self.assertRaisesRegex(ValueError, "Missing required"):
+            create_manifest(release)
+
     def test_armv7_required_for_1_3_14_and_verified(self):
         release = self.fixture("v1.3.14")
         with self.assertRaisesRegex(ValueError, "Missing required"):

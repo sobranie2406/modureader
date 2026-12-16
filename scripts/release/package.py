@@ -100,7 +100,7 @@ def package(platform, arch, version, appimage=False):
         wpe_prefix = os.environ.get('MODU_APPIMAGE_WPE_PREFIX')
         if not wpe_prefix:
             raise RuntimeError('Set MODU_APPIMAGE_WPE_PREFIX to the Ubuntu WPE runtime')
-    filename_arch = ANDROID_ABIS[arch][0] if platform == "android" and arch == "armv7" else arch
+    filename_arch = ANDROID_ABIS[arch][0] if platform == "android" else arch
     name = f"Modu-{version}-{platform}-{filename_arch}"
     stage = OUT / 'staging' / (name + '-appimage' if appimage else name)
     if stage.exists():
