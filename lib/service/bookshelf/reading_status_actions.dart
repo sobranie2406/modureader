@@ -12,7 +12,8 @@ Future<void> persistManualReadingStatus(
   ManualReadingStatus status, {
   required Future<void> Function() refresh,
 }) async {
-  await bookDao.updateManualReadingStatus(book.id, status);
+  final count = await bookDao.updateManualReadingStatus(book.id, status);
+  if (count != 1) throw StateError('Book ${book.id} not found');
   book.manualReadingStatus = status;
   await refresh();
 }
@@ -26,7 +27,7 @@ Future<void> setManualReadingStatus(
   return persistManualReadingStatus(
     book,
     status,
-    refresh: () => ref.read(bookListProvider.notifier).refresh(),
+    refresh: () => _refreshBookList(ref),
   );
 }
 
@@ -39,12 +40,12 @@ Future<void> clearManualReadingStatus(
 }) async {
   try {
     final stored = await bookDao.selectManualReadingStatus(book.id);
-    final wasManual = stored != ManualReadingStatus.followProgress;
-    book.manualReadingStatus = ManualReadingStatus.followProgress;
-    if (!wasManual) return;
-    await bookDao.updateManualReadingStatus(
-        book.id, ManualReadingStatus.followProgress);
-    await refresh();
+    if (stored == ManualReadingStatus.followProgress) {
+      book.manualReadingStatus = stored;
+      return;
+    }
+    await persistManualReadingStatus(book, ManualReadingStatus.followProgress,
+        refresh: refresh);
   } catch (error) {
     AnxLog.warning('Could not clear manual reading status: $error');
   }
@@ -57,6 +58,11 @@ Future<void> clearManualReadingStatusOnContinueReading(
 ) {
   return clearManualReadingStatus(
     book,
-    refresh: () => ref.read(bookListProvider.notifier).refresh(),
+    refresh: () => _refreshBookList(ref),
   );
+}
+
+Future<void> _refreshBookList(WidgetRef ref) async {
+  if (!ref.context.mounted) return;
+  await ref.read(bookListProvider.notifier).refresh();
 }

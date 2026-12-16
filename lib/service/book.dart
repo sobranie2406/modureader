@@ -589,9 +589,8 @@ Future<void> pushToReadingPage(
   }
 
   ref.read(aiChatProvider(AiChatScope.reader).notifier).clear();
-  // 继续阅读某本书：自动清除其「搁置/弃读」手动状态，回到「跟随进度」。
-  await clearManualReadingStatusOnContinueReading(ref, book);
   final initialThemes = await themeDao.selectThemes();
+  if (!context.mounted) return;
   ref.read(currentReadingProvider.notifier).start(
         CurrentReadingState(
           book: book,
@@ -626,6 +625,8 @@ Future<void> pushToReadingPage(
     tocSearch.clear();
     AnxLog.info('Pop successfully ReadingPage: ${book.title}');
   });
+  // 刷新会从「搁置/弃读」筛选结果中移除当前书籍，先完成导航再刷新。
+  await clearManualReadingStatusOnContinueReading(ref, book);
   if (waitForClose) {
     await closed;
   } else {

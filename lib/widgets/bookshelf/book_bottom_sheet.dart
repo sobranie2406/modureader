@@ -651,9 +651,9 @@ Future<void> showBookReadingStatusMenu(
         ManualReadingStatus.followProgress =>
           ModuStrings.text(context, '跟随进度（自动）', 'Follow progress (auto)'),
         ManualReadingStatus.shelved =>
-          ModuStrings.text(context, '搁置', 'Shelved'),
+          L10n.of(context).bookshelfFilterShelved,
         ManualReadingStatus.abandoned =>
-          ModuStrings.text(context, '弃读', 'Abandoned'),
+          L10n.of(context).bookshelfFilterAbandoned,
       };
   final selected = await showMenu<ManualReadingStatus>(
     context: context,
@@ -672,7 +672,7 @@ Future<void> showBookReadingStatusMenu(
                     : null,
               ),
               const SizedBox(width: 8),
-              Text(label(status)),
+              Flexible(child: Text(label(status))),
             ],
           ),
         ),

@@ -176,17 +176,47 @@ void main() {
   test('manual status stays local: no book payload field and no position churn',
       () async {
     await insertBook(1, 0.5);
-    await RowSyncStore(db).snapshot();
-    final positionBefore = (await RowSyncStore(db).snapshot())
-        .singleWhere((r) => r.kind == 'position');
+    final before = await RowSyncStore(db).snapshot();
+    final bookBefore = before.singleWhere((r) => r.kind == 'book');
+    final positionBefore = before.singleWhere((r) => r.kind == 'position');
     await bookDao.updateManualReadingStatus(1, ManualReadingStatus.abandoned);
     final snapshot = await RowSyncStore(db).snapshot();
     final bookRecord = snapshot.singleWhere((r) => r.kind == 'book');
+    expect(bookRecord.data, bookBefore.data);
     expect(bookRecord.data.containsKey('manual_reading_status'), isFalse);
     expect(bookRecord.data.keys, isNot(contains('manual_status')));
     final positionAfter = snapshot.singleWhere((r) => r.kind == 'position');
     expect(positionAfter.clock, positionBefore.clock);
     expect(positionAfter.revision, positionBefore.revision);
+  });
+
+  test('manual status keeps the timestamp of a pending book change', () async {
+    await insertBook(1, 0.5);
+    final before = await bookDao.selectBookById(1);
+    await bookDao.updateManualReadingStatus(1, ManualReadingStatus.shelved);
+    final snapshot = await RowSyncStore(db).snapshot();
+    final record = snapshot.singleWhere((r) => r.kind == 'book');
+    expect(DateTime.parse(record.data['update_time'] as String),
+        before.updateTime);
+  });
+
+  test('manual status cannot be saved for a missing book', () async {
+    await insertBook(1, 0.5);
+    final missing = (await bookDao.selectBookById(1)).copyWith(id: 999);
+    var refreshed = false;
+    await expectLater(
+      persistManualReadingStatus(missing, ManualReadingStatus.abandoned,
+          refresh: () async {
+        refreshed = true;
+      }),
+      throwsStateError,
+    );
+    expect(missing.manualReadingStatus, ManualReadingStatus.followProgress);
+    expect(refreshed, isFalse);
+    await db.update('tb_books', {'is_deleted': 1}, where: 'id = 1');
+    expect(
+        await bookDao.updateManualReadingStatus(1, ManualReadingStatus.shelved),
+        0);
   });
 
   test('continuing reading clears shelved/abandoned back to follow progress',

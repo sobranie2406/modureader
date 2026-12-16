@@ -420,11 +420,8 @@ class BookDao extends BaseDao {
       int bookId, ManualReadingStatus status) {
     return update(
       table,
-      {
-        'manual_reading_status': status.name,
-        'update_time': DateTime.now().toIso8601String(),
-      },
-      where: 'id = ?',
+      {'manual_reading_status': status.name},
+      where: 'id = ? AND is_deleted = 0',
       whereArgs: [bookId],
     );
   }
