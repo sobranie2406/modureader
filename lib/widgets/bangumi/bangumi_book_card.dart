@@ -285,12 +285,12 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
 
   /// Runs a personal write with its own busy/error state, separate from the
   /// public-info actions so a failed write never clears the cached details.
-  Future<void> _mineWrite(
-      Future<void> Function(BangumiApi api, String token, bool Function() valid)
-          action) async {
+  Future<void> _mineWrite(Map<String, dynamic> payload, {required bool create}) async {
     final id = BangumiData.bookId(_data);
+    final before = _mineEpoch;
     final token = await bangumiWriteToken();
-    if (id == null || token.isEmpty || _mineBusy) return;
+    if (!mounted || before != _mineEpoch || id == null || token.isEmpty || _mineBusy) return;
+    var submitted = false;
     final epoch = ++_mineEpoch;
     setState(() {
       _mineBusy = true;
@@ -307,16 +307,27 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
       api = widget.apiFactory?.call() ?? await createBangumiApi();
       if (!current()) return;
       _mineApi = api;
-      await action(api, token, current);
-    } on BangumiException catch (e) {
+      await api.saveCollection(id, token, payload, create: create);
+      if (!current()) return;
+      submitted = true;
+      final fresh = await api.myCollection(id, token);
+      if (!current()) return;
+      setState(() {
+        _mine = fresh;
+        _mineLoaded = true;
+      });
+    } on Exception catch (error) {
       if (mounted && epoch == _mineEpoch) {
-        setState(() => _mineError = bangumiPersonalError(context, e));
-      }
-    } on Exception {
-      if (mounted && epoch == _mineEpoch) {
-        setState(() => _mineError = ModuStrings.text(context,
-            '保存到 Bangumi 失败，原有内容未改变，请稍后重试。',
-            'Saving to Bangumi failed; nothing was changed. Try again later.'));
+        setState(() {
+          if (submitted) {
+            _mineLoaded = false;
+            _mineError = ModuStrings.text(context,
+                '收藏修改已提交，刷新失败。请刷新收藏状态，无需重复提交。',
+                'Collection changes submitted. Refresh the status to verify.');
+          } else {
+            _mineError = bangumiPersonalError(context, error);
+          }
+        });
       }
     } finally {
       api?.close();
@@ -332,27 +343,15 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
     final token = await bangumiWriteToken();
     if (token.isEmpty || !mounted) return;
     final info = BangumiData.content(_data, 'info');
+    final before = _mineEpoch;
     final draft = await showBangumiCollectionEditor(
       context,
       info: info,
       mine: _mine,
       readingPercentage: widget.book.readingPercentage,
     );
-    if (draft == null || !mounted) return;
-    await _mineWrite((api, token, valid) async {
-      final id = BangumiData.bookId(_data);
-      if (id == null) return;
-      await api.saveCollection(id, token, draft.payload,
-          create: draft.create);
-      final fresh = await api.myCollection(id, token);
-      if (valid()) {
-        setState(() {
-          _mine = fresh;
-          _mineLoaded = true;
-          _mineError = null;
-        });
-      }
-    });
+    if (draft == null || !mounted || before != _mineEpoch) return;
+    await _mineWrite(draft.payload, create: draft.create);
   }
 
   /// Maps the local reading percentage onto Bangumi's chapter/volume progress.
@@ -389,6 +388,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
         ModuStrings.text(context, '第 ${payload['vol_status']} 册',
             'volume ${payload['vol_status']}'),
     ];
+    final before = _mineEpoch;
     final confirmed = await confirmBangumi(
       context,
       ModuStrings.text(context, '同步本地阅读进度到 Bangumi？',
@@ -398,20 +398,8 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
           '本地阅读进度 ${(pct * 100).round()}%，将写入 Bangumi：${parts.join('、')}。这是按百分比与总话数/册数换算的估算值，会立即保存到你的 Bangumi 账号。',
           'Local progress ${(pct * 100).round()}% will be written to Bangumi as ${parts.join(', ')}. This is an estimate from the percentage and totals and is saved to your Bangumi account right away.')),
     );
-    if (!confirmed || !mounted) return;
-    await _mineWrite((api, token, valid) async {
-      final id = BangumiData.bookId(_data);
-      if (id == null) return;
-      await api.saveCollection(id, token, payload, create: false);
-      final fresh = await api.myCollection(id, token);
-      if (valid()) {
-        setState(() {
-          _mine = fresh;
-          _mineLoaded = true;
-          _mineError = null;
-        });
-      }
-    });
+    if (!confirmed || !mounted || before != _mineEpoch) return;
+    await _mineWrite(payload, create: false);
   }
 
   Future<void> _refresh() => _network((api, valid) async {
@@ -546,17 +534,18 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
         if (!_mineBusy && _loaded) ...[
           const SizedBox(height: 4),
           Wrap(spacing: 8, children: [
-            TextButton.icon(
-              key: const ValueKey('bangumi-mine-edit'),
-              onPressed: _editMine,
-              icon: Icon(
-                  mine == null ? Icons.bookmark_add_outlined : Icons.edit_outlined,
-                  size: 18),
-              label: Text(mine == null
-                  ? ModuStrings.text(context, '加入我的收藏', 'Add to my collection')
-                  : ModuStrings.text(context, '编辑我的收藏', 'Edit my collection')),
-            ),
-            if (mine != null &&
+            if (_mineLoaded && (mine != null || _mineError == null))
+              TextButton.icon(
+                key: const ValueKey('bangumi-mine-edit'),
+                onPressed: _editMine,
+                icon: Icon(
+                    mine == null ? Icons.bookmark_add_outlined : Icons.edit_outlined,
+                    size: 18),
+                label: Text(mine == null
+                    ? ModuStrings.text(context, '加入我的收藏', 'Add to my collection')
+                    : ModuStrings.text(context, '编辑我的收藏', 'Edit my collection')),
+              ),
+            if (_mineLoaded && mine != null &&
                 (info['eps'] is int || info['volumes'] is int) &&
                 widget.book.readingPercentage > 0)
               TextButton.icon(
@@ -640,7 +629,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
                       ValueKey('bangumi-episodes-${BangumiData.revision(_data)}'),
                   subjectId: id,
                   apiFactory: widget.apiFactory,
-                  enabled: _mine != null,
+                  enabled: _mineLoaded && _mine != null,
                 ),
               ],
               const Divider(height: 32),

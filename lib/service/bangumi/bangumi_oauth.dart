@@ -60,7 +60,13 @@ class BangumiOAuthConfig {
   /// callback are accepted; every other scheme or host is rejected.
   static bool validRedirect(String raw) {
     final uri = Uri.tryParse(raw.trim());
-    if (uri == null || uri.host.isEmpty) return false;
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.hasQuery) {
+      return false;
+    }
     if (uri.scheme == 'http') {
       return uri.host == 'localhost' ||
           uri.host == '127.0.0.1' ||
@@ -69,6 +75,7 @@ class BangumiOAuthConfig {
     if (uri.scheme == 'https') return true;
     return uri.scheme == callbackScheme &&
         uri.host == callbackHost &&
+        !uri.hasPort &&
         uri.path == callbackPath;
   }
 
@@ -113,9 +120,8 @@ class BangumiOAuthTokens {
       expiresIn: expires is num && expires.isFinite && expires > 0
           ? expires.toInt()
           : 0,
-      userId: userId is num && userId.isFinite && userId > 0
-          ? userId.toInt()
-          : 0,
+      userId:
+          userId is num && userId.isFinite && userId > 0 ? userId.toInt() : 0,
     );
   }
 
@@ -174,7 +180,8 @@ class BangumiOAuth {
           'User-Agent': userAgent,
         })
         ..bodyFields = form;
-      final response = await _client.send(request).timeout(const Duration(seconds: 20));
+      final response =
+          await _client.send(request).timeout(const Duration(seconds: 20));
       final status = response.statusCode;
       final bytes = await response.stream.toBytes();
       if (bytes.length > 64 * 1024) {
@@ -379,25 +386,52 @@ class BangumiOAuthCallback {
   final String code, state;
 }
 
-/// Parses a `modu://bangumi/callback?code=...&state=...` deep link. Returns
-/// null for any other URI, so unrelated app links are never consumed.
-BangumiOAuthCallback? parseBangumiOAuthCallback(String raw) {
-  if (raw.isEmpty || raw.length > 4096) return null;
-  final uri = Uri.tryParse(raw.trim());
-  if (uri == null) return null;
-  if (uri.scheme != BangumiOAuthConfig.callbackScheme ||
-      uri.host != BangumiOAuthConfig.callbackHost ||
-      uri.path != BangumiOAuthConfig.callbackPath) {
+/// A pasted callback must match the registered redirect just like a deep link.
+BangumiOAuthCallback? parseBangumiOAuthCallback(String raw,
+    {String redirectUri = BangumiOAuthConfig.callbackUri}) {
+  if (raw.isEmpty ||
+      raw.length > 4096 ||
+      !BangumiOAuthConfig.validRedirect(redirectUri)) {
     return null;
   }
-  final code = uri.queryParameters['code'] ?? '';
-  final state = uri.queryParameters['state'] ?? '';
-  final error = uri.queryParameters['error'] ?? '';
-  if (error.isNotEmpty) return null;
-  if (code.isEmpty || code.length > 512 || RegExp(r'\s').hasMatch(code)) {
+  final uri = Uri.tryParse(raw.trim());
+  final expected = Uri.parse(redirectUri.trim());
+  if (uri == null ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasFragment ||
+      uri.scheme != expected.scheme ||
+      uri.authority != expected.authority ||
+      uri.path != expected.path) {
+    return null;
+  }
+  final Map<String, List<String>> query;
+  try {
+    query = uri.queryParametersAll;
+  } on FormatException {
+    return null;
+  }
+  if (query.containsKey('error') ||
+      query['code']?.length != 1 ||
+      query['state']?.length != 1) {
+    return null;
+  }
+  final code = query['code']!.single;
+  final state = query['state']!.single;
+  if (code.isEmpty ||
+      code.length > 512 ||
+      RegExp(r'\s').hasMatch(code) ||
+      state.isEmpty) {
     return null;
   }
   return BangumiOAuthCallback(code: code, state: state);
+}
+
+/// Consume before any network I/O so two callback paths cannot reuse a login.
+Future<void> consumeBangumiOAuthState(String state) async {
+  if (state.isEmpty || state != Prefs().bangumiOAuthPendingState) {
+    throw const BangumiException('oauthDenied');
+  }
+  await Prefs().saveBangumiOAuthPendingState('');
 }
 
 /// The OAuth application configuration: the compile-time built-in values when
@@ -432,6 +466,10 @@ Future<String> bangumiWriteToken() async {
   final oauth = BangumiOAuth(userAgent: await currentBangumiUserAgent());
   try {
     final tokens = await oauth.refresh(config, refresh);
+    if (prefs.bangumiOAuthAccessToken != access ||
+        prefs.bangumiOAuthRefreshToken != refresh) {
+      return '';
+    }
     await prefs.saveBangumiOAuthTokens(
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken.isEmpty ? refresh : tokens.refreshToken,
@@ -441,6 +479,8 @@ Future<String> bangumiWriteToken() async {
       user: prefs.bangumiOAuthUser,
     );
     return tokens.accessToken;
+  } on StateError {
+    return '';
   } on BangumiException {
     // Refresh failed (expired/revoked): keep the old token so the API call
     // surfaces `unauthorized` and the UI asks the user to sign in again.

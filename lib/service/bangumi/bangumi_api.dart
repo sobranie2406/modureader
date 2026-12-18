@@ -955,6 +955,8 @@ class BangumiApi {
             'GET',
             endpoints.apiUri('/v0/users/-/collections/$subjectId/episodes', {
               'limit': '$limit',
+              // Match the regular episodes requested by the paged panel.
+              'episode_type': '0',
               'offset': '$offset',
             }),
             token),

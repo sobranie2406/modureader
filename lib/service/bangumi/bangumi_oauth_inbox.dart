@@ -17,7 +17,7 @@ class BangumiOAuthCallbackInbox {
   BangumiApi Function()? apiFactory;
 
   Future<void> Function(String message)? _handler;
-  String? _pending;
+  BangumiOAuthCallback? _pending;
   bool _running = false;
   String? _message;
 
@@ -26,49 +26,32 @@ class BangumiOAuthCallbackInbox {
 
   /// Accepts a deep link. Unrelated links are ignored.
   void add(String raw) {
-    if (parseBangumiOAuthCallback(raw) == null) return;
-    _pending = raw;
-    unawaited(_drain());
+    final callback = parseBangumiOAuthCallback(raw);
+    if (callback == null) return;
+    _pending = callback;
+    unawaited(processPending());
   }
 
   /// Registers an observer that is notified after every completed exchange.
   void attach(Future<void> Function(String message) handler) {
     _handler = handler;
-    unawaited(_drain());
+    unawaited(processPending());
   }
 
   void detach() => _handler = null;
 
-  /// Exchanges a stored callback link for tokens. Returns true when the
-  /// account is now signed in.
-  Future<bool> completePending() async {
-    final raw = _pending;
-    if (raw == null) return false;
-    final callback = parseBangumiOAuthCallback(raw);
-    if (callback == null) {
-      _pending = null;
-      return false;
-    }
-    final expected = Prefs().bangumiOAuthPendingState;
-    if (expected.isEmpty || callback.state != expected) {
-      _pending = null;
-      await Prefs().saveBangumiOAuthPendingState('');
-      _message =
-          'The Bangumi authorization state did not match. Please retry the sign-in.';
-      return false;
-    }
+  Future<String> _exchange(BangumiOAuthCallback callback) async {
     final config = currentBangumiOAuthConfig();
-    if (!config.configured) {
-      _pending = null;
-      await Prefs().saveBangumiOAuthPendingState('');
-      _message =
-          'The Bangumi OAuth application is not configured. Check the settings.';
-      return false;
+    if (!config.configured ||
+        config.redirectUri != BangumiOAuthConfig.callbackUri) {
+      return 'The Bangumi OAuth application is not configured for deep links.';
     }
+    await consumeBangumiOAuthState(callback.state);
     final oauth = oauthFactory?.call() ??
         BangumiOAuth(userAgent: await currentBangumiUserAgent());
     try {
-      final tokens = await oauth.exchangeCode(config, callback.code, callback.state);
+      final tokens =
+          await oauth.exchangeCode(config, callback.code, callback.state);
       final api = apiFactory?.call() ??
           BangumiApi(
             userAgent: await currentBangumiUserAgent(),
@@ -90,39 +73,38 @@ class BangumiOAuthCallbackInbox {
               : 0,
           user: '${me['nickname']} (@${me['username']})',
         );
-        _message =
-            'Signed in to Bangumi as ${me['nickname']} (@${me['username']}).';
+        return 'Signed in to Bangumi as ${me['nickname']} (@${me['username']}).';
       } finally {
         api.close();
       }
-      _pending = null;
-      await Prefs().saveBangumiOAuthPendingState('');
-      return true;
-    } on BangumiException {
-      _pending = null;
-      await Prefs().saveBangumiOAuthPendingState('');
-      _message =
-          'Could not complete the Bangumi sign-in. Please retry the sign-in.';
-      return false;
     } finally {
       oauth.close();
     }
   }
 
-  Future<void> _drain() async {
-    if (_running) return;
+  /// The OS can send the same cold link through both the stream and initial link.
+  Future<void> processPending() async {
+    if (!Prefs.isReady || _running) return;
     _running = true;
     try {
       while (_pending != null) {
-        final raw = _pending!;
+        final callback = _pending!;
         _pending = null;
-        _pending = raw;
-        await completePending();
-        final handler = _handler;
-        if (handler != null && _message != null) {
-          await handler(_message!);
+        final expected = Prefs().bangumiOAuthPendingState;
+        if (expected.isEmpty) continue;
+        try {
+          if (callback.state != expected) {
+            await Prefs().saveBangumiOAuthPendingState('');
+            _message =
+                'The Bangumi authorization state did not match. Please retry the sign-in.';
+          } else {
+            _message = await _exchange(callback);
+          }
+        } catch (_) {
+          _message =
+              'Could not complete the Bangumi sign-in. Please retry the sign-in.';
         }
-        if (identical(_pending, raw)) _pending = null;
+        await _handler?.call(_message!);
       }
     } finally {
       _running = false;

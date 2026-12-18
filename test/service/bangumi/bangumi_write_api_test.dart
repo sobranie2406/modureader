@@ -211,7 +211,7 @@ void main() {
     await api.setEpisodeStates(302, _token, [7, 8], 2);
     expect(seen, [
       'GET https://api.bgm.tv/v0/episodes?subject_id=302&type=0&limit=100&offset=0',
-      'GET https://api.bgm.tv/v0/users/-/collections/302/episodes?limit=100&offset=0',
+      'GET https://api.bgm.tv/v0/users/-/collections/302/episodes?limit=100&episode_type=0&offset=0',
       'PUT https://api.bgm.tv/v0/users/-/collections/-/episodes/7',
       'PATCH https://api.bgm.tv/v0/users/-/collections/302/episodes',
     ]);
@@ -483,6 +483,14 @@ void main() {
       expect(parseBangumiOAuthCallback('modu://bangumi/callback?code=a%20b'),
           isNull);
       expect(parseBangumiOAuthCallback(''), isNull);
+      for (final query in ['code=test', 'code=test&state=', 'code=%FF&state=s', 'code=test&state=a&state=b',
+        'code=one&code=two&state=s', 'code=test&state=a#error']) {
+        expect(parseBangumiOAuthCallback('modu://bangumi/callback?$query'), isNull);
+      }
+      const redirect = 'https://example.com/callback';
+      expect(parseBangumiOAuthCallback('$redirect?code=c&state=s', redirectUri: redirect)?.code, 'c');
+      expect(parseBangumiOAuthCallback('https://other.example/callback?code=c&state=s',
+          redirectUri: redirect), isNull);
     });
 
     test('loopback server accepts the matching state and rejects a mismatch', () async {

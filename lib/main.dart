@@ -140,6 +140,7 @@ Future<void> main(List<String> arguments) async {
     }
   });
   await Prefs().initPrefs();
+  unawaited(bangumiOAuthInbox.processPending());
   // A Bangumi OAuth callback can start the app cold. The link carries the
   // code and state, and the state was stored before the browser opened, so the
   // exchange can run without any page being open.

@@ -10,12 +10,19 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class BangumiSecureStore {
   BangumiSecureStore._();
 
-  static FlutterSecureStorage storage = const FlutterSecureStorage();
+  // The ad-hoc macOS build has no signed data protection access group.
+  static FlutterSecureStorage storage = const FlutterSecureStorage(
+    mOptions: MacOsOptions(
+      accountName: 'com.modu.reader.bangumi',
+      usesDataProtectionKeychain: false,
+    ),
+  );
 
   /// Flutter widget/unit tests do not register platform plugins; the secure
   /// store calls would never complete there. Tests that exercise the secure
   /// path inject a mock through [storage] and set this to true.
-  static bool enabled = !Platform.environment.containsKey('FLUTTER_TEST');
+  static bool enabled = Platform.operatingSystem != 'ohos' &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
 
   static Future<String?> read(String key) async {
     if (!enabled) return null;
@@ -26,23 +33,16 @@ class BangumiSecureStore {
     }
   }
 
-  static Future<bool> write(String key, String value) async {
-    if (!enabled) return false;
+  // A transient storage error must not silently switch accounts on restart.
+  static Future<void> save(String key, String value) async {
     try {
-      await storage.write(key: key, value: value);
-      return true;
+      if (value.isEmpty) {
+        await storage.delete(key: key);
+      } else {
+        await storage.write(key: key, value: value);
+      }
     } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<bool> delete(String key) async {
-    if (!enabled) return false;
-    try {
-      await storage.delete(key: key);
-      return true;
-    } catch (_) {
-      return false;
+      throw StateError('Could not update the Bangumi credential');
     }
   }
 }

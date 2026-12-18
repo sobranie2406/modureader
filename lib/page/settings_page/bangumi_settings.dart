@@ -34,7 +34,6 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
   String? _endpointMessage;
   String? _oauthMessage;
   bool _oauthBusy = false;
-  String? _pendingOAuthState;
 
   @override
   void initState() {
@@ -42,7 +41,6 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     _apiBase.text = Prefs().bangumiApiBase;
     _nextBase.text = Prefs().bangumiNextBase;
     _coverBase.text = Prefs().bangumiCoverBase;
-    _pendingOAuthState = Prefs().bangumiOAuthPendingState;
     // A deep-link callback can finish the sign-in while this page is open.
     bangumiOAuthInbox.attach(_onDeepLinkCallback);
   }
@@ -51,7 +49,6 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     if (!mounted) return;
     setState(() {
       _oauthMessage = message;
-      _pendingOAuthState = Prefs().bangumiOAuthPendingState;
     });
   }
 
@@ -113,6 +110,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
       _tokenMessage = null;
     });
     try {
+      await Prefs().saveBangumiOAuthPendingState('');
       await Prefs().saveBangumiAccessToken(value);
       // A personal token replaces an OAuth session so it actually takes effect.
       if (Prefs().bangumiOAuthAccessToken.isNotEmpty) {
@@ -198,6 +196,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
 
   Future<void> _finishOAuth(BangumiOAuth oauth, BangumiOAuthConfig config,
       String code, String state) async {
+    await consumeBangumiOAuthState(state);
     final tokens = await oauth.exchangeCode(config, code, state);
     BangumiApi? api;
     try {
@@ -219,7 +218,6 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
               context,
               '已登录 Bangumi：${me['nickname']} (@${me['username']})',
               'Signed in to Bangumi as ${me['nickname']} (@${me['username']})');
-          _pendingOAuthState = null;
         });
         _oauthManual.clear();
       }
@@ -246,7 +244,6 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     try {
       oauth = BangumiOAuth(userAgent: await currentBangumiUserAgent());
       final state = bangumiOAuthState();
-      _pendingOAuthState = state;
       // The state is persisted so a callback that arrives as a cold start
       // (custom scheme) can still be verified.
       await Prefs().saveBangumiOAuthPendingState(state);
@@ -261,14 +258,18 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
         if (mounted) {
           setState(() => _oauthMessage = ModuStrings.text(
               context,
-              '请在浏览器中完成授权，然后把回调地址或授权码粘贴到下方并点“完成授权”。',
-              'Finish in the browser, then paste the callback URL or code below and choose Complete authorization.'));
+              '请在浏览器中完成授权，然后把完整回调地址粘贴到下方并点“完成授权”。',
+              'Finish in the browser, then paste the full callback URL below and choose Complete authorization.'));
         }
         return;
       }
       final code = await server.waitForCode(state);
       await _finishOAuth(oauth, config, code, state);
-      await Prefs().saveBangumiOAuthPendingState('');
+    } on StateError {
+      if (mounted) {
+        setState(() => _oauthMessage = ModuStrings.text(context,
+            '无法保存授权信息，请重试。', 'Could not save sign-in details. Please retry.'));
+      }
     } on BangumiException catch (e) {
       await Prefs().saveBangumiOAuthPendingState('');
       if (mounted) setState(() => _oauthMessage = bangumiError(context, e));
@@ -290,23 +291,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     final raw = _oauthManual.text.trim();
     if (raw.isEmpty) {
       setState(() => _oauthMessage = ModuStrings.text(
-          context, '请先粘贴回调地址或授权码。', 'Paste the callback URL or code first.'));
-      return;
-    }
-    var code = raw;
-    var state = _pendingOAuthState ?? Prefs().bangumiOAuthPendingState;
-    if (raw.startsWith('http') || raw.contains('code=')) {
-      final uri = Uri.tryParse(raw);
-      if (uri != null) {
-        code = uri.queryParameters['code'] ?? '';
-        final parsedState = uri.queryParameters['state'];
-        if (parsedState != null && parsedState.isNotEmpty) state = parsedState;
-      }
-    }
-    if (code.isEmpty || code.length > 512 || RegExp(r'\s').hasMatch(code)) {
-      setState(() => _oauthMessage = ModuStrings.text(
-          context, '回调地址或授权码格式不正确。',
-          'The callback URL or authorization code is invalid.'));
+          context, '请先粘贴完整回调地址。', 'Paste the full callback URL first.'));
       return;
     }
     final config = _oauthConfig();
@@ -316,19 +301,23 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
           'OAuth is not configured in this build.'));
       return;
     }
+    final callback = parseBangumiOAuthCallback(raw, redirectUri: config.redirectUri);
+    if (callback == null || callback.state != Prefs().bangumiOAuthPendingState) {
+      setState(() => _oauthMessage = ModuStrings.text(context,
+          '回调地址无效或授权已过期，请重新登录。',
+          'Invalid or expired callback URL. Please sign in again.'));
+      return;
+    }
     setState(() {
       _oauthBusy = true;
       _oauthMessage = null;
     });
     final oauth = BangumiOAuth(userAgent: await currentBangumiUserAgent());
     try {
-      await _finishOAuth(oauth, config, code, state);
-      await Prefs().saveBangumiOAuthPendingState('');
+      await _finishOAuth(oauth, config, callback.code, callback.state);
     } on BangumiException catch (e) {
-      await Prefs().saveBangumiOAuthPendingState('');
       if (mounted) setState(() => _oauthMessage = bangumiError(context, e));
-    } on Exception {
-      await Prefs().saveBangumiOAuthPendingState('');
+    } catch (_) {
       if (mounted) {
         setState(() => _oauthMessage = ModuStrings.text(context,
             'OAuth 登录失败，请稍后重试。', 'OAuth sign-in failed. Try again later.'));
@@ -341,13 +330,13 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
 
   Future<void> _oauthLogout() async {
     try {
+      await Prefs().saveBangumiOAuthPendingState('');
       await Prefs().saveBangumiOAuthTokens(
           accessToken: '', refreshToken: '', expiresAt: 0, user: '');
       if (mounted) {
         setState(() {
           _oauthMessage = ModuStrings.text(
               context, '已退出 Bangumi 登录。', 'Signed out of Bangumi.');
-          _pendingOAuthState = null;
         });
       }
     } catch (_) {
@@ -708,7 +697,7 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                         autocorrect: false,
                         decoration: InputDecoration(
                           labelText: ModuStrings.text(context,
-                              '手动粘贴回调地址或授权码', 'Paste callback URL or code'),
+                              '手动粘贴完整回调地址', 'Paste full callback URL'),
                         ),
                       ),
                       Align(

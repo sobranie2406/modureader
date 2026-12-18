@@ -230,24 +230,18 @@ class Prefs extends ChangeNotifier {
   String _bangumiAccessToken = '';
   String get bangumiAccessToken => _bangumiAccessToken;
 
+  Future<void> _saveBangumiSecret(String key, String value) async {
+    final secure = BangumiSecureStore.enabled;
+    if (secure) await BangumiSecureStore.save(key, value);
+    final saved = secure || value.isEmpty
+        ? await prefs.remove(key)
+        : await prefs.setString(key, value);
+    if (!saved) throw StateError('Could not update the Bangumi credential');
+  }
+
   Future<void> saveBangumiAccessToken(String? token) async {
     final value = (token ?? '').trim();
-    var saved = true;
-    if (value.isEmpty) {
-      await BangumiSecureStore.delete(bangumiAccessTokenKey);
-      saved = await prefs.remove('bangumiAccessToken');
-    } else {
-      final secure = await BangumiSecureStore.write(
-          bangumiAccessTokenKey, value);
-      if (secure) {
-        saved = await prefs.remove('bangumiAccessToken');
-      } else {
-        saved = await prefs.setString('bangumiAccessToken', value);
-      }
-    }
-    if (!saved) {
-      throw StateError('Could not save Bangumi access token');
-    }
+    await _saveBangumiSecret(bangumiAccessTokenKey, value);
     _bangumiAccessToken = value;
     notifyListeners();
   }
@@ -302,14 +296,22 @@ class Prefs extends ChangeNotifier {
 
   /// The state of an in-flight authorization. It is kept across restarts so a
   /// cold-started mobile deep link can still be verified against it.
-  String get bangumiOAuthPendingState =>
-      (prefs.getString(bangumiOAuthPendingStateKey) ?? '').trim();
+  String get bangumiOAuthPendingState {
+    final stored = prefs.getString(bangumiOAuthPendingStateKey) ?? '';
+    final split = stored.indexOf(':');
+    if (split <= 0) return '';
+    final expires = int.tryParse(stored.substring(0, split)) ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch >= expires) return '';
+    return stored.substring(split + 1);
+  }
 
   Future<void> saveBangumiOAuthPendingState(String state) async {
     final value = state.trim();
+    final expires = DateTime.now().add(const Duration(minutes: 5));
     final ok = value.isEmpty
         ? await prefs.remove(bangumiOAuthPendingStateKey)
-        : await prefs.setString(bangumiOAuthPendingStateKey, value);
+        : await prefs.setString(bangumiOAuthPendingStateKey,
+            '${expires.millisecondsSinceEpoch}:$value');
     if (!ok) throw StateError('Could not save the pending OAuth state');
     notifyListeners();
   }
@@ -325,18 +327,8 @@ class Prefs extends ChangeNotifier {
     final okUri = uri.isEmpty
         ? await prefs.remove(bangumiOAuthRedirectKey)
         : await prefs.setString(bangumiOAuthRedirectKey, uri);
-    var okSecret = true;
-    if (secret.isEmpty) {
-      await BangumiSecureStore.delete(bangumiOAuthClientSecretKey);
-      okSecret = await prefs.remove(bangumiOAuthClientSecretKey);
-    } else {
-      final secure = await BangumiSecureStore.write(
-          bangumiOAuthClientSecretKey, secret);
-      okSecret = secure
-          ? await prefs.remove(bangumiOAuthClientSecretKey)
-          : await prefs.setString(bangumiOAuthClientSecretKey, secret);
-    }
-    if (!okId || !okUri || !okSecret) {
+    await _saveBangumiSecret(bangumiOAuthClientSecretKey, secret);
+    if (!okId || !okUri) {
       throw StateError('Could not save Bangumi OAuth settings');
     }
     _bangumiOAuthSecret = secret;
@@ -350,33 +342,15 @@ class Prefs extends ChangeNotifier {
       required String user}) async {
     final access = accessToken.trim();
     final refresh = (refreshToken ?? '').trim();
-    var ok = true;
-    if (access.isEmpty) {
-      await BangumiSecureStore.delete(bangumiOAuthAccessKey);
-      ok = await prefs.remove(bangumiOAuthAccessKey);
-    } else {
-      final secure = await BangumiSecureStore.write(bangumiOAuthAccessKey, access);
-      ok = secure
-          ? await prefs.remove(bangumiOAuthAccessKey)
-          : await prefs.setString(bangumiOAuthAccessKey, access);
-    }
-    if (refresh.isEmpty) {
-      await BangumiSecureStore.delete(bangumiOAuthRefreshKey);
-      ok = ok && await prefs.remove(bangumiOAuthRefreshKey);
-    } else {
-      final secure = await BangumiSecureStore.write(bangumiOAuthRefreshKey, refresh);
-      ok = ok &&
-          (secure
-              ? await prefs.remove(bangumiOAuthRefreshKey)
-              : await prefs.setString(bangumiOAuthRefreshKey, refresh));
-    }
+    await _saveBangumiSecret(bangumiOAuthAccessKey, access);
+    await _saveBangumiSecret(bangumiOAuthRefreshKey, refresh);
     final okExpires = expiresAt > 0
         ? await prefs.setInt(bangumiOAuthExpiresKey, expiresAt)
         : await prefs.remove(bangumiOAuthExpiresKey);
     final okUser = user.trim().isEmpty
         ? await prefs.remove(bangumiOAuthUserKey)
         : await prefs.setString(bangumiOAuthUserKey, user.trim());
-    if (!ok || !okExpires || !okUser) {
+    if (!okExpires || !okUser) {
       throw StateError('Could not save Bangumi OAuth tokens');
     }
     _bangumiOAuthAccess = access;

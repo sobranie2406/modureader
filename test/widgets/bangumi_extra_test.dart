@@ -13,6 +13,7 @@ import 'package:modu_reader/service/bangumi/bangumi_store.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_book_card.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_collection_editor.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_collections_page.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_episodes_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _token = 'example-secret-pat-123456';
@@ -59,6 +60,10 @@ class FakeApi extends BangumiApi {
   final List<bool> creates = [];
   int collectionCalls = 0;
   bool failSave = false;
+  bool failCollectionRead = false;
+  bool failEpisodeRead = false;
+  int episodeCount = 0;
+  final stateOffsets = <int>[];
   int reviewsCalls = 0;
   bool failReviews = false;
   final reviewItems = [
@@ -85,6 +90,7 @@ class FakeApi extends BangumiApi {
   @override
   Future<Map<String, dynamic>?> myCollection(int subjectId, String token) async {
     collectionCalls++;
+    if (failCollectionRead) throw const BangumiException('network');
     return mine == null ? null : {...mine!, 'subject_id': subjectId};
   }
 
@@ -137,8 +143,19 @@ class FakeApi extends BangumiApi {
 
   @override
   Future<BangumiEpisodePage> episodes(int subjectId,
-      {int type = 0, int offset = 0, int limit = 100}) async =>
-      BangumiEpisodePage(
+      {int type = 0, int offset = 0, int limit = 100}) async {
+    if (episodeCount > 0) {
+      final end = (offset + limit).clamp(0, episodeCount);
+      return BangumiEpisodePage(
+        items: [
+          for (var i = offset; i < end; i++) {'id': i + 1, 'name': 'Chapter', 'sort': i + 1},
+        ],
+        total: episodeCount,
+        nextOffset: end,
+        hasMore: end < episodeCount,
+      );
+    }
+    return BangumiEpisodePage(
         items: [
           {'id': 7, 'subject_id': 1001, 'type': 0, 'sort': 1, 'ep': 1, 'name': 'First', 'name_cn': '第一话'},
           {'id': 8, 'subject_id': 1001, 'type': 0, 'sort': 2, 'ep': 2, 'name': 'Second', 'name_cn': '第二话'},
@@ -148,10 +165,14 @@ class FakeApi extends BangumiApi {
         hasMore: false,
       );
 
+  }
+
   @override
   Future<Map<int, int>> myEpisodeStates(int subjectId, String accessToken,
       {int offset = 0, int limit = 100}) async {
     episodeStateCalls++;
+    stateOffsets.add(offset);
+    if (failEpisodeRead) throw const BangumiException('network');
     return {...episodeStates};
   }
 
@@ -400,6 +421,131 @@ void main() {
     expect(find.text('系列'), findsAtLeastNWidgets(1));
     expect(find.textContaining('Author'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
+  });
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    final button = find.byKey(ValueKey(key));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> episodesPanel(WidgetTester tester, FakeApi api,
+      {bool enabled = true}) async {
+    await size(tester);
+    await tester.pumpWidget(app(Scaffold(
+      body: SingleChildScrollView(
+        child: BangumiEpisodesPanel(
+            subjectId: 1001, apiFactory: () => api, enabled: enabled),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'bangumi-episodes-toggle');
+  }
+
+  testWidgets('bulk marking uses exactly the visible page and the same state offset',
+      (tester) async {
+    final api = FakeApi()..episodeCount = 80;
+    await episodesPanel(tester, api);
+    for (final start in [1, 51]) {
+      final visible = [
+        for (var id = 1; id <= 80; id++)
+          if (find.byKey(ValueKey('bangumi-episode-$id-2'), skipOffstage: false)
+              .evaluate().isNotEmpty) id,
+      ];
+      expect(visible, List.generate(start == 1 ? 50 : 30, (i) => i + start));
+      await tapKey(tester, 'bangumi-episodes-all-done');
+      expect(find.textContaining('All ${visible.length} episodes on this page'), findsOneWidget);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(api.episodeBulkWrites.last['ids'], visible);
+      await tapKey(tester, start == 1 ? 'bangumi-episodes-next' : 'bangumi-episodes-prev');
+    }
+    expect(api.stateOffsets, [0, 0, 50, 50, 0]);
+    expect(find.byKey(const ValueKey('bangumi-episode-1-2')), findsOneWidget);
+    expect(api.episodeBulkWrites, hasLength(2));
+  });
+
+  testWidgets('uncollected subjects cannot mark individual or bulk states',
+      (tester) async {
+    final api = FakeApi();
+    await episodesPanel(tester, api, enabled: false);
+    expect(find.textContaining('Add this entry'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bangumi-episode-7-2')), findsNothing);
+    expect(find.byKey(const ValueKey('bangumi-episodes-all-done')), findsNothing);
+    expect(api.episodeStateCalls, 0);
+    expect(api.episodeBulkWrites, isEmpty);
+  });
+
+  for (final bulk in [true, false]) {
+    testWidgets('failed episode readback can be refreshed without resubmitting (bulk=$bulk)',
+        (tester) async {
+      final api = FakeApi();
+      await episodesPanel(tester, api);
+      api.failEpisodeRead = true;
+      await tapKey(tester, bulk ? 'bangumi-episodes-all-done' : 'bangumi-episode-7-2');
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Episode changes submitted'), findsOneWidget);
+      expect(api.episodeStates[7], 2);
+      api.failEpisodeRead = false;
+      await tapKey(tester, 'bangumi-episodes-refresh');
+      expect(find.textContaining('Episode changes submitted'), findsNothing);
+      expect(api.episodeBulkWrites.length + api.episodeWrites.length, 1);
+      expect(api.episodeStateCalls, 3);
+    });
+  }
+
+  testWidgets('collection readback failure offers refresh instead of a duplicate write',
+      (tester) async {
+    await size(tester);
+    final store = MemoryStore();
+    await store.bind(info());
+    final api = FakeApi();
+    await tester.pumpWidget(app(Scaffold(
+        body: SingleChildScrollView(child: BangumiBookCard(
+          book: Book.mock(),
+          store: store,
+          apiFactory: () => api,
+          onAdopt: ({String? description, Uint8List? cover}) async {},
+        )))));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'bangumi-mine-sync-progress');
+    api.failCollectionRead = true;
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Collection changes submitted'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bangumi-mine-edit')), findsNothing);
+    api.failCollectionRead = false;
+    await tapKey(tester, 'bangumi-mine-refresh');
+    expect(find.byKey(const ValueKey('bangumi-mine-edit')), findsOneWidget);
+    expect(api.saves, hasLength(1));
+  });
+
+  testWidgets('manual OAuth rejects codes, unrelated redirect URLs and wrong states',
+      (tester) async {
+    await size(tester);
+    BangumiOAuthBuiltin.debugOverride = const BangumiOAuthConfig(
+        clientId: 'builtin-client',
+        redirectUri: BangumiOAuthConfig.callbackUri,
+        tokenEndpoint: 'https://worker.example/oauth/token');
+    addTearDown(() => BangumiOAuthBuiltin.debugOverride = null);
+    await Prefs().saveBangumiOAuthPendingState('pending');
+    await tester.pumpWidget(app(const BangumiSettingsPage()));
+    await tester.pumpAndSettle();
+    for (final url in [
+      'bare-code',
+      'modu://bangumi/callback?code=c',
+      'modu://bangumi/callback?code=c&state=other',
+      'https://example.com/callback?code=c&state=pending',
+    ]) {
+      await tester.enterText(find.byKey(const ValueKey('bangumi-oauth-manual')), url);
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'bangumi-oauth-complete');
+      expect(find.textContaining('Invalid or expired callback'), findsOneWidget);
+      expect(Prefs().bangumiOAuthPendingState, 'pending');
+      expect(Prefs().bangumiSignedIn, isFalse);
+    }
   });
 
   testWidgets('episode states load on demand and one episode can be marked',
