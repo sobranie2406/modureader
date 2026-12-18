@@ -20,13 +20,15 @@ class AndroidLinkAssociationsTest(unittest.TestCase):
     def test_view_accepts_only_local_files_and_explicit_reading_links(self):
         views = self.filters('VIEW')
         self.assertTrue(views)
+        modu_targets = []
         for f in views:
             schemes = {d.get(ANDROID + 'scheme') for d in f.findall('data')
                        if d.get(ANDROID + 'scheme')}
             if schemes == {'modu'}:
                 self.assertEqual(len(f.findall('data')), 1)
                 data = f.find('data')
-                self.assertEqual(data.get(ANDROID + 'host'), 'read')
+                modu_targets.append((data.get(ANDROID + 'host'),
+                                     data.get(ANDROID + 'path')))
                 self.assertIsNone(data.get(ANDROID + 'mimeType'))
                 self.assertIn('android.intent.category.BROWSABLE',
                               {c.get(ANDROID + 'name') for c in f.findall('category')})
@@ -39,6 +41,9 @@ class AndroidLinkAssociationsTest(unittest.TestCase):
             mime_types = {d.get(ANDROID + 'mimeType') for d in f.findall('data')
                           if d.get(ANDROID + 'mimeType')}
             self.assertIn(mime_types, ({'*/*'}, set()))
+        # The reading link and the Bangumi OAuth callback are the only
+        # explicit modu targets; both must remain BROWSABLE but limited.
+        self.assertCountEqual(modu_targets, [('read', None), ('bangumi', '/callback')])
         local_views = [f for f in views if any(d.get(ANDROID + 'scheme') == 'content'
                                              for d in f.findall('data'))]
         self.assertTrue(any(not any(d.get(ANDROID + 'mimeType') for d in f.findall('data'))

@@ -493,13 +493,16 @@ class NativeInstallerTest(unittest.TestCase):
         ns = '{http://schemas.android.com/apk/res/android}'
         filters = [f for f in manifest.findall('.//activity/intent-filter')
                    if any(d.get(ns + 'scheme') == 'modu' for d in f.findall('data'))]
-        self.assertEqual(len(filters), 1)
-        data = filters[0].findall('data')
-        self.assertEqual(len(data), 1)
-        self.assertEqual(data[0].get(ns + 'host'), 'read')
-        self.assertIsNone(data[0].get(ns + 'mimeType'))
-        self.assertTrue(any(c.get(ns + 'name') == 'android.intent.category.BROWSABLE'
-                            for c in filters[0].findall('category')))
+        targets = []
+        for f in filters:
+            data = f.findall('data')
+            self.assertEqual(len(data), 1)
+            self.assertEqual(data[0].get(ns + 'scheme'), 'modu')
+            self.assertIsNone(data[0].get(ns + 'mimeType'))
+            targets.append((data[0].get(ns + 'host'), data[0].get(ns + 'path')))
+            self.assertTrue(any(c.get(ns + 'name') == 'android.intent.category.BROWSABLE'
+                                for c in f.findall('category')))
+        self.assertCountEqual(targets, [('read', None), ('bangumi', '/callback')])
 
     def test_linux_link_entry_preserves_single_instance_delivery(self):
         root = Path(__file__).resolve().parents[1]
