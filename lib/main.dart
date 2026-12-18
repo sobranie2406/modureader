@@ -59,6 +59,7 @@ import 'package:heroine/heroine.dart';
 import 'package:provider/provider.dart' as provider;
 import 'package:window_manager/window_manager.dart';
 import 'package:app_links/app_links.dart';
+import 'package:modu_reader/service/bangumi/bangumi_oauth_inbox.dart';
 import 'package:modu_reader/service/notes/reading_link.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -78,6 +79,8 @@ Future<void> main(List<String> arguments) async {
   if (!AnxPlatform.isOhos && !Platform.isLinux) {
     AppLinks().stringLinkStream.listen((raw) {
       readingLinkInbox.add(raw);
+      // The Bangumi OAuth callback uses the app's own custom scheme.
+      bangumiOAuthInbox.add(raw);
       // Apple native callbacks stage security-scoped documents; Android/Harmony
       // use share_handler to resolve content providers before reaching Dart.
       if (Platform.isWindows) externalBookInbox.add([raw]);
@@ -101,6 +104,8 @@ Future<void> main(List<String> arguments) async {
   }
   for (final value in arguments) {
     readingLinkInbox.add(value);
+    // A cold start can carry the Bangumi OAuth callback on the command line.
+    bangumiOAuthInbox.add(value);
   }
   String diagnosticVersion = 'unknown';
   try {
@@ -135,6 +140,17 @@ Future<void> main(List<String> arguments) async {
     }
   });
   await Prefs().initPrefs();
+  // A Bangumi OAuth callback can start the app cold. The link carries the
+  // code and state, and the state was stored before the browser opened, so the
+  // exchange can run without any page being open.
+  if (!AnxPlatform.isOhos && !Platform.isLinux) {
+    try {
+      final cold = await AppLinks().getInitialLinkString();
+      if (cold != null && cold.isNotEmpty) bangumiOAuthInbox.add(cold);
+    } catch (_) {
+      // A missing platform implementation must not block the app start.
+    }
+  }
   if (AnxPlatform.isWindows) {
     final prefs = Prefs().prefs;
     final target = prefs.getString('pendingStorageMigration');

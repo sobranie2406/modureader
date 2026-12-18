@@ -9,6 +9,7 @@ import 'package:modu_reader/models/theme_preset.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'dart:core';
 import 'package:modu_reader/service/ocr/ocr_models.dart';
+import 'package:modu_reader/service/bangumi/bangumi_secure_store.dart';
 import 'package:modu_reader/service/remote_library/ftp_connection.dart';
 import 'package:modu_reader/service/sync/reading_sync_scheduler.dart';
 
@@ -122,6 +123,15 @@ const Set<String> _prefsImportSkipKeys = {
   'bangumiEnabled',
   // Personal access token: never imported, exported or synced.
   'bangumiAccessToken',
+  // OAuth application settings and tokens are device-local as well.
+  'bangumiOAuthClientId',
+  'bangumiOAuthClientSecret',
+  'bangumiOAuthRedirect',
+  'bangumiOAuthAccessToken',
+  'bangumiOAuthRefreshToken',
+  'bangumiOAuthExpiresAt',
+  'bangumiOAuthUser',
+  'bangumiOAuthPendingState',
   // User-supplied relay endpoints stay device-local; importing them could
   // silently route credentials to a server this device never confirmed.
   'bangumiApiBase',
@@ -180,6 +190,14 @@ const Set<String> _prefsExportSkipKeys = {
   'readerMenuOpacityPercent',
   'bangumiEnabled',
   'bangumiAccessToken',
+  'bangumiOAuthClientId',
+  'bangumiOAuthClientSecret',
+  'bangumiOAuthRedirect',
+  'bangumiOAuthAccessToken',
+  'bangumiOAuthRefreshToken',
+  'bangumiOAuthExpiresAt',
+  'bangumiOAuthUser',
+  'bangumiOAuthPendingState',
   'bangumiApiBase',
   'bangumiNextBase',
   'bangumiCoverBase',
@@ -206,17 +224,31 @@ class Prefs extends ChangeNotifier {
 
   /// Optional personal access token for reading the user's own Bangumi
   /// collection. Empty means not configured. Never sent to sidecar sync.
-  String get bangumiAccessToken =>
-      (prefs.getString('bangumiAccessToken') ?? '').trim();
+  /// The token is kept in the platform secure store when available and only
+  /// falls back to local app preferences where the secure store is missing.
+  static const bangumiAccessTokenKey = 'bangumiAccessToken';
+  String _bangumiAccessToken = '';
+  String get bangumiAccessToken => _bangumiAccessToken;
 
   Future<void> saveBangumiAccessToken(String? token) async {
     final value = (token ?? '').trim();
-    final saved = value.isEmpty
-        ? await prefs.remove('bangumiAccessToken')
-        : await prefs.setString('bangumiAccessToken', value);
+    var saved = true;
+    if (value.isEmpty) {
+      await BangumiSecureStore.delete(bangumiAccessTokenKey);
+      saved = await prefs.remove('bangumiAccessToken');
+    } else {
+      final secure = await BangumiSecureStore.write(
+          bangumiAccessTokenKey, value);
+      if (secure) {
+        saved = await prefs.remove('bangumiAccessToken');
+      } else {
+        saved = await prefs.setString('bangumiAccessToken', value);
+      }
+    }
     if (!saved) {
       throw StateError('Could not save Bangumi access token');
     }
+    _bangumiAccessToken = value;
     notifyListeners();
   }
 
@@ -242,6 +274,121 @@ class Prefs extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Device-local OAuth application settings for Bangumi. The client secret
+  /// is stored in the platform secure store when available; nothing here is
+  /// exported, imported or synced.
+  static const bangumiOAuthClientIdKey = 'bangumiOAuthClientId';
+  static const bangumiOAuthClientSecretKey = 'bangumiOAuthClientSecret';
+  static const bangumiOAuthRedirectKey = 'bangumiOAuthRedirect';
+  static const bangumiOAuthAccessKey = 'bangumiOAuthAccessToken';
+  static const bangumiOAuthRefreshKey = 'bangumiOAuthRefreshToken';
+  static const bangumiOAuthExpiresKey = 'bangumiOAuthExpiresAt';
+  static const bangumiOAuthUserKey = 'bangumiOAuthUser';
+  static const bangumiOAuthPendingStateKey = 'bangumiOAuthPendingState';
+  String _bangumiOAuthSecret = '';
+  String _bangumiOAuthAccess = '';
+  String _bangumiOAuthRefresh = '';
+  String get bangumiOAuthClientId =>
+      (prefs.getString(bangumiOAuthClientIdKey) ?? '').trim();
+  String get bangumiOAuthClientSecret => _bangumiOAuthSecret;
+  String get bangumiOAuthRedirect =>
+      (prefs.getString(bangumiOAuthRedirectKey) ?? '').trim();
+  String get bangumiOAuthAccessToken => _bangumiOAuthAccess;
+  String get bangumiOAuthRefreshToken => _bangumiOAuthRefresh;
+  int get bangumiOAuthExpiresAt => prefs.getInt(bangumiOAuthExpiresKey) ?? 0;
+  String get bangumiOAuthUser =>
+      (prefs.getString(bangumiOAuthUserKey) ?? '').trim();
+
+  /// The state of an in-flight authorization. It is kept across restarts so a
+  /// cold-started mobile deep link can still be verified against it.
+  String get bangumiOAuthPendingState =>
+      (prefs.getString(bangumiOAuthPendingStateKey) ?? '').trim();
+
+  Future<void> saveBangumiOAuthPendingState(String state) async {
+    final value = state.trim();
+    final ok = value.isEmpty
+        ? await prefs.remove(bangumiOAuthPendingStateKey)
+        : await prefs.setString(bangumiOAuthPendingStateKey, value);
+    if (!ok) throw StateError('Could not save the pending OAuth state');
+    notifyListeners();
+  }
+
+  Future<void> saveBangumiOAuthConfig(
+      {String? clientId, String? clientSecret, String? redirect}) async {
+    final id = (clientId ?? '').trim();
+    final secret = (clientSecret ?? '').trim();
+    final uri = (redirect ?? '').trim();
+    final okId = id.isEmpty
+        ? await prefs.remove(bangumiOAuthClientIdKey)
+        : await prefs.setString(bangumiOAuthClientIdKey, id);
+    final okUri = uri.isEmpty
+        ? await prefs.remove(bangumiOAuthRedirectKey)
+        : await prefs.setString(bangumiOAuthRedirectKey, uri);
+    var okSecret = true;
+    if (secret.isEmpty) {
+      await BangumiSecureStore.delete(bangumiOAuthClientSecretKey);
+      okSecret = await prefs.remove(bangumiOAuthClientSecretKey);
+    } else {
+      final secure = await BangumiSecureStore.write(
+          bangumiOAuthClientSecretKey, secret);
+      okSecret = secure
+          ? await prefs.remove(bangumiOAuthClientSecretKey)
+          : await prefs.setString(bangumiOAuthClientSecretKey, secret);
+    }
+    if (!okId || !okUri || !okSecret) {
+      throw StateError('Could not save Bangumi OAuth settings');
+    }
+    _bangumiOAuthSecret = secret;
+    notifyListeners();
+  }
+
+  Future<void> saveBangumiOAuthTokens(
+      {required String accessToken,
+      String? refreshToken,
+      required int expiresAt,
+      required String user}) async {
+    final access = accessToken.trim();
+    final refresh = (refreshToken ?? '').trim();
+    var ok = true;
+    if (access.isEmpty) {
+      await BangumiSecureStore.delete(bangumiOAuthAccessKey);
+      ok = await prefs.remove(bangumiOAuthAccessKey);
+    } else {
+      final secure = await BangumiSecureStore.write(bangumiOAuthAccessKey, access);
+      ok = secure
+          ? await prefs.remove(bangumiOAuthAccessKey)
+          : await prefs.setString(bangumiOAuthAccessKey, access);
+    }
+    if (refresh.isEmpty) {
+      await BangumiSecureStore.delete(bangumiOAuthRefreshKey);
+      ok = ok && await prefs.remove(bangumiOAuthRefreshKey);
+    } else {
+      final secure = await BangumiSecureStore.write(bangumiOAuthRefreshKey, refresh);
+      ok = ok &&
+          (secure
+              ? await prefs.remove(bangumiOAuthRefreshKey)
+              : await prefs.setString(bangumiOAuthRefreshKey, refresh));
+    }
+    final okExpires = expiresAt > 0
+        ? await prefs.setInt(bangumiOAuthExpiresKey, expiresAt)
+        : await prefs.remove(bangumiOAuthExpiresKey);
+    final okUser = user.trim().isEmpty
+        ? await prefs.remove(bangumiOAuthUserKey)
+        : await prefs.setString(bangumiOAuthUserKey, user.trim());
+    if (!ok || !okExpires || !okUser) {
+      throw StateError('Could not save Bangumi OAuth tokens');
+    }
+    _bangumiOAuthAccess = access;
+    _bangumiOAuthRefresh = refresh;
+    notifyListeners();
+  }
+
+  /// The active write credential: OAuth access token when signed in, else PAT.
+  String get bangumiWriteToken => bangumiOAuthAccessToken.isNotEmpty
+      ? bangumiOAuthAccessToken
+      : bangumiAccessToken;
+  bool get bangumiSignedIn => bangumiOAuthAccessToken.isNotEmpty;
 
   Future<void> saveWereadSettings({bool? enabled, String? apiKey}) async {
     if (apiKey != null &&
@@ -501,6 +648,27 @@ class Prefs extends ChangeNotifier {
   static const String _readAnySkillPromptsKey = 'readAnySkillPrompts';
   Future<void> initPrefs() async {
     prefs = await SharedPreferences.getInstance();
+    // Load the Bangumi credential from the secure store first; values stored
+    // by older builds in plain preferences are still honored as a fallback.
+    final secureToken = await BangumiSecureStore.read(bangumiAccessTokenKey);
+    _bangumiAccessToken = (secureToken ?? '').trim().isNotEmpty
+        ? secureToken!.trim()
+        : (prefs.getString('bangumiAccessToken') ?? '').trim();
+    final secureSecret =
+        await BangumiSecureStore.read(bangumiOAuthClientSecretKey);
+    _bangumiOAuthSecret = (secureSecret ?? '').trim().isNotEmpty
+        ? secureSecret!.trim()
+        : (prefs.getString(bangumiOAuthClientSecretKey) ?? '').trim();
+    final secureOAuthAccess =
+        await BangumiSecureStore.read(bangumiOAuthAccessKey);
+    _bangumiOAuthAccess = (secureOAuthAccess ?? '').trim().isNotEmpty
+        ? secureOAuthAccess!.trim()
+        : (prefs.getString(bangumiOAuthAccessKey) ?? '').trim();
+    final secureOAuthRefresh =
+        await BangumiSecureStore.read(bangumiOAuthRefreshKey);
+    _bangumiOAuthRefresh = (secureOAuthRefresh ?? '').trim().isNotEmpty
+        ? secureOAuthRefresh!.trim()
+        : (prefs.getString(bangumiOAuthRefreshKey) ?? '').trim();
     _readyForReads = true;
     _initialized = true;
     for (final key in prefs

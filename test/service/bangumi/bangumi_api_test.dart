@@ -474,10 +474,15 @@ void main() {
         userAgent: 'TestReader/1.0',
         client: MockClient((request) async {
           expect(request.method, 'GET');
-          expect(request.url.toString(),
-              'https://api.bgm.tv/v0/users/-/collections/9585');
           expect(request.headers['Authorization'], 'Bearer $token');
           expect(request.headers['User-Agent'], 'TestReader/1.0');
+          if (request.url.path == '/v0/me') {
+            return http.Response(
+                jsonEncode({'id': 42, 'username': 'reader', 'nickname': 'Reader'}),
+                200);
+          }
+          expect(request.url.toString(),
+              'https://api.bgm.tv/v0/users/reader/collections/9585');
           return http.Response.bytes(
               utf8.encode(jsonEncode({
                 'subject_id': 9585,
@@ -501,6 +506,8 @@ void main() {
       'type': 3,
       'rate': 8,
       'comment': '我的短评',
+      'ep_status': 0,
+      'vol_status': 0,
       'private': true,
       'updated_at': '2026-12-15T18:00:00+08:00',
     });
@@ -512,7 +519,14 @@ void main() {
       () async {
     const token = 'example-token-1234567890';
     final missing = BangumiApi(
-        client: MockClient((_) async => http.Response('secret-body', 404)));
+        client: MockClient((request) async {
+      if (request.url.path == '/v0/me') {
+        return http.Response(
+            jsonEncode({'id': 42, 'username': 'reader', 'nickname': 'Reader'}),
+            200);
+      }
+      return http.Response('secret-body', 404);
+    }));
     expect(await missing.myCollection(9585, token), null);
     missing.close();
     final refused = BangumiApi(
@@ -538,8 +552,15 @@ void main() {
       api.close();
     }
     final mismatch = BangumiApi(
-        client: MockClient((_) async => http.Response(
-            jsonEncode({'subject_id': 1, 'type': 2, 'rate': 0}), 200)));
+        client: MockClient((request) async {
+      if (request.url.path == '/v0/me') {
+        return http.Response(
+            jsonEncode({'id': 42, 'username': 'reader', 'nickname': 'Reader'}),
+            200);
+      }
+      return http.Response(
+          jsonEncode({'subject_id': 1, 'type': 2, 'rate': 0}), 200);
+    }));
     await expectLater(
         mismatch.myCollection(9585, token),
         throwsA(isA<BangumiException>()
@@ -634,7 +655,14 @@ void main() {
                 })),
                 200);
           }
-          if (path == '/bgm-api/v0/users/-/collections/9585') {
+          if (path == '/bgm-api/v0/me') {
+            expect(request.headers['Authorization'], 'Bearer $token');
+            return http.Response.bytes(
+                utf8.encode(jsonEncode(
+                    {'id': 42, 'username': 'reader', 'nickname': 'Reader'})),
+                200);
+          }
+          if (path == '/bgm-api/v0/users/reader/collections/9585') {
             expect(request.headers['Authorization'], 'Bearer $token');
             return http.Response.bytes(
                 utf8.encode(
@@ -667,14 +695,15 @@ void main() {
     expect(seen, [
       'POST https://relay.example/bgm-api/v0/search/subjects?limit=10&offset=0',
       'GET https://relay.example/bgm-api/v0/subjects/9585',
-      'GET https://relay.example/bgm-api/v0/users/-/collections/9585',
+      'GET https://relay.example/bgm-api/v0/me',
+      'GET https://relay.example/bgm-api/v0/users/reader/collections/9585',
       'GET https://relay.example/bgm-next/p1/subjects/9585/comments?limit=20&offset=0',
       'GET https://relay.example/bgm-img/pic/cover/l/demo.jpg',
     ]);
     // Cover URLs from any other host are still rejected without a request.
     await expectLater(api.cover('https://evil.test/pic.jpg'),
         throwsA(isA<BangumiException>()));
-    expect(seen.length, 5);
+    expect(seen.length, 6);
     expect(
         bangumiImageUri('https://relay.example/bgm-img/pic/cover/l/demo.jpg',
             endpoints: endpoints),

@@ -145,6 +145,7 @@ dependencies:
     git:
       url: https://github.com/jingluoguo/staggered_reorderable.git
       ref: 2ac799a6eeb5da74bf5080a2ba2057272fa52b78
+  flutter_secure_storage: ^10.3.1
 
 dependency_overrides:
   share_handler_android:

@@ -11,9 +11,14 @@ import 'package:modu_reader/page/settings_page/bangumi_settings.dart';
 import 'package:modu_reader/service/bangumi/bangumi_api.dart';
 import 'package:modu_reader/service/bangumi/bangumi_store.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_common.dart';
+import 'package:modu_reader/service/bangumi/bangumi_oauth.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_collection_editor.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_comments_panel.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_info_panel.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_link_page.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_episodes_panel.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_related_panel.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_reviews_panel.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -60,7 +65,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
   void initState() {
     super.initState();
     _settingsIdentity = Prefs().bangumiEnabled;
-    _settingsToken = Prefs().bangumiAccessToken;
+    _settingsToken = Prefs().bangumiWriteToken;
     _settingsSource = _endpointKey(currentBangumiEndpoints());
     Prefs().addListener(_settingsChanged);
     _read();
@@ -78,7 +83,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
 
   void _settingsChanged() {
     final enabled = Prefs().bangumiEnabled;
-    final token = Prefs().bangumiAccessToken;
+    final token = Prefs().bangumiWriteToken;
     final source = _endpointKey(currentBangumiEndpoints());
     if (_settingsIdentity == enabled &&
         _settingsToken == token &&
@@ -215,7 +220,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
   /// Reads the user's own collection state with the locally stored PAT. This
   /// state is never cached to disk or included in the synced sidecar.
   Future<void> _loadMine() async {
-    final token = Prefs().bangumiAccessToken;
+    final token = await bangumiWriteToken();
     final subjectId = BangumiData.bookId(_data);
     final epoch = ++_mineEpoch;
     _mineApi?.close();
@@ -242,7 +247,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
           mounted &&
           epoch == _mineEpoch &&
           Prefs().bangumiEnabled &&
-          Prefs().bangumiAccessToken == token &&
+          Prefs().bangumiWriteToken == token &&
           BangumiData.bookId(_data) == subjectId;
       api = widget.apiFactory?.call() ?? await createBangumiApi();
       if (!current()) return;
@@ -276,6 +281,137 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
         setState(() => _mineBusy = false);
       }
     }
+  }
+
+  /// Runs a personal write with its own busy/error state, separate from the
+  /// public-info actions so a failed write never clears the cached details.
+  Future<void> _mineWrite(
+      Future<void> Function(BangumiApi api, String token, bool Function() valid)
+          action) async {
+    final id = BangumiData.bookId(_data);
+    final token = await bangumiWriteToken();
+    if (id == null || token.isEmpty || _mineBusy) return;
+    final epoch = ++_mineEpoch;
+    setState(() {
+      _mineBusy = true;
+      _mineError = null;
+    });
+    BangumiApi? api;
+    try {
+      bool current() =>
+          mounted &&
+          epoch == _mineEpoch &&
+          Prefs().bangumiEnabled &&
+          Prefs().bangumiWriteToken == token &&
+          BangumiData.bookId(_data) == id;
+      api = widget.apiFactory?.call() ?? await createBangumiApi();
+      if (!current()) return;
+      _mineApi = api;
+      await action(api, token, current);
+    } on BangumiException catch (e) {
+      if (mounted && epoch == _mineEpoch) {
+        setState(() => _mineError = bangumiPersonalError(context, e));
+      }
+    } on Exception {
+      if (mounted && epoch == _mineEpoch) {
+        setState(() => _mineError = ModuStrings.text(context,
+            '保存到 Bangumi 失败，原有内容未改变，请稍后重试。',
+            'Saving to Bangumi failed; nothing was changed. Try again later.'));
+      }
+    } finally {
+      api?.close();
+      if (identical(_mineApi, api)) _mineApi = null;
+      if (mounted && epoch == _mineEpoch) setState(() => _mineBusy = false);
+    }
+  }
+
+  /// Opens the native editor and, after the user confirmed the summary inside
+  /// it, writes the draft to Bangumi and reloads the collection so the card
+  /// always reflects the server state (a failed request leaves it unchanged).
+  Future<void> _editMine() async {
+    final token = await bangumiWriteToken();
+    if (token.isEmpty || !mounted) return;
+    final info = BangumiData.content(_data, 'info');
+    final draft = await showBangumiCollectionEditor(
+      context,
+      info: info,
+      mine: _mine,
+      readingPercentage: widget.book.readingPercentage,
+    );
+    if (draft == null || !mounted) return;
+    await _mineWrite((api, token, valid) async {
+      final id = BangumiData.bookId(_data);
+      if (id == null) return;
+      await api.saveCollection(id, token, draft.payload,
+          create: draft.create);
+      final fresh = await api.myCollection(id, token);
+      if (valid()) {
+        setState(() {
+          _mine = fresh;
+          _mineLoaded = true;
+          _mineError = null;
+        });
+      }
+    });
+  }
+
+  /// Maps the local reading percentage onto Bangumi's chapter/volume progress.
+  Future<void> _syncProgress() async {
+    final mine = _mine;
+    if (mine == null) return;
+    final info = BangumiData.content(_data, 'info');
+    final eps = (info['eps'] as int?) ?? 0;
+    final volumes = (info['volumes'] as int?) ?? 0;
+    final pct = widget.book.readingPercentage.clamp(0.0, 1.0);
+    final ep = eps > 0 ? (pct * eps).round().clamp(1, eps).toInt() : null;
+    final vol =
+        volumes > 0 ? (pct * volumes).round().clamp(1, volumes).toInt() : null;
+    final payload = <String, dynamic>{};
+    if (ep != null && ep != ((mine['ep_status'] as int?) ?? 0)) {
+      payload['ep_status'] = ep;
+    }
+    if (vol != null && vol != ((mine['vol_status'] as int?) ?? 0)) {
+      payload['vol_status'] = vol;
+    }
+    if (payload.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+            content: Text(ModuStrings.text(context, 'Bangumi 进度已与本地一致。',
+                'Bangumi progress already matches your local progress.'))));
+      }
+      return;
+    }
+    final parts = <String>[
+      if (payload['ep_status'] != null)
+        ModuStrings.text(context, '第 ${payload['ep_status']} 话',
+            'chapter ${payload['ep_status']}'),
+      if (payload['vol_status'] != null)
+        ModuStrings.text(context, '第 ${payload['vol_status']} 册',
+            'volume ${payload['vol_status']}'),
+    ];
+    final confirmed = await confirmBangumi(
+      context,
+      ModuStrings.text(context, '同步本地阅读进度到 Bangumi？',
+          'Sync local reading progress to Bangumi?'),
+      Text(ModuStrings.text(
+          context,
+          '本地阅读进度 ${(pct * 100).round()}%，将写入 Bangumi：${parts.join('、')}。这是按百分比与总话数/册数换算的估算值，会立即保存到你的 Bangumi 账号。',
+          'Local progress ${(pct * 100).round()}% will be written to Bangumi as ${parts.join(', ')}. This is an estimate from the percentage and totals and is saved to your Bangumi account right away.')),
+    );
+    if (!confirmed || !mounted) return;
+    await _mineWrite((api, token, valid) async {
+      final id = BangumiData.bookId(_data);
+      if (id == null) return;
+      await api.saveCollection(id, token, payload, create: false);
+      final fresh = await api.myCollection(id, token);
+      if (valid()) {
+        setState(() {
+          _mine = fresh;
+          _mineLoaded = true;
+          _mineError = null;
+        });
+      }
+    });
   }
 
   Future<void> _refresh() => _network((api, valid) async {
@@ -350,6 +486,7 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
   Widget _mineSection(BuildContext context) {
     final theme = Theme.of(context);
     final mine = _mine;
+    final info = BangumiData.content(_data, 'info');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -390,6 +527,52 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
             SelectableText(bangumiText(mine['comment']),
                 style: theme.textTheme.bodyMedium),
           ],
+          if ((mine['ep_status'] as int? ?? 0) > 0 ||
+              (mine['vol_status'] as int? ?? 0) > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              [
+                if ((mine['ep_status'] as int? ?? 0) > 0)
+                  ModuStrings.text(context, '章节进度：第 ${mine['ep_status']} 话',
+                      'Chapter progress: ${mine['ep_status']}'),
+                if ((mine['vol_status'] as int? ?? 0) > 0)
+                  ModuStrings.text(context, '册数进度：第 ${mine['vol_status']} 册',
+                      'Volume progress: ${mine['vol_status']}'),
+              ].join(' · '),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ],
+        if (!_mineBusy && _loaded) ...[
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, children: [
+            TextButton.icon(
+              key: const ValueKey('bangumi-mine-edit'),
+              onPressed: _editMine,
+              icon: Icon(
+                  mine == null ? Icons.bookmark_add_outlined : Icons.edit_outlined,
+                  size: 18),
+              label: Text(mine == null
+                  ? ModuStrings.text(context, '加入我的收藏', 'Add to my collection')
+                  : ModuStrings.text(context, '编辑我的收藏', 'Edit my collection')),
+            ),
+            if (mine != null &&
+                (info['eps'] is int || info['volumes'] is int) &&
+                widget.book.readingPercentage > 0)
+              TextButton.icon(
+                key: const ValueKey('bangumi-mine-sync-progress'),
+                onPressed: _syncProgress,
+                icon: const Icon(Icons.sync, size: 18),
+                label: Text(ModuStrings.text(
+                    context, '同步阅读进度', 'Sync reading progress')),
+              ),
+            TextButton.icon(
+              key: const ValueKey('bangumi-mine-refresh'),
+              onPressed: _loadMine,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(ModuStrings.text(context, '刷新收藏状态', 'Refresh status')),
+            ),
+          ]),
         ],
       ],
     );
@@ -448,9 +631,17 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
-              if (Prefs().bangumiAccessToken.isNotEmpty) ...[
+              if (Prefs().bangumiWriteToken.isNotEmpty) ...[
                 const Divider(height: 32),
                 _mineSection(context),
+                const Divider(height: 32),
+                BangumiEpisodesPanel(
+                  key:
+                      ValueKey('bangumi-episodes-${BangumiData.revision(_data)}'),
+                  subjectId: id,
+                  apiFactory: widget.apiFactory,
+                  enabled: _mine != null,
+                ),
               ],
               const Divider(height: 32),
               if (info.isNotEmpty) ...[
@@ -479,6 +670,18 @@ class _BangumiBookCardState extends State<BangumiBookCard> {
                 onChanged: (saved) {
                   if (mounted) setState(() => _data = saved);
                 },
+              ),
+              const Divider(height: 32),
+              BangumiReviewsPanel(
+                key: ValueKey('bangumi-reviews-${BangumiData.revision(_data)}'),
+                subjectId: id,
+                apiFactory: widget.apiFactory,
+              ),
+              const Divider(height: 32),
+              BangumiRelatedPanel(
+                key: ValueKey('bangumi-related-${BangumiData.revision(_data)}'),
+                subjectId: id,
+                apiFactory: widget.apiFactory,
               ),
             ],
             const SizedBox(height: 16),
