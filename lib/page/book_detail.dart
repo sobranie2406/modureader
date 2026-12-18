@@ -563,6 +563,10 @@ class _BookDetailState extends ConsumerState<BookDetail> {
         padding: const EdgeInsets.all(12),
         child: AsyncSkeletonWrapper(
           asyncValue: ref.watch(bookTagEditorProvider(widget.book.id)),
+          // The loading frame has no real tag data yet; an explicit empty
+          // mock avoids the noisy "no default mock" fallback in
+          // AsyncSkeletonWrapper and lets the section skeleton render.
+          mock: const BookTagState(tags: <Tag>[], attachedIds: <int>{}),
           builder: (state, _) {
             final notifier =
                 ref.read(bookTagEditorProvider(widget.book.id).notifier);

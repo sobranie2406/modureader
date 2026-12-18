@@ -12,9 +12,11 @@
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   std::vector<std::string> command_line_arguments = GetCommandLineArguments();
-  // Forward local documents and reading links to the existing database owner.
+  // Forward local documents, reading links and the Bangumi OAuth callback to
+  // the existing database owner instead of starting a second instance.
   auto is_open_request = [](const std::string& value) {
     if (value.rfind("modu://read?", 0) == 0) return true;
+    if (value.rfind("modu://bangumi/callback", 0) == 0) return true;
     const bool local = value.rfind("file:", 0) == 0 ||
       (value.size() > 2 && value[1] == ':') || value.rfind("\\\\", 0) == 0;
     if (!local) return false;

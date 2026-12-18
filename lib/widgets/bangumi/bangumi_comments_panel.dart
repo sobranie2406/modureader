@@ -34,6 +34,8 @@ class _BangumiCommentsPanelState extends State<BangumiCommentsPanel> {
   bool _expanded = false, _busy = false;
   String? _error;
   int _epoch = 0;
+  int _filter = 0; // 0 all, 1 rated, 2 high (>=8)
+  bool _sortByRating = false;
   BangumiApi? _api;
 
   @override
@@ -154,12 +156,21 @@ class _BangumiCommentsPanelState extends State<BangumiCommentsPanel> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final section = _section;
-    final items = (section['items'] as List? ?? const [])
+    final all = (section['items'] as List? ?? const [])
         .whereType<Map>()
         .map((raw) => Map<String, dynamic>.from(raw))
         .toList();
+    final filtered = switch (_filter) {
+      1 => all.where((item) => item['rate'] is int).toList(),
+      2 => all.where((item) => (item['rate'] as int? ?? 0) >= 8).toList(),
+      _ => all,
+    };
+    final items = _sortByRating
+        ? ([...filtered]..sort((a, b) => (b['rate'] as int? ?? 0)
+            .compareTo(a['rate'] as int? ?? 0)))
+        : filtered;
     final total = section['total'] as int? ?? 0;
-    final count = total > items.length ? total : items.length;
+    final count = total > all.length ? total : all.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -193,6 +204,27 @@ class _BangumiCommentsPanelState extends State<BangumiCommentsPanel> {
           ),
         ]),
         if (_expanded) ...[
+          if (all.isNotEmpty)
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              for (final entry in const {
+                0: ['全部', 'All'],
+                1: ['有评分', 'Rated'],
+                2: ['8 分及以上', '8 and above'],
+              }.entries)
+                ChoiceChip(
+                  key: ValueKey('bangumi-comments-filter-${entry.key}'),
+                  label: Text(ModuStrings.text(
+                      context, entry.value[0], entry.value[1])),
+                  selected: _filter == entry.key,
+                  onSelected: (_) => setState(() => _filter = entry.key),
+                ),
+              FilterChip(
+                key: const ValueKey('bangumi-comments-sort-rating'),
+                label: Text(ModuStrings.text(context, '按评分排序', 'Sort by rating')),
+                selected: _sortByRating,
+                onSelected: (value) => setState(() => _sortByRating = value),
+              ),
+            ]),
           if (_busy && items.isEmpty) const LinearProgressIndicator(),
           if (_error != null)
             Padding(

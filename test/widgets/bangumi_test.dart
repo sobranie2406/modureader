@@ -248,8 +248,11 @@ void main() {
     await tester.pumpWidget(app(const BangumiSettingsPage()));
     await tester.pumpAndSettle();
     expect(Prefs().bangumiEnabled, false);
-    expect(find.byType(TextField), findsNWidgets(4));
+    expect(find.byType(TextField), findsNWidgets(1));
     expect(find.text('Save token'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bangumi-token-get')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bangumi-advanced-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bangumi-api-base')), findsNothing);
     final tokenField = find.byKey(const ValueKey('bangumi-token'));
     await tester.enterText(tokenField, 'short');
     await tester.tap(find.text('Save token'));
@@ -283,6 +286,10 @@ void main() {
     await Prefs().initPrefs();
     await size(tester);
     await tester.pumpWidget(app(const BangumiSettingsPage()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('bangumi-advanced-toggle')));
+    await tester.tap(find.byKey(const ValueKey('bangumi-advanced-toggle')));
     await tester.pumpAndSettle();
     final apiField = find.byKey(const ValueKey('bangumi-api-base'));
     final nextField = find.byKey(const ValueKey('bangumi-next-base'));

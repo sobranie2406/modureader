@@ -1,28 +1,39 @@
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/service/bangumi/bangumi_api.dart';
+import 'package:modu_reader/service/bangumi/bangumi_oauth.dart';
+import 'package:modu_reader/service/bangumi/bangumi_oauth_builtin.dart';
+import 'package:modu_reader/service/bangumi/bangumi_oauth_inbox.dart';
+import 'package:modu_reader/widgets/bangumi/bangumi_collections_page.dart';
 import 'package:modu_reader/widgets/bangumi/bangumi_common.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Device-local switch for public Bangumi book information plus an optional
 /// personal access token for reading the user's own collection state.
 class BangumiSettingsPage extends StatefulWidget {
-  const BangumiSettingsPage({super.key});
+  const BangumiSettingsPage({super.key, this.apiFactory});
+  final BangumiApi Function()? apiFactory;
   @override
   State<BangumiSettingsPage> createState() => _BangumiSettingsPageState();
 }
 
 class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
   bool _saving = false;
+  bool _advanced = false;
   final _token = TextEditingController();
   final _apiBase = TextEditingController();
   final _nextBase = TextEditingController();
   final _coverBase = TextEditingController();
+  final _oauthManual = TextEditingController();
   String? _message;
   String? _tokenMessage;
+  String? _tokenCheckMessage;
   String? _endpointMessage;
+  String? _oauthMessage;
+  bool _oauthBusy = false;
 
   @override
   void initState() {
@@ -30,6 +41,15 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     _apiBase.text = Prefs().bangumiApiBase;
     _nextBase.text = Prefs().bangumiNextBase;
     _coverBase.text = Prefs().bangumiCoverBase;
+    // A deep-link callback can finish the sign-in while this page is open.
+    bangumiOAuthInbox.attach(_onDeepLinkCallback);
+  }
+
+  Future<void> _onDeepLinkCallback(String message) async {
+    if (!mounted) return;
+    setState(() {
+      _oauthMessage = message;
+    });
   }
 
   @override
@@ -38,6 +58,8 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     _apiBase.dispose();
     _nextBase.dispose();
     _coverBase.dispose();
+    _oauthManual.dispose();
+    bangumiOAuthInbox.detach();
     super.dispose();
   }
 
@@ -88,7 +110,13 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
       _tokenMessage = null;
     });
     try {
+      await Prefs().saveBangumiOAuthPendingState('');
       await Prefs().saveBangumiAccessToken(value);
+      // A personal token replaces an OAuth session so it actually takes effect.
+      if (Prefs().bangumiOAuthAccessToken.isNotEmpty) {
+        await Prefs().saveBangumiOAuthTokens(
+            accessToken: '', refreshToken: '', expiresAt: 0, user: '');
+      }
       if (mounted) {
         _token.clear();
         setState(() =>
@@ -124,6 +152,207 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _checkToken() async {
+    final token = await bangumiWriteToken();
+    if (token.isEmpty) {
+      setState(() => _tokenCheckMessage = ModuStrings.text(context,
+          '没有可用的凭据，请先保存令牌或登录 Bangumi。',
+          'No credential yet. Save a token or sign in first.'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _tokenCheckMessage = null;
+    });
+    BangumiApi? api;
+    try {
+      api = await createBangumiApi();
+      final me = await api.me(token);
+      if (mounted) {
+        setState(() => _tokenCheckMessage = ModuStrings.text(
+            context,
+            '凭据有效：${me['nickname']} (@${me['username']})',
+            'Credential valid: ${me['nickname']} (@${me['username']})'));
+      }
+    } on BangumiException catch (e) {
+      if (mounted) {
+        setState(() => _tokenCheckMessage = bangumiPersonalError(context, e));
+      }
+    } on Exception {
+      if (mounted) {
+        setState(() => _tokenCheckMessage = ModuStrings.text(
+            context, '凭据检查失败，请稍后重试。', 'Could not check the credential. Try again later.'));
+      }
+    } finally {
+      api?.close();
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  BangumiOAuthConfig _oauthConfig() =>
+      BangumiOAuthBuiltin.resolved ?? const BangumiOAuthConfig();
+
+  Future<void> _finishOAuth(BangumiOAuth oauth, BangumiOAuthConfig config,
+      String code, String state) async {
+    await consumeBangumiOAuthState(state);
+    final tokens = await oauth.exchangeCode(config, code, state);
+    BangumiApi? api;
+    try {
+      api = await createBangumiApi();
+      final me = await api.me(tokens.accessToken);
+      await Prefs().saveBangumiOAuthTokens(
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresAt: tokens.expiresIn > 0
+            ? DateTime.now().millisecondsSinceEpoch +
+                tokens.expiresIn * 1000 -
+                60000
+            : 0,
+        user: '${me['nickname']} (@${me['username']})',
+      );
+      if (mounted) {
+        setState(() {
+          _oauthMessage = ModuStrings.text(
+              context,
+              '已登录 Bangumi：${me['nickname']} (@${me['username']})',
+              'Signed in to Bangumi as ${me['nickname']} (@${me['username']})');
+        });
+        _oauthManual.clear();
+      }
+    } finally {
+      api?.close();
+    }
+  }
+
+  Future<void> _oauthLogin() async {
+    if (_oauthBusy) return;
+    final config = _oauthConfig();
+    if (!config.configured) {
+      setState(() => _oauthMessage = ModuStrings.text(context,
+          '当前构建未配置 OAuth 应用。',
+          'OAuth is not configured in this build.'));
+      return;
+    }
+    setState(() {
+      _oauthBusy = true;
+      _oauthMessage = null;
+    });
+    BangumiOAuth? oauth;
+    BangumiOAuthCallbackServer? server;
+    try {
+      oauth = BangumiOAuth(userAgent: await currentBangumiUserAgent());
+      final state = bangumiOAuthState();
+      // The state is persisted so a callback that arrives as a cold start
+      // (custom scheme) can still be verified.
+      await Prefs().saveBangumiOAuthPendingState(state);
+      if (config.loopback) {
+        server = BangumiOAuthCallbackServer(config.redirectUri);
+        await server.start();
+      }
+      final opened = await launchUrl(bangumiAuthorizeUri(config, state),
+          mode: LaunchMode.externalApplication);
+      if (!opened) throw const BangumiException('oauthFailed');
+      if (server == null) {
+        if (mounted) {
+          setState(() => _oauthMessage = ModuStrings.text(
+              context,
+              '请在浏览器中完成授权，然后把完整回调地址粘贴到下方并点“完成授权”。',
+              'Finish in the browser, then paste the full callback URL below and choose Complete authorization.'));
+        }
+        return;
+      }
+      final code = await server.waitForCode(state);
+      await _finishOAuth(oauth, config, code, state);
+    } on StateError {
+      if (mounted) {
+        setState(() => _oauthMessage = ModuStrings.text(context,
+            '无法保存授权信息，请重试。', 'Could not save sign-in details. Please retry.'));
+      }
+    } on BangumiException catch (e) {
+      await Prefs().saveBangumiOAuthPendingState('');
+      if (mounted) setState(() => _oauthMessage = bangumiError(context, e));
+    } on Exception {
+      await Prefs().saveBangumiOAuthPendingState('');
+      if (mounted) {
+        setState(() => _oauthMessage = ModuStrings.text(context,
+            'OAuth 登录失败，请稍后重试。', 'OAuth sign-in failed. Try again later.'));
+      }
+    } finally {
+      await server?.close();
+      oauth?.close();
+      if (mounted) setState(() => _oauthBusy = false);
+    }
+  }
+
+  Future<void> _completeOAuthManual() async {
+    if (_oauthBusy) return;
+    final raw = _oauthManual.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _oauthMessage = ModuStrings.text(
+          context, '请先粘贴完整回调地址。', 'Paste the full callback URL first.'));
+      return;
+    }
+    final config = _oauthConfig();
+    if (!config.configured) {
+      setState(() => _oauthMessage = ModuStrings.text(context,
+          '当前构建未配置 OAuth 应用。',
+          'OAuth is not configured in this build.'));
+      return;
+    }
+    final callback = parseBangumiOAuthCallback(raw, redirectUri: config.redirectUri);
+    if (callback == null || callback.state != Prefs().bangumiOAuthPendingState) {
+      setState(() => _oauthMessage = ModuStrings.text(context,
+          '回调地址无效或授权已过期，请重新登录。',
+          'Invalid or expired callback URL. Please sign in again.'));
+      return;
+    }
+    setState(() {
+      _oauthBusy = true;
+      _oauthMessage = null;
+    });
+    final oauth = BangumiOAuth(userAgent: await currentBangumiUserAgent());
+    try {
+      await _finishOAuth(oauth, config, callback.code, callback.state);
+    } on BangumiException catch (e) {
+      if (mounted) setState(() => _oauthMessage = bangumiError(context, e));
+    } catch (_) {
+      if (mounted) {
+        setState(() => _oauthMessage = ModuStrings.text(context,
+            'OAuth 登录失败，请稍后重试。', 'OAuth sign-in failed. Try again later.'));
+      }
+    } finally {
+      oauth.close();
+      if (mounted) setState(() => _oauthBusy = false);
+    }
+  }
+
+  Future<void> _oauthLogout() async {
+    try {
+      await Prefs().saveBangumiOAuthPendingState('');
+      await Prefs().saveBangumiOAuthTokens(
+          accessToken: '', refreshToken: '', expiresAt: 0, user: '');
+      if (mounted) {
+        setState(() {
+          _oauthMessage = ModuStrings.text(
+              context, '已退出 Bangumi 登录。', 'Signed out of Bangumi.');
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _oauthMessage = ModuStrings.text(
+            context, '保存失败，请重试', 'Could not save. Please retry.'));
+      }
+    }
+  }
+
+  Future<void> _showCollections() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => BangumiCollectionsPage(
+                apiFactory: widget.apiFactory)));
   }
 
   Future<void> _saveEndpoints() async {
@@ -234,27 +463,11 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                               'Enable Bangumi information')),
                           description: Text(ModuStrings.text(
                               context,
-                              '开启后，可在书籍详情中按书名和作者搜索 Bangumi 条目，核对版本后关联，查看公开评分、标签、简介、出版信息与公开短评。只读取公开资料，不需要账号或 API Key。',
-                              'Search Bangumi by title and author in book details, confirm the edition before linking, and view public ratings, tags, description, publication details and public reviews. Read-only public data; no account or API key is needed.')),
+                              '在书籍详情中按书名和作者搜索 Bangumi，核对版本后关联，即可查看评分、简介与短评。无需登录。',
+                              'Search Bangumi by title and author from book details, confirm the edition, then link it to see ratings, description and reviews. No account needed.')),
                         ),
                         value: Prefs().bangumiEnabled,
                         onChanged: _saving ? null : _toggle,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        ModuStrings.text(
-                            context,
-                            '资料来自 Bangumi 官方 API (api.bgm.tv)，公开短评来自 next.bgm.tv，仅用于个人查阅。图片来自 bgm.tv 的封面服务。若无法连接，请检查网络；应用内的「设置 → 高级 → 网络 → HTTP 代理」会用于 Bangumi 请求。',
-                            'Information comes from the official Bangumi API (api.bgm.tv) and public short reviews from next.bgm.tv, for personal reference. Covers are served by bgm.tv hosts. If it cannot connect, check your network; the in-app HTTP proxy under Settings → Advanced → Network applies to Bangumi requests.'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        ModuStrings.text(
-                            context,
-                            '开启书库同步后，条目关联、公开资料和公开短评会随书同步，私密书除外。此开关只控制本机的 Bangumi 查询。',
-                            'Library sync includes links, public details and public reviews for non-private books. This switch controls Bangumi queries on this device only.'),
-                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                       if (_message != null)
                         Padding(
@@ -274,8 +487,8 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                             'Bangumi personal access token')),
                         description: Text(ModuStrings.text(
                             context,
-                            '填写后可读取你在 Bangumi 的收藏状态、评分与短评，并显示在书籍详情卡片中。只读，不会修改你的收藏。令牌仅保存在本机，不随设置备份或书籍同步；默认只发送给 api.bgm.tv，若设置了自定义 API 地址则会发送到你配置的服务器。可在 next.bgm.tv/demo/access-token 生成。',
-                            'When set, your Bangumi collection status, rating and review are shown in the book details card. Read-only; your collection is never modified. The token stays on this device and is excluded from settings backups and book sync. It is only sent to api.bgm.tv by default, or to your configured API address if you set one. Create one at next.bgm.tv/demo/access-token.')),
+                            '填写后可查看并修改你的收藏状态、评分、短评与进度。令牌只保存在本机。',
+                            'Shows and lets you edit your collection status, rating, review and progress. The token stays on this device.')),
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -296,6 +509,15 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                       ),
                       const SizedBox(height: 8),
                       Wrap(spacing: 8, children: [
+                        TextButton.icon(
+                          key: const ValueKey('bangumi-token-get'),
+                          onPressed: () => launchUrl(
+                              Uri.https('next.bgm.tv', '/demo/access-token'),
+                              mode: LaunchMode.externalApplication),
+                          icon: const Icon(Icons.open_in_new, size: 16),
+                          label: Text(ModuStrings.text(
+                              context, '前往获取', 'Get a token')),
+                        ),
                         FilledButton(
                           key: const ValueKey('bangumi-token-save'),
                           onPressed: _saving ? null : _saveToken,
@@ -309,37 +531,52 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                             child: Text(ModuStrings.text(
                                 context, '清除令牌', 'Clear token')),
                           ),
+                        TextButton(
+                          key: const ValueKey('bangumi-check-token'),
+                          onPressed: _saving ? null : _checkToken,
+                          child: Text(ModuStrings.text(
+                              context, '检查凭据', 'Check credential')),
+                        ),
                       ]),
                       if (_tokenMessage != null)
                         Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(_tokenMessage!)),
-                      const SizedBox(height: 8),
-                      Text(
-                        ModuStrings.text(
-                            context,
-                            '令牌以本机应用偏好保存（不进入公开短评缓存或同步快照），建议在公用设备上用完即清除。',
-                            'The token is stored in local app preferences (never in the public review cache or sync snapshots). Clear it after use on shared devices.'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                      if (_tokenCheckMessage != null)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(_tokenCheckMessage!)),
                     ]),
               ),
               const SizedBox(height: 16),
               SettingsSection.content(
-                title: Text(ModuStrings.text(context, '自定义反向代理（高级，可选）',
-                    'Custom reverse proxy (advanced, optional)')),
+                title: Text(ModuStrings.text(context, '高级', 'Advanced')),
                 child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SettingHelp(
-                        title: Text(ModuStrings.text(context, '自建 Bangumi 代理地址',
-                            'Self-hosted Bangumi relay')),
-                        description: Text(ModuStrings.text(
-                            context,
-                            '如果你在自己可控的服务器上部署了反向代理，可分别填写 API、短评、封面基础地址；留空即使用官方地址。软件不内置任何镜像或公共代理，不自动测速或切换。地址必须是 HTTPS，不能带用户名密码、查询参数或片段。',
-                            'If you run a reverse proxy on a server you control, enter the API, reviews and cover base addresses; leave a field empty to use the official host. No mirrors or public proxies are bundled, and there is no automatic probing or switching. Addresses must be HTTPS without credentials, query or fragment.')),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const ValueKey('bangumi-advanced-toggle'),
+                        onPressed: () => setState(() => _advanced = !_advanced),
+                        icon: Icon(
+                            _advanced ? Icons.expand_less : Icons.expand_more,
+                            size: 18),
+                        label: Text(_advanced
+                            ? ModuStrings.text(context, '收起', 'Hide')
+                            : ModuStrings.text(context, '自建 Bangumi 代理地址',
+                                'Self-hosted Bangumi relay')),
                       ),
-                      const SizedBox(height: 12),
+                    ),
+                    if (_advanced) ...[
+                      Text(
+                        ModuStrings.text(
+                            context,
+                            '有自建反向代理时填写，留空使用官方地址；地址须为 HTTPS。',
+                            'Fill in only if you run your own reverse proxy; leave empty to use the official hosts. HTTPS only.'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
                       TextField(
                         key: const ValueKey('bangumi-api-base'),
                         controller: _apiBase,
@@ -407,15 +644,90 @@ class _BangumiSettingsPageState extends State<BangumiSettingsPage> {
                         Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(_endpointMessage!)),
-                      const SizedBox(height: 8),
-                      Text(
-                        ModuStrings.text(
+                    ],
+                  ],
+                ),
+              ),
+
+              if (BangumiOAuthBuiltin.configured) ...[
+                const SizedBox(height: 16),
+                SettingsSection.content(
+                  title: Text(ModuStrings.text(
+                      context, 'OAuth 登录（可选）', 'OAuth sign-in (optional)')),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SettingHelp(
+                        title: Text(ModuStrings.text(context, '使用 Bangumi 账号授权',
+                            'Authorize with your Bangumi account')),
+                        description: Text(ModuStrings.text(
                             context,
-                            '指向自定义 API 地址或保存令牌时会再次确认：个人访问令牌会经过你自己的代理，公开短评请求不带凭据。自定义地址仅保存在本机，不随设置备份或书籍同步；书籍卡片会显示当前使用的自定义主机。',
-                            'Saving a custom API address or the token asks for confirmation again: your personal access token passes through your own relay, while public review requests carry no credentials. Custom addresses stay on this device, are excluded from settings backups and book sync, and the book card shows the custom hosts in use.'),
-                        style: Theme.of(context).textTheme.bodySmall,
+                            '使用 Bangumi 账号登录；授权后会自动返回。',
+                            'Sign in with your Bangumi account; you will return here after authorizing.')),
                       ),
-                    ]),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 4, children: [
+                        FilledButton(
+                          key: const ValueKey('bangumi-oauth-login'),
+                          onPressed: _oauthBusy ? null : _oauthLogin,
+                          child: Text(ModuStrings.text(
+                              context, '使用 Bangumi 登录', 'Sign in with Bangumi')),
+                        ),
+                        if (Prefs().bangumiSignedIn)
+                          TextButton(
+                            key: const ValueKey('bangumi-oauth-logout'),
+                            onPressed: _oauthBusy ? null : _oauthLogout,
+                            child: Text(ModuStrings.text(
+                                context, '退出 OAuth 登录', 'Sign out of OAuth')),
+                          ),
+                      ]),
+                      if (Prefs().bangumiOAuthAccessToken.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(ModuStrings.text(
+                              context,
+                              '当前 OAuth 登录：${Prefs().bangumiOAuthUser.isEmpty ? '已登录' : Prefs().bangumiOAuthUser}',
+                              'Signed in with OAuth: ${Prefs().bangumiOAuthUser.isEmpty ? 'yes' : Prefs().bangumiOAuthUser}')),
+                        ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: const ValueKey('bangumi-oauth-manual'),
+                        controller: _oauthManual,
+                        enabled: !_oauthBusy,
+                        autocorrect: false,
+                        decoration: InputDecoration(
+                          labelText: ModuStrings.text(context,
+                              '手动粘贴完整回调地址', 'Paste full callback URL'),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          key: const ValueKey('bangumi-oauth-complete'),
+                          onPressed: _oauthBusy ? null : _completeOAuthManual,
+                          child: Text(ModuStrings.text(
+                              context, '完成授权', 'Complete authorization')),
+                        ),
+                      ),
+                      if (_oauthMessage != null) Text(_oauthMessage!),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SettingsSection.content(
+                title: Text(ModuStrings.text(
+                    context, '我的 Bangumi 收藏', 'My Bangumi collections')),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('bangumi-open-collections'),
+                    onPressed: _showCollections,
+                    icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
+                    label: Text(ModuStrings.text(
+                        context, '打开我的 Bangumi 收藏', 'Open my Bangumi collections')),
+                  ),
+                ),
               ),
             ]),
           ),
