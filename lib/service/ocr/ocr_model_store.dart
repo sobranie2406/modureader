@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'package:modu_reader/service/offline_model_import.dart';
@@ -23,6 +24,8 @@ class OcrModelStore {
   final Dio _dio;
   final OcrModelSpec model;
   OcrDownloadSource downloadSource;
+  String? _failedFile;
+  String? get failedFile => _failedFile;
   static bool _downloading = false;
   static final Set<String> _deleting = {};
   static final Map<String, int> _readers = {};
@@ -191,6 +194,7 @@ class OcrModelStore {
       throw StateError('OCR model files are busy');
     }
     _downloading = true;
+    _failedFile = null;
     try {
       await _downloadFiles(token, progress, downloadSource);
     } finally {
@@ -221,30 +225,18 @@ class OcrModelStore {
           final parts = split
               ? [('$base.part-01', limit), ('$base.part-02', spec.$2 - limit)]
               : [(base, spec.$2)];
-          var received = 0;
-          final sink = partial.openWrite();
+          // Own the handle: IOSink.addStream closes it on stream errors,
+          // so a second close can hide the original network failure.
+          final output = await partial.open(mode: FileMode.write);
           try {
-            for (final part in parts) {
-              final body =
-                  await _openDownload(Uri.parse(part.$1), source, token);
-              var partBytes = 0;
-              await sink.addStream(
-                  body.stream.timeout(const Duration(minutes: 2)).map((chunk) {
-                check();
-                partBytes += chunk.length;
-                if (partBytes > part.$2) {
-                  throw const FormatException('Oversized OCR model');
-                }
-                received += chunk.length;
-                progress(done + received, totalBytes);
-                return chunk;
-              }));
-              if (partBytes != part.$2) {
-                throw const FormatException('Incomplete OCR model');
-              }
+            var offset = 0;
+            for (final (url, size) in parts) {
+              await _downloadPart(output, offset, Uri.parse(url), size, source,
+                  token, (n) => progress(done + offset + n, totalBytes));
+              offset += size;
             }
           } finally {
-            await sink.close();
+            await output.close();
           }
           check();
           if (!await validFile(partial.path, spec.$2, spec.$3)) {
@@ -255,6 +247,9 @@ class OcrModelStore {
           final old = File(path);
           if (await old.exists()) await old.delete();
           await partial.rename(path);
+        } catch (_) {
+          _failedFile = entry.key;
+          rethrow;
         } finally {
           if (await partial.exists()) await partial.delete();
         }
@@ -262,6 +257,66 @@ class OcrModelStore {
       done += spec.$2;
       progress(done, totalBytes);
     }
+  }
+
+  Future<void> _downloadPart(
+      RandomAccessFile output,
+      int offset,
+      Uri url,
+      int size,
+      OcrDownloadSource source,
+      CancelToken token,
+      void Function(int) progress) async {
+    for (var attempt = 0;; attempt++) {
+      if (token.isCancelled) throw token.cancelError!;
+      try {
+        final body = await _openDownload(url, source, token);
+        var received = 0;
+        await for (final chunk
+            in body.stream.timeout(const Duration(minutes: 2))) {
+          if (token.isCancelled) throw token.cancelError!;
+          received += chunk.length;
+          if (received > size) {
+            throw const FormatException('Oversized OCR model');
+          }
+          await output.writeFrom(chunk);
+          progress(received);
+        }
+        if (received != size) throw const HttpException('Incomplete OCR model');
+        return;
+      } catch (error) {
+        if (token.isCancelled) throw token.cancelError!;
+        if (attempt != 0 || !_transient(error)) rethrow;
+        // The mirror may ignore Range. Restart only this part at its original URL.
+        await output.setPosition(offset);
+        progress(0);
+        await Future.any([
+          token.whenCancel,
+          Future<void>.delayed(const Duration(seconds: 1))
+        ]);
+      }
+    }
+  }
+
+  static bool _transient(Object error) {
+    if (error is DioException) {
+      if (error.type == DioExceptionType.badResponse) {
+        return const {408, 500, 502, 503, 504}
+            .contains(error.response?.statusCode);
+      }
+      if (error.type != DioExceptionType.unknown) {
+        return const {
+          DioExceptionType.connectionError,
+          DioExceptionType.connectionTimeout,
+          DioExceptionType.receiveTimeout,
+          DioExceptionType.sendTimeout,
+        }.contains(error.type);
+      }
+      error = error.error ?? error;
+    }
+    return error is TimeoutException ||
+        error is SocketException ||
+        error is HttpException;
   }
 
   Future<ResponseBody> _openDownload(

@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/ocr_download_error.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/reading_page/ocr_precache_settings.dart';
 import 'package:modu_reader/utils/app_motion.dart';
@@ -147,10 +148,10 @@ class _OcrModelSettingsState extends State<OcrModelSettings> {
           await _save(model: model.id);
         }
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted && !token.isCancelled) {
-        setState(() => _errors[model.id] = t("下载失败，请重试或切换下载源。",
-            "Download failed. Try again or change the download source."));
+        final message = ocrDownloadError(store, error, t);
+        setState(() => _errors[model.id] = message);
       }
     } finally {
       if (mounted) {

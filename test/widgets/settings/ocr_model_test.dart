@@ -12,7 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FakeOcrStore extends OcrModelStore {
   FakeOcrStore(OcrModelSpec model) : super(model: model);
   bool ready = false, closed = false, corrupt = false, partial = false;
-  bool failDownload = false, failDelete = false;
+  bool failDelete = false;
+  Object? downloadError;
+  @override
+  String? get failedFile => downloadError == null ? null : 'rec.onnx';
   int downloads = 0, deletes = 0;
   CancelToken? token;
   Completer<void>? pending;
@@ -39,7 +42,7 @@ class FakeOcrStore extends OcrModelStore {
     token = cancel;
     downloads++;
     progress(1, 2);
-    if (failDownload) throw StateError('download failed');
+    if (downloadError != null) throw downloadError!;
     if (pending != null) {
       await Future.any([pending!.future, cancel.whenCancel]);
       if (cancel.isCancelled) throw cancel.cancelError!;
@@ -342,12 +345,17 @@ void main() {
     expect(store.token!.isCancelled, isTrue);
     expect(Prefs().ocrModelId, selected);
     store.pending = null;
-    store.failDownload = true;
+    final request = RequestOptions(path: 'https://example.com/?token=secret');
+    store.downloadError = DioException.badResponse(
+        statusCode: 403,
+        requestOptions: request,
+        response: Response(requestOptions: request, statusCode: 403));
     await tester.ensureVisible(download);
     await tester.pumpAndSettle();
     await tester.tap(download);
     await tester.pumpAndSettle();
-    expect(find.textContaining('下载失败'), findsOneWidget);
+    expect(find.textContaining('rec.onnx · 下载失败（HTTP 403）'), findsOneWidget);
+    expect(find.textContaining('secret'), findsNothing);
     expect(Prefs().ocrModelId, selected);
     expect(tester.takeException(), isNull);
   });

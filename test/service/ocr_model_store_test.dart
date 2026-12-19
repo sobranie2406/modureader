@@ -220,12 +220,96 @@ void main() {
     expect(await store.available(), isTrue);
   });
 
+  test('a short Gitee response retries only the incomplete file', () async {
+    var first = true;
+    final adapter = Adapter((request) {
+      if (request.path.endsWith('rec.onnx') && first) {
+        first = false;
+        return ResponseBody.fromBytes([9, 9], 200);
+      }
+      return ResponseBody.fromBytes(data, 200);
+    });
+    final store = create(adapter)..downloadSource = OcrDownloadSource.gitee;
+    addTearDown(store.close);
+    final progress = <int>[];
+    await store.download(CancelToken(), (done, total) => progress.add(done));
+    final det = store.downloadUrl('det.onnx', OcrDownloadSource.gitee);
+    final rec = store.downloadUrl('rec.onnx', OcrDownloadSource.gitee);
+    expect(adapter.requests.map((r) => r.uri.toString()), [det, rec, rec]);
+    expect(progress.last, model.totalBytes);
+    expect(progress.every((n) => n <= model.totalBytes), isTrue);
+    await store.verify();
+  });
+
+  test('repeated server failures stop after one retry and clean up', () async {
+    final adapter = Adapter((_) => ResponseBody.fromString('', 503));
+    final store = create(adapter);
+    addTearDown(store.close);
+    await expectLater(store.download(CancelToken(), (_, __) {}),
+        throwsA(isA<DioException>()));
+    expect(adapter.requests, hasLength(2));
+    expect(store.failedFile, 'det.onnx');
+    expect(await dir.list().toList(), isEmpty);
+  });
+
+  for (final cancel in [false, true]) {
+    test(
+        'interrupted stream ${cancel ? "can be cancelled" : "refreshes the CDN redirect"}',
+        () async {
+      Stream<Uint8List> brokenStream() async* {
+        yield Uint8List.fromList([9, 9]);
+        throw const SocketException('disconnected');
+      }
+
+      var redirects = 0;
+      final adapter = Adapter((request) {
+        if (request.uri.host == 'gitee.com') {
+          return ResponseBody.fromString('', 302, headers: {
+            'location': ['https://foruda.gitee.com/attach_file/${++redirects}']
+          });
+        }
+        return request.uri.path.endsWith('/1')
+            ? ResponseBody(brokenStream(), 200)
+            : ResponseBody.fromBytes(data, 200);
+      });
+      final store = create(adapter)..downloadSource = OcrDownloadSource.gitee;
+      addTearDown(store.close);
+      final token = CancelToken();
+      final download = store.download(token, (done, _) {
+        if (cancel && done == 0) token.cancel();
+      });
+      if (cancel) {
+        await expectLater(
+            download,
+            throwsA(isA<DioException>()
+                .having((e) => e.type, 'type', DioExceptionType.cancel)));
+        expect(adapter.requests, hasLength(2));
+        expect(await dir.list().toList(), isEmpty);
+      } else {
+        await download;
+        await store.verify();
+        expect(redirects, 3);
+        expect(store.failedFile, isNull);
+      }
+    });
+  }
+
+  test('access denied is not retried', () async {
+    final adapter = Adapter((_) => ResponseBody.fromString('', 403));
+    final store = create(adapter);
+    addTearDown(store.close);
+    await expectLater(store.download(CancelToken(), (_, __) {}),
+        throwsA(isA<DioException>()));
+    expect(adapter.requests, hasLength(1));
+  });
+
   test('wrong digest fails and removes partial file', () async {
-    final store =
-        create(Adapter((_) => ResponseBody.fromBytes([0, 0, 0, 0], 200)));
+    final adapter = Adapter((_) => ResponseBody.fromBytes([0, 0, 0, 0], 200));
+    final store = create(adapter);
     addTearDown(store.close);
     await expectLater(
         store.download(CancelToken(), (_, __) {}), throwsFormatException);
+    expect(adapter.requests, hasLength(1));
     expect(await dir.list().toList(), isEmpty);
     expect(await store.available(), isFalse);
   });

@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/settings/ocr_download_error.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'reader_menu_group.dart';
@@ -299,10 +300,10 @@ class _DocumentExtractionPanelState extends State<DocumentExtractionPanel> {
         }
       });
       if (mounted && !token.isCancelled) setState(() => _needsModel = false);
-    } catch (_) {
+    } catch (error) {
       if (mounted && !token.isCancelled) {
-        setState(() => _error = t('模型下载或校验失败。请检查网络后重试，已完成的模型文件会保留。',
-            'Model download or verification failed. Check your connection and retry; verified files are retained.'));
+        final message = ocrDownloadError(_store, error, t);
+        setState(() => _error = message);
       }
     } finally {
       _download = null;
