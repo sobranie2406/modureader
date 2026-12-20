@@ -166,6 +166,58 @@ void main() {
       expect((await store.lookup('革命')).single.definition, '社会的根本变革');
     });
   }
+  test('StarDict reads split IDX offsets and split UTF-8 SYN words', () async {
+    final files = star(sources);
+    final index = BytesBuilder(), synonyms = BytesBuilder();
+    for (var i = 0; i < 16; i++) {
+      // Split the last size field and the first UTF-8 character of the
+      // last synonym across the 64 KiB read boundary.
+      final key = '${i}x'.padRight(4087 + (i == 15 ? 2 : 0), 'x');
+      index.add([...utf8.encode(key), 0, ...number(0), ...number(6)]);
+      final alias = 'a$i'.padRight(i == 15 ? 4090 : 4091, 'a');
+      synonyms.add([...utf8.encode(alias), 0, ...number(0)]);
+    }
+    index.add([...utf8.encode('last'), 0, ...number(0), ...number(6)]);
+    synonyms.add([...utf8.encode('苹果'), 0, ...number(16)]);
+    final info = File(files.first);
+    info.writeAsStringSync(info
+        .readAsStringSync()
+        .replaceFirst('wordcount=2', 'wordcount=17')
+        .replaceFirst('synwordcount=1', 'synwordcount=17')
+        .replaceFirst(
+            RegExp(r'idxfilesize=\d+'), 'idxfilesize=${index.length}'));
+    File(files[1]).writeAsBytesSync(index.takeBytes());
+    File(files.last).writeAsBytesSync(synonyms.takeBytes());
+    await store.importFiles(files, 'Split');
+    for (final key in ['last', '苹果']) {
+      expect((await store.lookup(key)).single.definition, '苹果');
+    }
+    final syn = File(files.last);
+    syn.writeAsBytesSync(
+        syn.readAsBytesSync().sublist(0, syn.lengthSync() - 1));
+    await expectLater(store.importFiles(files, 'Truncated'),
+        throwsA(isA<DictionaryFailure>()));
+    expect(await store.list(), hasLength(1));
+  });
+
+  test('MDX rejects oversized key tables before decoding records', () async {
+    for (final (field, value, code) in [
+      (8, 4000001, 'wordCount'),
+      (32, 128 * 1024 * 1024 + 1, 'indexSize'),
+    ]) {
+      final file = File(mdx(sources));
+      final bytes = file.readAsBytesSync();
+      final view = ByteData.sublistView(bytes);
+      view.setUint64(view.getUint32(0) + 8 + field, value);
+      file.writeAsBytesSync(bytes);
+      await expectLater(
+          store.importFiles([file.path], 'Oversized'),
+          throwsA(
+              isA<DictionaryFailure>().having((e) => e.code, 'code', code)));
+    }
+    expect(await store.list(), isEmpty);
+  });
+
   test('local MDX keeps long definitions, all senses and textual examples',
       () async {
     final explanation = '完整释义。' * 5000;

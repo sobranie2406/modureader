@@ -12,10 +12,16 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
-const _entryLimit = 2 * 1024 * 1024;
-const _indexLimit = 64 * 1024 * 1024;
-const _dataLimit = 2 * 1024 * 1024 * 1024;
-const dictionaryResourceLimit = 32 * 1024 * 1024;
+const _mib = 1024 * 1024;
+const _gib = 1024 * _mib;
+const _entryLimit = 4 * _mib;
+const _indexLimit = 128 * _mib;
+const _dataLimit = 4 * _gib;
+const _totalLimit = 8 * _gib;
+const _fileLimit = 4096;
+const _wordLimit = 4000000;
+const _resourceCountLimit = 500000;
+const dictionaryResourceLimit = 64 * _mib;
 
 String dictionaryResourcePath(String path) {
   final normalized =
@@ -77,26 +83,31 @@ class DictionaryEntry {
   final String? html;
 }
 
+class _DictionaryQueue {
+  Future<void> _tail = Future.value();
+
+  Future<T> call<T>(Future<T> Function() action) {
+    final next = _tail.then((_) => action());
+    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+}
+
 /// Independent local storage: deliberately outside book DB, prefs and WebDAV
 /// backup manifests. Dictionary content never participates in synchronization.
 class LocalDictionaryStore {
   LocalDictionaryStore(this.root);
   final String root;
-  Future<void> _tail = Future.value();
-
-  // Serialize reads/deletes/imports for each UI store. SQLite protects separate
-  // instances; published dictionaries are complete, immutable entry databases.
-  Future<T> _serial<T>(Future<T> Function() action) {
-    final next = _tail.then((_) => action());
-    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return next;
-  }
+  // Imports stage their own database and publish it by atomic rename.
+  // Keep lookups of installed dictionaries available during a long import.
+  final _serial = _DictionaryQueue();
+  final _imports = _DictionaryQueue();
 
   Future<List<LocalDictionary>> list() => _serial(() => _listAsync(root));
 
   Future<void> importFiles(List<String> paths, String name,
           {void Function(int count)? onProgress}) =>
-      _serial(() async {
+      _imports(() async {
         _checkName(name);
         final directory = root;
         final files = List<String>.of(paths);
@@ -288,9 +299,8 @@ Future<void> _import(
   final stage = Directory(root).createTempSync('.import-');
   Database? db;
   try {
-    if (paths.isEmpty || paths.length > 1000) {
-      throw const DictionaryFailure('files');
-    }
+    if (paths.isEmpty) throw const DictionaryFailure('files');
+    if (paths.length > _fileLimit) throw const DictionaryFailure('fileCount');
     final fromArchive =
         paths.length == 1 && paths.single.toLowerCase().endsWith('.zip');
     if (fromArchive) {
@@ -302,6 +312,7 @@ Future<void> _import(
     final output = p.join(stage.path, 'dictionary.db');
     db = sqlite3.open(output);
     db.execute('PRAGMA cache_size=-4096');
+    db.execute('PRAGMA temp_store=FILE');
     db.execute(
         'CREATE TABLE entries(id INTEGER PRIMARY KEY, word TEXT NOT NULL, lookup TEXT NOT NULL, body TEXT NOT NULL, html TEXT)');
     db.execute(
@@ -310,18 +321,19 @@ Future<void> _import(
         'CREATE TABLE info(name TEXT, format TEXT, count INTEGER, enabled INTEGER)');
     var count = 0;
     var totalBytes = 0;
-    final insert =
-        db.prepare('INSERT INTO entries(word,lookup,body) VALUES(?,?,?)');
-    void add(String word, String body) {
+    final insert = db
+        .prepare('INSERT INTO entries(word,lookup,body,html) VALUES(?,?,?,?)');
+    void add(String word, String body, [String? markup]) {
       word = word.replaceAll('\u0000', '').trim();
-      if (word.isEmpty || word.length > 4096 || body.length > _entryLimit) {
+      if (word.isEmpty || word.length > 4096) {
         throw const DictionaryFailure('entry');
       }
+      if (body.length > _entryLimit) throw const DictionaryFailure('entrySize');
       totalBytes += utf8.encode(body).length;
-      if (totalBytes > _dataLimit || count >= 2000000) {
-        throw const DictionaryFailure('size');
-      }
-      insert.execute([word, word.toLowerCase(), body]);
+      if (markup != null) totalBytes += utf8.encode(markup).length;
+      if (totalBytes > _totalLimit) throw const DictionaryFailure('totalSize');
+      if (count >= _wordLimit) throw const DictionaryFailure('wordCount');
+      insert.execute([word, word.toLowerCase(), body, markup]);
       count++;
       if (count % 1000 == 0) progress.send(count);
     }
@@ -329,45 +341,17 @@ Future<void> _import(
     db.execute('BEGIN');
     try {
       if (mdx.isNotEmpty) {
-        if (File(mdx.single).lengthSync() > 256 * 1024 * 1024) {
+        if (File(mdx.single).lengthSync() > _gib) {
           throw const DictionaryFailure('mdxSize');
         }
         final reader = DictReader(mdx.single);
         try {
-          final headerFile = File(mdx.single).openSync();
-          try {
-            final bytes = headerFile.readSync(4);
-            if (bytes.length != 4) throw const DictionaryFailure('format');
-            final headerSize = ByteData.sublistView(bytes).getUint32(0);
-            if (headerSize < 2 ||
-                headerSize > 1024 * 1024 ||
-                headerSize + 8 > headerFile.lengthSync()) {
-              throw const DictionaryFailure('format');
-            }
-          } finally {
-            headerFile.closeSync();
-          }
-          await reader.initDict(readKeys: false, readRecordBlockInfo: false);
-          final version = double.tryParse(
-                  reader.header['GeneratedByEngineVersion'] ?? '') ??
-              0;
-          final encrypted = reader.header['Encrypted'] ?? 'No';
-          if (version < 1 ||
-              version >= 3 ||
-              encrypted == 'Yes' ||
-              ((int.tryParse(encrypted) ?? 0) & 1) != 0) {
-            throw const DictionaryFailure('format');
-          }
-          await reader.initDict();
+          await _initReader(reader, mdx.single, media: false);
           await for (final entry in reader.readWithMdxData()) {
             if (entry.data.length > _entryLimit) {
-              throw const DictionaryFailure('entry');
+              throw const DictionaryFailure('entrySize');
             }
-            add(entry.keyText, dictionaryPlainText(entry.data));
-            totalBytes += utf8.encode(entry.data).length;
-            if (totalBytes > _dataLimit) throw const DictionaryFailure('size');
-            db.execute('UPDATE entries SET html=? WHERE id=?',
-                [entry.data, db.lastInsertRowId]);
+            add(entry.keyText, dictionaryPlainText(entry.data), entry.data);
           }
           if (count != reader.numEntries) {
             throw const DictionaryFailure('count');
@@ -375,7 +359,7 @@ Future<void> _import(
         } finally {
           await reader.close();
         }
-        await _importResources(db, paths, mdx.single, _dataLimit - totalBytes,
+        await _importResources(db, paths, mdx.single, _totalLimit - totalBytes,
             fromArchive: fromArchive);
       } else {
         await _readStarDict(ifo.single, paths, stage.path, db, add);
@@ -396,6 +380,12 @@ Future<void> _import(
     rethrow;
   } on FileSystemException {
     throw const DictionaryFailure('io');
+  } on SqliteException catch (e) {
+    if (e.resultCode == SqlError.SQLITE_FULL ||
+        e.resultCode == SqlError.SQLITE_IOERR) {
+      throw const DictionaryFailure('io');
+    }
+    throw const DictionaryFailure('format');
   } catch (_) {
     // Parser errors may contain paths or dictionary text. Do not log/display them.
     throw const DictionaryFailure('format');
@@ -405,24 +395,84 @@ Future<void> _import(
   }
 }
 
+Future<void> _initReader(DictReader reader, String path,
+    {required bool media}) async {
+  // dict_reader streams records but loads the key table into memory.
+  // Validate its declared size and count before allowing that allocation.
+  final input = File(path).openSync();
+  try {
+    final headerSize = ByteData.sublistView(input.readSync(4)).getUint32(0);
+    if (headerSize < 2 ||
+        headerSize > 2 * _mib ||
+        headerSize + 8 > input.lengthSync()) {
+      throw const DictionaryFailure('format');
+    }
+    await reader.initDict(readKeys: false, readRecordBlockInfo: false);
+    final version =
+        double.tryParse(reader.header['GeneratedByEngineVersion'] ?? '') ?? 0;
+    final encrypted = reader.header['Encrypted'] ?? 'No';
+    if (version < 1 ||
+        version >= 3 ||
+        encrypted == 'Yes' ||
+        ((int.tryParse(encrypted) ?? 0) & 1) != 0) {
+      throw const DictionaryFailure('format');
+    }
+    input.setPositionSync(headerSize + 8);
+    final wide = version >= 2;
+    final fields = ByteData.sublistView(input.readSync(wide ? 40 : 16));
+    final count = wide ? fields.getUint64(8) : fields.getUint32(4);
+    final info = wide ? fields.getUint64(24) : fields.getUint32(8);
+    final keys = wide ? fields.getUint64(32) : fields.getUint32(12);
+    if (count < 0 || info < 0 || keys < 0) {
+      throw const DictionaryFailure('format');
+    }
+    if (count > (media ? _resourceCountLimit : _wordLimit)) {
+      throw DictionaryFailure(media ? 'resourceCount' : 'wordCount');
+    }
+    if (info > _indexLimit || keys > _indexLimit - info) {
+      throw const DictionaryFailure('indexSize');
+    }
+  } finally {
+    input.closeSync();
+  }
+  // Sequential reads obtain the block table themselves.
+  await reader.initDict(readHeader: false, readRecordBlockInfo: false);
+}
+
 Future<void> _importResources(
     Database db, List<String> paths, String mdx, int budget,
     {required bool fromArchive}) async {
+  // Publishers may ship an updated CSS or script next to an older MDD.
+  // Prefer explicit companions regardless of picker order.
+  final loose = <String, File>{};
+  for (final path in paths) {
+    if (!dictionaryResourceTypes.containsKey(p.extension(path).toLowerCase())) {
+      continue;
+    }
+    // Pickers can put each loose file in a separate cache directory.
+    final key = dictionaryResourcePath(fromArchive
+        ? p.relative(path, from: p.dirname(mdx))
+        : p.basename(path));
+    if (loose.containsKey(key)) throw const DictionaryFailure('files');
+    loose[key] = File(path);
+  }
   final statement = db.prepare('INSERT INTO resources(path,data) VALUES(?,?)');
   var total = 0, count = 0;
-  void add(String name, List<int> bytes) {
-    final key = dictionaryResourcePath(name);
+  void add(String key, List<int> bytes) {
+    if (bytes.length > dictionaryResourceLimit) {
+      throw const DictionaryFailure('resourceSize');
+    }
     if (!dictionaryResourceTypes
         .containsKey(p.posix.extension(key).toLowerCase())) {
       return;
     }
     total += bytes.length;
-    if (bytes.length > dictionaryResourceLimit ||
-        total > budget ||
-        ++count > 100000) {
-      throw const DictionaryFailure('size');
+    if (total > budget) throw const DictionaryFailure('totalSize');
+    if (++count > _resourceCountLimit) {
+      throw const DictionaryFailure('resourceCount');
     }
-    statement.execute([key, Uint8List.fromList(bytes)]);
+    statement
+        .execute([key, bytes is Uint8List ? bytes : Uint8List.fromList(bytes)]);
   }
 
   try {
@@ -442,24 +492,11 @@ Future<void> _importResources(
         }
         final reader = DictReader(path);
         try {
-          await reader.initDict(readKeys: false, readRecordBlockInfo: false);
-          final version = double.tryParse(
-                  reader.header['GeneratedByEngineVersion'] ?? '') ??
-              0;
-          final encrypted = reader.header['Encrypted'] ?? 'No';
-          if (version < 1 ||
-              version >= 3 ||
-              encrypted == 'Yes' ||
-              ((int.tryParse(encrypted) ?? 0) & 1) != 0) {
-            throw const DictionaryFailure('format');
-          }
-          await reader.initDict();
+          await _initReader(reader, path, media: true);
           var records = 0;
           await for (final resource in reader.readWithMddData()) {
-            if (resource.data.length > dictionaryResourceLimit) {
-              throw const DictionaryFailure('size');
-            }
-            add(resource.keyText, resource.data);
+            final key = dictionaryResourcePath(resource.keyText);
+            if (!loose.containsKey(key)) add(key, resource.data);
             records++;
           }
           if (records != reader.numEntries) {
@@ -468,17 +505,13 @@ Future<void> _importResources(
         } finally {
           await reader.close();
         }
-      } else if (dictionaryResourceTypes.containsKey(ext)) {
-        if (File(path).lengthSync() > dictionaryResourceLimit) {
-          throw const DictionaryFailure('size');
-        }
-        // Pickers may cache each loose file in a different temporary directory.
-        // Only archives retain the dictionary's original directory structure.
-        final name = fromArchive
-            ? p.relative(path, from: p.dirname(mdx))
-            : p.basename(path);
-        add(name, await File(path).readAsBytes());
       }
+    }
+    for (final entry in loose.entries) {
+      if (entry.value.lengthSync() > dictionaryResourceLimit) {
+        throw const DictionaryFailure('resourceSize');
+      }
+      add(entry.key, await entry.value.readAsBytes());
     }
   } finally {
     statement.dispose();
@@ -486,8 +519,8 @@ Future<void> _importResources(
 }
 
 Future<List<String>> _unzip(String path, String target) async {
-  if (File(path).lengthSync() > 512 * 1024 * 1024) {
-    throw const DictionaryFailure('size');
+  if (File(path).lengthSync() > _dataLimit) {
+    throw const DictionaryFailure('zipSize');
   }
   final input = InputFileStream(path);
   try {
@@ -497,8 +530,8 @@ Future<List<String>> _unzip(String path, String target) async {
     final result = <String>[];
     final names = <String>{};
     var total = 0;
-    if (archive.fileHeaders.length > 1000) {
-      throw const DictionaryFailure('size');
+    if (archive.fileHeaders.length > _fileLimit) {
+      throw const DictionaryFailure('fileCount');
     }
     for (final header in archive.fileHeaders) {
       final entry = header.file!;
@@ -523,8 +556,8 @@ Future<List<String>> _unzip(String path, String target) async {
       }
       final size = header.uncompressedSize ?? -1;
       total += size;
-      if (size < 0 || size > _dataLimit || total > _dataLimit) {
-        throw const DictionaryFailure('size');
+      if (size < 0 || size > _dataLimit || total > _totalLimit) {
+        throw const DictionaryFailure('archiveSize');
       }
       if (!names.add((dictionaryFile ? base : name).toLowerCase())) {
         throw const DictionaryFailure('files');
@@ -545,14 +578,14 @@ Future<List<String>> _unzip(String path, String target) async {
       var written = 0, crc = 0;
       final file = File(p.join(target, name));
       file.parent.createSync(recursive: true);
-      final sink = file.openWrite();
+      final sink = await file.open(mode: FileMode.write);
       try {
-        await sink.addStream(stream.map((bytes) {
+        await for (final bytes in stream) {
           written += bytes.length;
           if (written > size) throw const DictionaryFailure('archive');
           crc = getCrc32(bytes, crc);
-          return bytes;
-        }));
+          await sink.writeFrom(bytes);
+        }
       } finally {
         await sink.close();
       }
@@ -568,25 +601,70 @@ Future<List<String>> _unzip(String path, String target) async {
 }
 
 Future<String> _inflateFile(String source, String output, int limit) async {
-  final sink = File(output).openWrite();
+  final sink = await File(output).open(mode: FileMode.write);
   var count = 0;
   try {
-    final stream = File(source).openRead().transform(gzip.decoder).map((bytes) {
+    await for (final bytes in File(source).openRead().transform(gzip.decoder)) {
       count += bytes.length;
-      if (count > limit) throw const DictionaryFailure('size');
-      return bytes;
-    });
-    await sink.addStream(stream);
+      if (count > limit) {
+        throw DictionaryFailure(
+            limit == _indexLimit ? 'indexSize' : 'dataSize');
+      }
+      await sink.writeFrom(bytes);
+    }
   } finally {
     await sink.close();
   }
   return output;
 }
 
+// IDX and SYN both contain NUL-terminated words followed by fixed-width
+// numbers. Keep only the unfinished record between reads, even for large files.
+Iterable<(String, int, int)> _starIndex(File file, int offsetWidth) sync* {
+  final input = file.openSync();
+  final buffer = Uint8List(64 * 1024);
+  final numbers = ByteData.sublistView(buffer);
+  final maxWordBytes = offsetWidth == 0 ? 16384 : 4096;
+  var pending = 0;
+  try {
+    while (true) {
+      final read = input.readIntoSync(buffer, pending);
+      if (read == 0) {
+        if (pending != 0) throw const DictionaryFailure('format');
+        return;
+      }
+      final length = pending + read;
+      final bytes = Uint8List.sublistView(buffer, 0, length);
+      var at = 0;
+      while (at < length) {
+        final end = bytes.indexOf(0, at);
+        if ((end < 0 ? length : end) - at > maxWordBytes) {
+          throw const DictionaryFailure('format');
+        }
+        final next = end + 1 + offsetWidth + 4;
+        if (end < 0 || next > length) break;
+        final word = utf8.decode(Uint8List.sublistView(bytes, at, end));
+        final offset = offsetWidth == 8
+            ? numbers.getUint64(end + 1)
+            : numbers.getUint32(end + 1);
+        // SYN stores only the original row number.
+        final size =
+            offsetWidth == 0 ? 0 : numbers.getUint32(end + 1 + offsetWidth);
+        yield (word, offset, size);
+        at = next;
+      }
+      pending = length - at;
+      if (pending > 0) buffer.setRange(0, pending, buffer, at);
+    }
+  } finally {
+    input.closeSync();
+  }
+}
+
 Future<void> _readStarDict(String ifo, List<String> files, String stage,
     Database db, void Function(String, String) add) async {
-  if (File(ifo).lengthSync() > 1024 * 1024) {
-    throw const DictionaryFailure('size');
+  if (File(ifo).lengthSync() > 2 * _mib) {
+    throw const DictionaryFailure('ifoSize');
   }
   final lines = File(ifo).readAsLinesSync();
   if (lines.isEmpty || lines.first != "StarDict's dict ifo file") {
@@ -626,37 +704,30 @@ Future<void> _readStarDict(String ifo, List<String> files, String stage,
     dataPath =
         await _inflateFile(dataPath, p.join(stage, 'data.raw'), _dataLimit);
   }
-  if (File(idxPath).lengthSync() > _indexLimit ||
-      File(dataPath).lengthSync() > _dataLimit) {
-    throw const DictionaryFailure('size');
+  if (File(idxPath).lengthSync() > _indexLimit) {
+    throw const DictionaryFailure('indexSize');
   }
-  final idx = File(idxPath).readAsBytesSync();
-  if (idx.length != int.tryParse(info['idxfilesize'] ?? '')) {
+  if (File(dataPath).lengthSync() > _dataLimit) {
+    throw const DictionaryFailure('dataSize');
+  }
+  final idx = File(idxPath);
+  if (idx.lengthSync() != int.tryParse(info['idxfilesize'] ?? '')) {
     throw const DictionaryFailure('count');
   }
-  final numbers = ByteData.sublistView(idx);
   final width = info['idxoffsetbits'] == '64' ? 8 : 4;
   final data = File(dataPath).openSync();
-  var at = 0, words = 0;
+  var words = 0;
   try {
-    while (at < idx.length) {
-      final end = idx.indexOf(0, at);
-      if (end < at || end - at > 4096 || end + 1 + width + 4 > idx.length) {
-        throw const DictionaryFailure('format');
-      }
-      final word = utf8.decode(idx.sublist(at, end));
-      at = end + 1;
-      final offset = width == 8 ? numbers.getUint64(at) : numbers.getUint32(at);
-      final size = numbers.getUint32(at + width);
-      at += width + 4;
-      if (size > _entryLimit ||
-          offset < 0 ||
-          offset + size > data.lengthSync()) {
+    final length = data.lengthSync();
+    for (final (word, offset, size) in _starIndex(idx, width)) {
+      if (size > _entryLimit) throw const DictionaryFailure('entrySize');
+      if (offset < 0 || offset > length - size) {
         throw const DictionaryFailure('entry');
       }
       data.setPositionSync(offset);
-      add(word,
-          starDictDefinition(data.readSync(size), info['sametypesequence']));
+      final record = data.readSync(size);
+      if (record.length != size) throw const DictionaryFailure('entry');
+      add(word, starDictDefinition(record, info['sametypesequence']));
       words++;
     }
   } finally {
@@ -668,24 +739,14 @@ Future<void> _readStarDict(String ifo, List<String> files, String stage,
   final synonyms = companion(['.syn']);
   if (synonyms != null) {
     if (File(synonyms).lengthSync() > _indexLimit) {
-      throw const DictionaryFailure('size');
+      throw const DictionaryFailure('indexSize');
     }
-    final bytes = File(synonyms).readAsBytesSync();
-    final view = ByteData.sublistView(bytes);
-    at = 0;
     var count = 0;
-    while (at < bytes.length) {
-      final end = bytes.indexOf(0, at);
-      if (end < at || end + 5 > bytes.length) {
-        throw const DictionaryFailure('format');
-      }
-      final word = utf8.decode(bytes.sublist(at, end));
-      final original = view.getUint32(end + 1);
+    for (final (word, original, _) in _starIndex(File(synonyms), 0)) {
       if (original >= words) throw const DictionaryFailure('entry');
       final row = db
           .select('SELECT body FROM entries WHERE id=?', [original + 1]).single;
       add(word, row['body'] as String);
-      at = end + 5;
       count++;
     }
     if (count != int.tryParse(info['synwordcount'] ?? '')) {

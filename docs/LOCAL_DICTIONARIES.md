@@ -29,7 +29,7 @@ Only definition excerpts are displayed; remote HTML is never executed and exampl
 
 | Format | Import method and limits |
 | --- | --- |
-| MDX | 1.x / 2.x, uncompressed or zlib; UTF-8 and UTF-16 supported. Other encodings depend on the parser library and have not each been verified. Supports `@@@LINK=` redirects with loop protection. Maximum file size: 256 MiB. |
+| MDX | 1.x / 2.x, uncompressed or zlib; UTF-8 and UTF-16 supported. Other encodings depend on the parser library and have not each been verified. Supports `@@@LINK=` redirects with loop protection. The MDX file can be up to 1 GiB. |
 | StarDict | 2.4.2 / 3.0.0. Select matching `.ifo`, `.idx` / `.idx.gz`, `.dict` / `.dict.dz` and optional `.syn` files together. Supports 32/64-bit offsets, synonyms and multi-field text definitions. |
 | ZIP | One dictionary in either format above, optionally in subdirectories. Supports Store/Deflate; rejects encrypted ZIPs, out-of-root paths, symbolic links and duplicate companion filenames. Extracts in chunks and checks actual sizes and CRCs. |
 
@@ -42,7 +42,7 @@ loads fall back to text. It has no app bridge or file access, blocks external
 network content/popups, and requires a user gesture for audio playback.
 
 Import a matching `name.mdd` (or numbered `name.1.mdd` parts) with the MDX, or
-select loose companion resources. Loose files are imported by filename even
+select loose companion resources. If an external file has the same resource path as an MDD entry, the external file takes precedence regardless of selection order. Loose files are imported by filename even
 when a system picker caches them in separate temporary directories.
 Use a ZIP when resources use subdirectories;
 the relative paths are preserved. Supported resources: PNG/JPEG/GIF/WebP/SVG,
@@ -73,8 +73,23 @@ The MDX parser dependency does not currently validate internal checksums. A succ
 - Dictionary names are database fields, not file paths. Removing a dictionary deletes only Modu's imported copy, not the original file.
 - Import builds in a temporary `.import-*` directory and publishes atomically after validation. Errors roll back and clean the temporary directory while preserving existing dictionaries. Forced process termination can leave a temporary directory but cannot publish an incomplete dictionary as usable.
 - StarDict validates companion files, entry counts, index length, record offsets, synonym targets and field boundaries.
-- Limits: 2 MiB per definition; 64 MiB for the StarDict index; 2 GiB for imported text/HTML/resources combined; two million entries; 256 MiB per MDX; 2 GiB per MDD; 32 MiB per resource; 100,000 retained resources; 512 MiB for a ZIP; 2 GiB of extracted dictionary files. Extra temporary disk space is required.
+- Installed dictionaries remain searchable during an import. Only one import runs at a time per store. StarDict index and synonym records are read in 64 KiB chunks. The MDX/MDD parser keeps keys in memory and streams record blocks.
+- Allow room for the new database, temporary files and any extracted archive. The size of a ZIP alone does not predict the disk space needed.
 - Failure messages show an error category, not raw dictionary text, paths or parser exception details.
+
+### Local import limits
+
+| Item | Limit |
+| --- | --- |
+| MDX / each MDD | 1 GiB / 4 GiB |
+| MDX or MDD header / compressed key table including metadata | 2 MiB / 128 MiB |
+| StarDict IFO / each IDX or SYN / DICT | 2 MiB / 128 MiB / 4 GiB after decompression |
+| ZIP / each extracted file / all extracted dictionary files | 4 GiB / 4 GiB / 8 GiB |
+| Loose files or ZIP entries | 4,096 |
+| Indexed entries including synonyms / retained resources | 4,000,000 / 500,000 |
+| Single definition | 4 MiB of raw StarDict data, or 4,194,304 UTF-16 code units per decoded text or HTML field |
+| Individual resource | 64 MiB |
+| Combined decoded text, HTML and resources | 8 GiB |
 
 ## Verification scope
 

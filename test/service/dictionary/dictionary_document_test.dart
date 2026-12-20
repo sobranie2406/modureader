@@ -102,27 +102,58 @@ void main() {
         throwsA(isA<DictionaryFailure>()));
   });
 
-  test(
-      'large streamed MDD accepts files above 256 MiB and retains the 2 GiB cap',
-      () async {
+  for (final looseFirst in [false, true]) {
+    test('external CSS overrides MDD independent of order ($looseFirst)',
+        () async {
+      final main = mdx(temp);
+      final media = mdx(temp, utf16: true, resources: {
+        r'\style.css': utf8.encode('old'),
+        r'\sound.mp3': [1, 2, 3],
+      });
+      final css = File(p.join(temp.path, 'style.css'))
+        ..writeAsStringSync('new');
+      await store.importFiles(
+          [main, if (looseFirst) css.path, media, if (!looseFirst) css.path],
+          'Enhanced');
+      final id = (await store.list()).single.id;
+      expect(await store.resource(id, 'style.css'), utf8.encode('new'));
+      expect(await store.resource(id, 'sound.mp3'), [1, 2, 3]);
+    });
+  }
+
+  test('large MDX, MDD and ZIP enforce independent file limits', () async {
+    const gib = 1024 * 1024 * 1024;
+    void resize(String path, int length) {
+      final file = File(path).openSync(mode: FileMode.append);
+      try {
+        file.truncateSync(length);
+      } finally {
+        file.closeSync();
+      }
+    }
+
     final main = mdx(temp, definitions: {'sample': '<img src="pic.png">'});
     final media = mdx(temp, utf16: true, resources: {
       r'\pic.png': [137, 80, 78, 71]
     });
-    // Sparse padding exercises file-size boundaries without allocating a huge fixture.
-    final handle = File(media).openSync(mode: FileMode.append);
-    handle.truncateSync(256 * 1024 * 1024 + 1);
-    handle.closeSync();
+    // Sparse padding keeps these fixtures small on disk.
+    resize(main, 256 * 1024 * 1024 + 1);
+    resize(media, 2 * gib + 1);
     await store.importFiles([main, media], 'Large media');
     final id = (await store.list()).single.id;
     expect(await store.resource(id, 'pic.png'), [137, 80, 78, 71]);
-    final oversized = File(media).openSync(mode: FileMode.append);
-    oversized.truncateSync(2 * 1024 * 1024 * 1024 + 1);
-    oversized.closeSync();
-    await expectLater(
-        store.importFiles([main, media], 'Too large'),
-        throwsA(
-            isA<DictionaryFailure>().having((e) => e.code, 'code', 'mddSize')));
+    for (final (path, limit, code) in [
+      (media, 4 * gib, 'mddSize'),
+      (main, gib, 'mdxSize'),
+      (p.join(temp.path, 'demo.zip'), 4 * gib, 'zipSize'),
+    ]) {
+      resize(path, limit + 1);
+      await expectLater(
+          store.importFiles(
+              path == media ? [main, media] : [path], 'Too large'),
+          throwsA(
+              isA<DictionaryFailure>().having((e) => e.code, 'code', code)));
+    }
     expect(await store.list(), hasLength(1));
     expect(await store.resource(id, 'pic.png'), [137, 80, 78, 71]);
   });

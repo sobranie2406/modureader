@@ -27,17 +27,54 @@ String dictionaryError(BuildContext context, Object error) {
         '每次导入一本字典：一个 MDX 及可选同名 MDD、图片、音频、CSS、JS；或同名字典的 IFO、IDX、DICT 及可选 SYN。也可使用单本字典 ZIP 保留资源目录。',
         'Import one MDX with optional matching MDD, images, audio, CSS and JS; or matching IFO, IDX, DICT and optional SYN. A ZIP can preserve resource directories.'
       ),
-    'mdxSize' => (
-        'MDX 暂支持不超过 256 MiB 的文件，请选择较小的字典。',
-        'MDX files are currently limited to 256 MiB. Please choose a smaller dictionary.'
-      ),
+    'mdxSize' => ('MDX 正文文件不能超过 1 GiB。', 'MDX files are limited to 1 GiB.'),
     'mddSize' => (
-        '单个 MDD 资源文件不能超过 2 GiB。已有字典未改变。',
-        'Each MDD resource file is limited to 2 GiB. Existing dictionaries are unchanged.'
+        '单个 MDD 资源文件不能超过 4 GiB。',
+        'Each MDD file is limited to 4 GiB.'
       ),
-    'size' || 'zipSize' => (
-        '字典超过导入大小限制，请选择较小的字典。',
-        'Dictionary exceeds the import size limit. Please choose a smaller dictionary.'
+    'zipSize' => (
+        'ZIP 不能超过 4 GiB，请解压后选择字典文件。',
+        'ZIP files are limited to 4 GiB. Extract the dictionary and select its files.'
+      ),
+    'archiveSize' => (
+        'ZIP 解压后单个文件不能超过 4 GiB，合计不能超过 8 GiB。',
+        'Extracted files are limited to 4 GiB each and 8 GiB in total.'
+      ),
+    'fileCount' => (
+        '一次最多导入 4096 个文件或 ZIP 项目。',
+        'Import up to 4,096 files or ZIP entries at a time.'
+      ),
+    'wordCount' => (
+        '每本字典最多支持 400 万条词条。',
+        'A dictionary can contain up to 4 million entries.'
+      ),
+    'resourceCount' => (
+        '每本字典最多支持 50 万项资源。可只导入 MDX 正文。',
+        'A dictionary can contain up to 500,000 resources. You can import the MDX alone.'
+      ),
+    'totalSize' => (
+        '解析后的正文、HTML 和资源合计不能超过 8 GiB。',
+        'Decoded text, HTML and resources are limited to 8 GiB in total.'
+      ),
+    'resourceSize' => (
+        '单个图片、音频等资源不能超过 64 MiB。',
+        'Each resource is limited to 64 MiB.'
+      ),
+    'entrySize' => (
+        '单条释义过长，请检查词条内容。',
+        'A definition exceeds the entry size limit.'
+      ),
+    'indexSize' => (
+        '单个字典索引不能超过 128 MiB。',
+        'Each dictionary index is limited to 128 MiB.'
+      ),
+    'dataSize' => (
+        'StarDict 解压后的正文不能超过 4 GiB。',
+        'Uncompressed StarDict data is limited to 4 GiB.'
+      ),
+    'ifoSize' => (
+        'StarDict 的 IFO 文件不能超过 2 MiB。',
+        'StarDict IFO files are limited to 2 MiB.'
       ),
     'empty' => ('字典没有可查询的词条。', 'Dictionary has no entries.'),
     'archive' => (
