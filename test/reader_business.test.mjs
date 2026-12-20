@@ -267,6 +267,36 @@ test('PDF fallback leaves other platforms and document errors alone and never lo
   }
 })
 
+test('ArkWeb opens a real PDF with byte ranges only and rejects truncated reads', {timeout: 5000}, async t => {
+  globalThis.pdfjsLib = createRequire(import.meta.url)('../assets/foliate-js/src/vendor/pdfjs/pdf.js')
+  const url = 'http://127.0.0.1:1234/book/' + 'd'.repeat(64) + '.pdf'
+  const fixture = await readFile(new URL('../docs/qa/2026-09-05/full-audit/fixtures/MODU-QA-text-and-image.pdf', import.meta.url))
+  // Move the trailer marker out of the first chunk without changing xref offsets.
+  const at = fixture.lastIndexOf('startxref')
+  const bytes = Buffer.concat([fixture.subarray(0, at), Buffer.alloc(800000, 32), fixture.subarray(at)])
+  const starts = []
+  let truncate = false
+  let lost = false
+  t.mock.method(globalThis, 'fetch', async address => {
+    assert.equal(address.split('?')[0], url)
+    const [, left, right] = /^(\d+)-(\d+)$/.exec(new URL(address).searchParams.get('moduRange'))
+    const start = Number(left), end = Math.min(Number(right) + 1, bytes.length)
+    starts.push(start)
+    if (lost && start) throw new TypeError('Failed to fetch')
+    return new Response(bytes.subarray(start, truncate && start ? end - 1 : end), {
+      status: 200, headers: { 'X-Modu-Range': `bytes ${start}-${end - 1}/${bytes.length}` },
+    })
+  })
+  const book = await makePDF(url, {readerPlatform: 'ohos'})
+  assert.equal(book.sections.length, 3)
+  assert.equal(starts[0], 0)
+  assert.ok(starts.some(start => start > 0))
+  truncate = true
+  await assert.rejects(makePDF(url, {readerPlatform: 'ohos', metadataOnly: true}), /Incomplete PDF range/)
+  lost = true
+  await assert.rejects(makePDF(url, {readerPlatform: 'ohos'}), /Failed to fetch/)
+})
+
 test('actual PDF.js extracts the audited normal fixture and rejects encrypted/broken samples', async () => {
   const require = createRequire(import.meta.url)
   globalThis.pdfjsLib = require('../assets/foliate-js/src/vendor/pdfjs/pdf.js')

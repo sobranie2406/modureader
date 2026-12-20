@@ -591,20 +591,62 @@ const makeTOCItem = item => ({
     subitems: item.items.length ? item.items.map(makeTOCItem) : null,
 })
 
+// The OHOS loopback adapter buffers each response (100 MiB maximum).
+// Start with a range so PDF.js never needs an initial whole-book GET.
+const openArkPdf = async source => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const read = async (begin, end, length) => {
+        const url = new URL(source.url)
+        url.searchParams.set('moduRange', `${begin}-${end - 1}`)
+        const response = await fetch(url.href, { signal })
+        if (response.status !== 200) throw new Error(`PDF range request failed: HTTP ${response.status}`)
+        const header = response.headers.get('X-Modu-Range')
+        const total = length ?? Number(header?.split('/')[1])
+        const limit = Math.min(end, total)
+        if (!Number.isSafeInteger(total) || total <= begin ||
+            header !== `bytes ${begin}-${limit - 1}/${total}`) throw new Error('Invalid PDF range')
+        const data = new Uint8Array(await response.arrayBuffer())
+        if (data.length !== limit - begin) throw new Error('Incomplete PDF range')
+        return { data, total }
+    }
+    const { data, total } = await read(0, source.rangeChunkSize)
+    if (data.length === total) return pdfjsLib.getDocument({ data })
+    const range = new pdfjsLib.PDFDataRangeTransport(total, data, true)
+    range.abort = () => controller.abort()
+    let fail
+    const failed = new Promise((_, reject) => { fail = reject })
+    range.requestDataRange = (begin, end) => {
+        read(begin, end, total).then(({ data }) => {
+            if (!signal.aborted) range.onDataRange(begin, data)
+        }).catch(error => {
+            if (signal.aborted) return
+            fail(error)
+            range.abort()
+            task.destroy().catch(() => {})
+        })
+    }
+    const task = pdfjsLib.getDocument({ ...source, range })
+    // PDFDataRangeTransport has no error callback for pending readers.
+    return { promise: Promise.race([task.promise, failed]), ranged: true }
+}
+
 export const makePDF = async (file, { metadataOnly = false, readerPlatform } = {}) => {
     const source = typeof file === 'string'
         ? { url: file, disableStream: true, disableAutoFetch: true, rangeChunkSize: 256 * 1024 }
         : { data: new Uint8Array(await file.arrayBuffer()) }
-    const task = pdfjsLib.getDocument(source)
-    let pdf, info, outline
+    let task, pdf, info, outline
     try {
+        task = readerPlatform === 'ohos' && source.url && pdfjsLib.PDFDataRangeTransport
+            ? await openArkPdf(source) : pdfjsLib.getDocument(source)
         pdf = await task.promise
         info = (await pdf.getMetadata())?.info
         if (!metadataOnly) outline = await pdf.getOutline()
     } catch (error) {
         // Some ArkWeb builds reject PDF.js fetches but accept a plain same-origin GET.
-        if (readerPlatform !== 'ohos' || !source.url || error?.message !== 'Failed to fetch') throw error
-        await task.destroy()
+        // Never retry a failed middle chunk by buffering the entire book.
+        if (task?.ranged || readerPlatform !== 'ohos' || !source.url || error?.message !== 'Failed to fetch') throw error
+        await task?.destroy()
         const response = await fetch(source.url)
         if (!response.ok) throw new Error(`Book request failed: HTTP ${response.status}`)
         return makePDF(response, { metadataOnly })

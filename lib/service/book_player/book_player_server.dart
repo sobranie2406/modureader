@@ -157,7 +157,16 @@ class Server {
     };
     final length = await file.length();
     headers['Accept-Ranges'] = 'bytes';
-    final range = request.headers['range'];
+    // ArkWeb can reapply a nonzero Range to an already sliced response.
+    // Serve explicit PDF chunks as ordinary responses on the same capability.
+    final chunk = request.url.queryParameters['moduRange'];
+    if (chunk != null &&
+        (headers['Content-Type'] != 'application/pdf' ||
+            request.headers.containsKey('range') ||
+            !RegExp(r'^\d+-\d+$').hasMatch(chunk))) {
+      return shelf.Response(400);
+    }
+    final range = chunk == null ? request.headers['range'] : 'bytes=$chunk';
     var start = 0, end = length;
     if (range != null) {
       final match = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(range);
@@ -178,10 +187,11 @@ class Server {
         return shelf.Response(416,
             headers: {...headers, 'Content-Range': 'bytes */$length'});
       }
-      headers['Content-Range'] = 'bytes $start-${end - 1}/$length';
+      headers[chunk == null ? 'Content-Range' : 'X-Modu-Range'] =
+          'bytes $start-${end - 1}/$length';
     }
     headers['Content-Length'] = '${end - start}';
-    return shelf.Response(range == null ? 200 : 206,
+    return shelf.Response(range == null || chunk != null ? 200 : 206,
         body: request.method == 'HEAD'
             ? const Stream<List<int>>.empty()
             : file.openRead(start, end),
