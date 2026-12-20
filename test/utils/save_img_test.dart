@@ -71,6 +71,32 @@ void main() {
     expect(await SaveImg.androidImgSaver(bytes, 'WEBP', '书:卷/一'), isTrue);
   });
 
+  test('Android saves the original EPUB bytes using the detected image type',
+      () async {
+    androidVersion(35);
+    final images = {
+      'jpg': [0xff, 0xd8, 0xff, 0xe1],
+      'png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      'gif': ascii.encode('GIF89a'),
+      'webp': ascii.encode('RIFF1234WEBP'),
+      'bmp': ascii.encode('BM'),
+    };
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(album, (call) async {
+      calls.add(call);
+      return true;
+    });
+    for (final entry in images.entries) {
+      final bytes = Uint8List.fromList(entry.value);
+      for (final declared in ['octet-stream', 'png']) {
+        expect(await SaveImg.androidImgSaver(bytes, declared, '书名'), isTrue);
+        final args = calls.removeLast().arguments;
+        expect(args['fileName'], endsWith('.${entry.key}'));
+        expect(args['image'], bytes);
+      }
+    }
+  });
+
   test('Android preserves the timestamp when truncating a long book title',
       () async {
     androidVersion(37);

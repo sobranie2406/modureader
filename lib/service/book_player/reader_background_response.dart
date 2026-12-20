@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:modu_reader/service/book_player/reader_file_access.dart';
+import 'package:modu_reader/utils/image_content_type.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
@@ -52,7 +53,7 @@ Future<Response> readerBackgroundResponse(
     return Response.ok(bytes, headers: {
       // A paired night image can have a different encoding from the day file,
       // even though the existing importer gives them the same extension.
-      'Content-Type': _imageContentType(bytes) ?? contentType,
+      'Content-Type': imageContentType(bytes) ?? contentType,
       // A day/night swap may change bytes without changing the filename.
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -62,26 +63,4 @@ Future<Response> readerBackgroundResponse(
   } on FlutterError {
     return Response.notFound('Bgimg not found');
   }
-}
-
-String? _imageContentType(Uint8List bytes) {
-  bool startsWith(List<int> signature, [int offset = 0]) {
-    if (bytes.length < offset + signature.length) return false;
-    for (var i = 0; i < signature.length; i++) {
-      if (bytes[offset + i] != signature[i]) return false;
-    }
-    return true;
-  }
-
-  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
-    return 'image/png';
-  }
-  if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg';
-  if (startsWith([0x47, 0x49, 0x46, 0x38])) return 'image/gif';
-  if (startsWith([0x52, 0x49, 0x46, 0x46]) &&
-      startsWith([0x57, 0x45, 0x42, 0x50], 8)) {
-    return 'image/webp';
-  }
-  if (startsWith([0x42, 0x4d])) return 'image/bmp';
-  return null;
 }

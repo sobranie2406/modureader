@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
+import 'package:modu_reader/utils/image_content_type.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:modu_reader/utils/save_file_to_download.dart';
 import 'package:modu_reader/utils/log/common.dart';
@@ -113,8 +114,11 @@ class SaveImg {
     String extension,
     String name,
   ) async {
-    final type = switch (extension.toLowerCase()) {
-      'pjpeg' => 'jpeg',
+    // Android rejects .octet-stream even when the original JPEG displays fine.
+    final detected = imageContentType(img);
+    final type =
+        switch ((detected ?? extension).toLowerCase().split('/').last) {
+      'jpeg' || 'pjpeg' => 'jpg',
       'x-png' => 'png',
       'svg+xml' => 'svg',
       'x-icon' || 'vnd.microsoft.icon' => 'ico',
