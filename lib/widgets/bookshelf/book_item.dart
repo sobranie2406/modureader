@@ -20,6 +20,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef BookSelectionChanged = void Function(Book book, bool selected);
 
+const _listDragPreviewSize = Size(100, 150);
+
+enum _DragChromePhase { idle, dragging, settling }
+
 class BookItem extends ConsumerStatefulWidget {
   const BookItem({
     super.key,
@@ -46,6 +50,13 @@ class _BookItemState extends ConsumerState<BookItem> {
   // Sync status/progress refreshes must not dispose the button that is awaiting
   // an open popup's result, otherwise Flutter silently drops onSelected.
   var menuKey = GlobalKey<PopupMenuButtonState<BookAction>>();
+  final _coverKey = GlobalKey();
+  OverlayEntry? _dragPreviewEntry;
+  Offset _dragPreviewPosition = Offset.zero;
+  Offset? _dragReturnTarget;
+  bool _dragPreviewExiting = false;
+  var _dragPhase = _DragChromePhase.idle;
+  var _chromeRevealSerial = 0;
   Book get book => widget.book;
   bool get selectionMode => widget.selectionMode;
   bool get selected => widget.selected;
@@ -58,6 +69,120 @@ class _BookItemState extends ConsumerState<BookItem> {
       // A genuinely different book must never inherit another book's popup.
       menuKey = GlobalKey<PopupMenuButtonState<BookAction>>();
     }
+  }
+
+  @override
+  void dispose() {
+    final entry = _dragPreviewEntry;
+    _dragPreviewEntry = null;
+    entry?.remove();
+    entry?.dispose();
+    super.dispose();
+  }
+
+  Offset _rememberDragAnchor(
+      Draggable<Object> draggable, BuildContext context, Offset position) {
+    final anchor = childDragAnchorStrategy(draggable, context, position);
+    // The grid preview starts exactly where the real cover was laid out, instead
+    // of moving its top-left corner under the finger. A list row has no cover to
+    // line up with, so the fallback cover keeps the grab point under the finger.
+    final grab = widget.listMode
+        ? Offset(
+            anchor.dx.clamp(0.0, _listDragPreviewSize.width).toDouble(),
+            anchor.dy.clamp(0.0, _listDragPreviewSize.height).toDouble(),
+          )
+        : anchor;
+    _dragPreviewPosition = position - grab;
+    return anchor;
+  }
+
+  void _releaseDragPreview(OverlayEntry entry) {
+    if (!identical(_dragPreviewEntry, entry)) return;
+    _dragPreviewEntry = null;
+    entry.remove();
+    entry.dispose();
+    if (!mounted) return;
+    setState(() {
+      if (_dragPhase == _DragChromePhase.settling) _chromeRevealSerial++;
+      _dragPhase = _DragChromePhase.idle;
+    });
+  }
+
+  /// Reintroduces shelf chrome only after the clean cover has landed. Before the
+  /// first drag the shelf keeps its ordinary, static appearance.
+  Widget _revealOnReturn(
+    String slot,
+    Widget child, {
+    required double start,
+    required double end,
+    double scaleFrom = 1,
+    double slide = 0,
+  }) {
+    if (_chromeRevealSerial == 0) return child;
+    return _StaggeredReveal(
+      key: ValueKey('shelf-reveal-$slot-$_chromeRevealSerial'),
+      start: start,
+      end: end,
+      scaleFrom: scaleFrom,
+      slide: slide,
+      child: child,
+    );
+  }
+
+  void _startDragPreview(List<Book> dragged) {
+    final previous = _dragPreviewEntry;
+    if (previous != null) {
+      _dragPreviewEntry = null;
+      previous.remove();
+      previous.dispose();
+    }
+    final cover = _coverKey.currentContext?.findRenderObject();
+    // List rows have no cover to measure; the collection folder and shelf use
+    // the rendered cover, so its size follows every layout and preference.
+    final size =
+        cover is RenderBox && cover.hasSize ? cover.size : _listDragPreviewSize;
+    // Only the clean cover travels. The shelf slot, including its overlays,
+    // stays empty until the preview has landed again.
+    setState(() {
+      _dragPhase = _DragChromePhase.dragging;
+    });
+    _dragPreviewExiting = false;
+    _dragReturnTarget = null;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _BookDragPreview(
+        book: book,
+        count: dragged.length,
+        size: size,
+        topLeft: _dragPreviewPosition,
+        exiting: _dragPreviewExiting,
+        returnTarget: _dragReturnTarget,
+        onFinished: () => _releaseDragPreview(entry),
+      ),
+    );
+    _dragPreviewEntry = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+  }
+
+  void _finishDragPreview({required bool accepted}) {
+    final entry = _dragPreviewEntry;
+    if (entry == null || _dragPreviewExiting) return;
+    // A quick release can precede the first frame of the overlay.
+    if (!entry.mounted) {
+      _releaseDragPreview(entry);
+      return;
+    }
+    setState(() {
+      _dragPhase = _DragChromePhase.settling;
+    });
+    _dragPreviewExiting = true;
+    if (!accepted) {
+      final cover = _coverKey.currentContext?.findRenderObject();
+      if (cover is RenderBox && cover.attached && cover.hasSize) {
+        _dragReturnTarget = cover.localToGlobal(Offset.zero);
+      }
+    }
+    entry.markNeedsBuild();
   }
 
   @override
@@ -200,6 +325,7 @@ class _BookItemState extends ConsumerState<BookItem> {
                         transitionOnUserGestures: true,
                         createRectTween: readerCoverRectTween,
                         child: Container(
+                          key: _coverKey,
                           decoration: BoxDecoration(
                             boxShadow: [
                               if (!Prefs().eInkMode)
@@ -215,12 +341,19 @@ class _BookItemState extends ConsumerState<BookItem> {
                             fit: StackFit.expand,
                             children: [
                               BookCover(book: book),
-                              Positioned(
-                                left: 8,
-                                right: 40,
-                                bottom: 8,
-                                child: BookTypeBadges(book: book),
-                              ),
+                              if (_dragPhase == _DragChromePhase.idle)
+                                Positioned(
+                                  left: 8,
+                                  right: 40,
+                                  bottom: 8,
+                                  child: _revealOnReturn(
+                                    'format',
+                                    BookTypeBadges(book: book),
+                                    start: 0,
+                                    end: 0.58,
+                                    scaleFrom: 0.88,
+                                  ),
+                                ),
                               FutureBuilder<bool>(
                                 future:
                                     BookKnowledgeIndexService().hasIndex(book),
@@ -230,58 +363,85 @@ class _BookItemState extends ConsumerState<BookItem> {
                                           BookKnowledgeQueueStatus.completed;
                                   return Stack(
                                     children: [
-                                      if (indexed || queueItem != null)
+                                      if (_dragPhase == _DragChromePhase.idle &&
+                                          (indexed || queueItem != null))
                                         Positioned(
                                           left: 8,
                                           top: 8,
-                                          child: KnowledgeStatusBadge(
-                                            indexed: indexed,
-                                            item: queueItem,
+                                          child: _revealOnReturn(
+                                            'knowledge',
+                                            KnowledgeStatusBadge(
+                                              indexed: indexed,
+                                              item: queueItem,
+                                            ),
+                                            start: 0.04,
+                                            end: 0.58,
+                                            scaleFrom: 0.88,
                                           ),
                                         ),
-                                      if (selectionMode)
+                                      if (_dragPhase == _DragChromePhase.idle &&
+                                          selectionMode)
                                         Positioned(
                                           right: 7,
                                           top: 7,
-                                          child: _SelectionIndicator(
-                                            selected: selected,
+                                          child: _revealOnReturn(
+                                            'selection',
+                                            _SelectionIndicator(
+                                              selected: selected,
+                                            ),
+                                            start: 0.16,
+                                            end: 0.72,
+                                            scaleFrom: 0.7,
                                           ),
                                         ),
-                                      if (selectionMode)
+                                      if (_dragPhase == _DragChromePhase.idle &&
+                                          selectionMode)
                                         Positioned(
                                           right: 6,
                                           bottom: 6,
-                                          child: BookBottomSheet(
-                                            book: book,
-                                            menuOnly: true,
-                                            menuKey: menuKey,
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    Colors.black.withAlpha(150),
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Padding(
-                                                padding: EdgeInsets.all(5),
-                                                child: Icon(
-                                                  Icons.more_vert,
-                                                  color: Colors.white,
-                                                  size: 18,
+                                          child: _revealOnReturn(
+                                            'menu',
+                                            BookBottomSheet(
+                                              book: book,
+                                              menuOnly: true,
+                                              menuKey: menuKey,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black
+                                                      .withAlpha(150),
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Padding(
+                                                  padding: EdgeInsets.all(5),
+                                                  child: Icon(
+                                                    Icons.more_vert,
+                                                    color: Colors.white,
+                                                    size: 18,
+                                                  ),
                                                 ),
                                               ),
                                             ),
+                                            start: 0.3,
+                                            end: 0.88,
+                                            scaleFrom: 0.7,
                                           ),
                                         ),
-                                      if (queueItem?.status.isActive == true)
+                                      if (_dragPhase == _DragChromePhase.idle &&
+                                          queueItem?.status.isActive == true)
                                         Positioned(
                                           left: 0,
                                           right: 0,
                                           bottom: 0,
-                                          child: EinkStaticIndicator(
-                                              child: LinearProgressIndicator(
-                                            value: queueItem?.progress,
-                                            minHeight: 4,
-                                          )),
+                                          child: _revealOnReturn(
+                                            'progress',
+                                            EinkStaticIndicator(
+                                                child: LinearProgressIndicator(
+                                              value: queueItem?.progress,
+                                              minHeight: 4,
+                                            )),
+                                            start: 0.42,
+                                            end: 1,
+                                          ),
                                         ),
                                     ],
                                   );
@@ -295,58 +455,69 @@ class _BookItemState extends ConsumerState<BookItem> {
                     const SizedBox(height: 5),
                     SizedBox(
                       height: 55,
-                      child: Column(
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  book.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                      child: _dragPhase == _DragChromePhase.idle
+                          ? _revealOnReturn(
+                              'meta',
+                              Column(
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          book.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      if (Prefs().syncsBookFiles &&
+                                          PrivateLibrary.instance
+                                              .canSyncBook(book))
+                                        SizedBox(
+                                          height: 20,
+                                          width: 20,
+                                          child: BookSyncStatusIcon(
+                                            syncStatus: bookSyncStatus,
+                                          ),
+                                        ),
+                                      if (pinned)
+                                        const Icon(Icons.push_pin, size: 16),
+                                    ],
                                   ),
-                                ),
-                              ),
-                              if (Prefs().syncsBookFiles &&
-                                  PrivateLibrary.instance.canSyncBook(book))
-                                SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: BookSyncStatusIcon(
-                                    syncStatus: bookSyncStatus,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          book.author,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w300,
+                                            fontSize: 9,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${(book.readingPercentage * 100).toStringAsFixed(0)}%',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w300,
+                                          fontSize: 9,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                              if (pinned) const Icon(Icons.push_pin, size: 16),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  book.author,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w300,
-                                    fontSize: 9,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
+                                ],
                               ),
-                              Text(
-                                '${(book.readingPercentage * 100).toStringAsFixed(0)}%',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w300,
-                                  fontSize: 9,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                              start: 0.08,
+                              end: 0.66,
+                              slide: 5,
+                            )
+                          : null,
                     ),
                   ],
                 ),
@@ -355,26 +526,44 @@ class _BookItemState extends ConsumerState<BookItem> {
         final dragged = selected && widget.dragBooks.isNotEmpty
             ? List<Book>.unmodifiable(widget.dragBooks)
             : <Book>[book];
+        final concealed = _dragPhase != _DragChromePhase.idle;
+        // The source slot stays invisible while the preview travels and until it
+        // has finished landing, so no faded overlays ghost behind the cover.
+        Widget shelfItem = widget.listMode && !concealed
+            ? _revealOnReturn(
+                'list',
+                item,
+                start: 0,
+                end: 0.7,
+                slide: 4,
+              )
+            : item;
+        final draggableChild = IgnorePointer(
+          ignoring: concealed,
+          child: Opacity(opacity: concealed ? 0 : 1, child: shelfItem),
+        );
         return LongPressDraggable<List<Book>>(
           data: dragged,
           maxSimultaneousDrags: 1,
           rootOverlay: true,
-          dragAnchorStrategy: pointerDragAnchorStrategy,
+          dragAnchorStrategy: _rememberDragAnchor,
           onDragStarted: () {
+            _startDragPreview(dragged);
             if (!selected) onSelectionChanged?.call(book, true);
           },
-          feedback: Material(
-            color: Colors.transparent,
-            elevation: Prefs().eInkMode ? 0 : 8,
-            borderRadius: BorderRadius.circular(8),
-            child: Badge(
-              isLabelVisible: dragged.length > 1,
-              label: Text('${dragged.length}'),
-              child: BookCover(book: book, width: 100, height: 150),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.35, child: item),
-          child: item,
+          onDragUpdate: (details) {
+            final entry = _dragPreviewEntry;
+            if (entry == null || _dragPreviewExiting) return;
+            _dragPreviewPosition += details.delta;
+            entry.markNeedsBuild();
+          },
+          onDragEnd: (details) {
+            _finishDragPreview(accepted: details.wasAccepted);
+          },
+          // The clean cover lives in a book-owned overlay entry so it can lift,
+          // land, and only then let the shelf chrome animate back in.
+          feedback: const SizedBox.shrink(),
+          child: draggableChild,
         );
       },
     );
@@ -483,6 +672,203 @@ class _SelectionIndicator extends StatelessWidget {
             ? const Icon(Icons.check, color: Colors.white, size: 17)
             : null,
       ),
+    );
+  }
+}
+
+/// Fades, lifts and slightly scales shelf chrome back in after the clean drag
+/// cover has landed. [start] and [end] are fractions of one shared timeline,
+/// which gives labels, selection mark and menu button a short stagger.
+class _StaggeredReveal extends StatelessWidget {
+  const _StaggeredReveal({
+    super.key,
+    required this.child,
+    required this.start,
+    required this.end,
+    this.scaleFrom = 1,
+    this.slide = 0,
+  });
+
+  final Widget child;
+  final double start;
+  final double end;
+  final double scaleFrom;
+  final double slide;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = AppMotion.disabled ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduceMotion) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.linear,
+      builder: (context, value, child) {
+        final local = ((value - start) / (end - start)).clamp(0.0, 1.0);
+        final eased = Curves.easeOutCubic.transform(local);
+        Widget revealed = child!;
+        if (scaleFrom != 1) {
+          revealed = Transform.scale(
+            scale: scaleFrom + (1 - scaleFrom) * eased,
+            child: revealed,
+          );
+        }
+        if (slide != 0) {
+          revealed = Transform.translate(
+            offset: Offset(0, slide * (1 - eased)),
+            child: revealed,
+          );
+        }
+        return Opacity(opacity: eased, child: revealed);
+      },
+      child: child,
+    );
+  }
+}
+
+/// The cover that follows the pointer. It lifts from the real cover's rect and
+/// owns its exit so a cancelled drag can glide back into the shelf slot.
+class _BookDragPreview extends StatefulWidget {
+  const _BookDragPreview({
+    required this.book,
+    required this.count,
+    required this.size,
+    required this.topLeft,
+    required this.exiting,
+    required this.returnTarget,
+    required this.onFinished,
+  });
+
+  final Book book;
+  final int count;
+  final Size size;
+  final Offset topLeft;
+  final bool exiting;
+  final Offset? returnTarget;
+  final VoidCallback onFinished;
+
+  @override
+  State<_BookDragPreview> createState() => _BookDragPreviewState();
+}
+
+class _BookDragPreviewState extends State<_BookDragPreview>
+    with TickerProviderStateMixin {
+  static const _liftDuration = Duration(milliseconds: 170);
+  static const _settleDuration = Duration(milliseconds: 200);
+  static const _dismissDuration = Duration(milliseconds: 140);
+  static const _liftScale = 0.035;
+  static const _liftElevation = 14.0;
+  static const _previewKey = ValueKey('book-drag-preview');
+
+  late final AnimationController _lift;
+  late final AnimationController _exit;
+  var _started = false;
+  var _reduceMotion = false;
+  var _liftAtExit = 0.0;
+  var _exitFrom = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _lift = AnimationController(vsync: this);
+    _exit = AnimationController(vsync: this);
+    _exit.addStatusListener(_handleExitStatus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _reduceMotion = AppMotion.disabled ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    _lift.duration = _reduceMotion ? Duration.zero : _liftDuration;
+    if (_reduceMotion) {
+      _lift.value = 1;
+    } else {
+      _lift.forward();
+    }
+  }
+
+  void _handleExitStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFinished();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _BookDragPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.exiting && !oldWidget.exiting) {
+      _lift.stop();
+      _liftAtExit = Curves.easeOutCubic.transform(_lift.value);
+      _exitFrom = widget.topLeft;
+      _exit.duration = _reduceMotion
+          ? Duration.zero
+          : widget.returnTarget != null
+              ? _settleDuration
+              : _dismissDuration;
+      _exit.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _exit.removeStatusListener(_handleExitStatus);
+    _lift.dispose();
+    _exit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([_lift, _exit]),
+      builder: (context, _) {
+        final lift = widget.exiting
+            ? _liftAtExit * (1 - Curves.easeInOutCubic.transform(_exit.value))
+            : Curves.easeOutCubic.transform(_lift.value);
+        final exitProgress = Curves.easeOutCubic.transform(_exit.value);
+        final target = widget.returnTarget;
+        var topLeft = widget.topLeft;
+        if (widget.exiting && target != null) {
+          topLeft = Offset.lerp(_exitFrom, target, exitProgress)!;
+        }
+        final dismissed = widget.exiting && target == null;
+        final opacity =
+            dismissed ? 1 - Curves.easeIn.transform(_exit.value) : 1.0;
+        return Positioned(
+          left: topLeft.dx,
+          top: topLeft.dy,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: Opacity(
+                opacity: opacity.clamp(0.0, 1.0),
+                child: Transform.scale(
+                  scale: 1 + _liftScale * lift,
+                  child: Material(
+                    color: Colors.transparent,
+                    elevation: Prefs().eInkMode ? 0 : _liftElevation * lift,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Badge(
+                      isLabelVisible: widget.count > 1,
+                      label: Text('${widget.count}'),
+                      child: SizedBox(
+                        key: _previewKey,
+                        width: widget.size.width,
+                        height: widget.size.height,
+                        child: BookCover(book: widget.book),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
