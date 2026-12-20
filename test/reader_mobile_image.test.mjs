@@ -81,6 +81,15 @@ test('cover fits the whole window across columns and resizes from the original a
   }
   dom.window.close();
 });
+test('continuous covers use the fitted height and return to full height when paginated', () => {
+  const {doc, img} = fixture();
+  fitStandaloneCover(img, {...layout, continuous:true});
+  assert.equal(doc.body.style.height, '585px');
+  assert.equal(img.style.height, '585px');
+  fitStandaloneCover(img, {...layout, continuous:false});
+  assert.equal(doc.body.style.height, '760px');
+  assert.equal(img.style.height, '585px');
+});
 test('source wiring gates initial and updated layout by host platform, not window width', async () => {
   for (const name of ['../lib/utils/webView/webview_initial_variable.dart', '../lib/page/book_player/epub_player.dart']) {
     assert.match(await readFile(new URL(name, import.meta.url), 'utf8'), /mobileImageFit: \$\{AnxPlatform.isMobile\}/);

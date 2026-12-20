@@ -71,6 +71,23 @@ test('short chapters fill a viewport without skipping visible chapters or discar
   }finally{f.window.destroy()}
 });
 
+test('loading a trailing chapter does not write scrollTop during a fling', async()=>{
+  const f=fixture(1200);
+  try {
+    await f.go(0);
+    f.container.scrollTop=60;
+    f.window.track();
+    const doc=f.window.current.view.document;
+    f.window.rememberText({startContainer:{ownerDocument:doc},getBoundingClientRect:()=>({top:100})});
+    const prop=Object.getOwnPropertyDescriptor(f.container,'scrollTop');
+    let writes=0;
+    Object.defineProperty(f.container,'scrollTop',{...prop,set(y){writes++;prop.set.call(this,y)}});
+    await f.window.ensure(1,true);
+    f.window.resize();
+    assert.equal(writes,0);
+  } finally {f.window.destroy()}
+});
+
 test('late image/font height changes preserve the live text anchor plus intervening scrolling',async()=>{
   const f=fixture(3000);let lineTop=1000;
   try{

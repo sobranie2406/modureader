@@ -614,6 +614,10 @@ test('settling follows reading direction, never masks/reflows and becomes stable
     assert.equal(settledScrollOffset(rows,settled,settled-direction,420),settled);
   }
 });
+test('settling does not measure offscreen preloaded chapters',()=>{
+  const doc={get body(){ throw Error('offscreen document was scanned') }};
+  assert.equal(lineAlignedOffset([{doc,offset:-1000,height:600},{doc,offset:1500,height:900}],200,0,640,true),200);
+});
 test('document offsets include adjacent continuous chapters',()=>{
   const {doc,dom}=fixture();
   dom.window.Range.prototype.getClientRects=()=>[{top:10,bottom:34,width:100,height:24}];

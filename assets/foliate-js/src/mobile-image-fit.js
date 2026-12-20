@@ -57,7 +57,8 @@ export function fitMobileImages(doc, layout, vertical = false) {
     'max-width': `min(100%, ${bounds.width}px)`, 'max-height': 'none',
     'overflow': 'visible', 'box-sizing': 'border-box',
   });
-  for (const el of media) {
+  // Read all intrinsic sizes before changing any image's layout.
+  const sizes = media.map(el => {
     const css = doc.defaultView.getComputedStyle(el);
     const naturalWidth = el.naturalWidth || el.videoWidth || el.viewBox?.baseVal?.width;
     const naturalHeight = el.naturalHeight || el.videoHeight || el.viewBox?.baseVal?.height;
@@ -71,17 +72,18 @@ export function fitMobileImages(doc, layout, vertical = false) {
     const maxWidth = Math.max(1, Math.min(bounds.width, parentWidth) - marginX);
     const maxHeight = Math.max(1, bounds.height - marginY);
     const fittedWidth = Math.min(preferredWidth, maxWidth, maxHeight * ratio);
-    set(el, {
+    return {
       'width': `${fittedWidth}px`, 'height': `${fittedWidth / ratio}px`,
       'min-width': '0', 'min-height': '0', 'max-width': `min(100%, ${maxWidth}px)`,
       'max-height': `${maxHeight}px`, 'object-fit': 'contain', 'box-sizing': 'border-box',
       'break-inside': 'avoid', 'page-break-inside': 'avoid',
-    });
-  }
+    };
+  });
+  media.forEach((el, i) => set(el, sizes[i]));
 }
 
 // The image keeps its own hit area so taps in the letterbox still reach the page.
-export function fitStandaloneCover(image, { width, height }) {
+export function fitStandaloneCover(image, { width, height, continuous }) {
   const body = image.ownerDocument.body;
   const svg = image.localName === 'svg';
   let w = image.naturalWidth, h = image.naturalHeight;
@@ -100,6 +102,7 @@ export function fitStandaloneCover(image, { width, height }) {
     raster?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   }
   const scale = w > 0 && h > 0 ? Math.min(width / w, height / h) : 0;
+  if (continuous && scale) height = h * scale;
   set(body, { position: 'relative', display: 'block', margin: '0', padding: '0', border: '0',
     width: `${width}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0',
     'max-width': 'none', 'max-height': 'none', 'box-sizing': 'border-box' });

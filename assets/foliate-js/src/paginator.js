@@ -381,12 +381,23 @@ class View {
           doc.addEventListener('modu-translation-layout', translationChanged)
           this.#cleanup.push(() => doc.removeEventListener('modu-translation-layout', translationChanged))
           // Lazy images can obtain their intrinsic dimensions after pagination.
+          let refitFrame = null
+          const fit = () => {
+            refitFrame = null
+            if (this.#destroyed) return
+            this.setImageSize()
+            this.expand()
+          }
           const refit = () => {
-            if (this.#coverImage || this.#layout.mobileImageFit) { this.setImageSize(); this.expand(); }
+            if ((!this.#coverImage && !this.#layout.mobileImageFit) || refitFrame != null) return
+            // Several images can finish together. Fit the chapter once before paint.
+            if (this.#layout.continuous) refitFrame = requestAnimationFrame(fit)
+            else fit()
           }
           doc.addEventListener('load', refit, true)
           doc.addEventListener('loadedmetadata', refit, true)
           this.#cleanup.push(() => {
+            if (refitFrame != null) cancelAnimationFrame(refitFrame)
             doc.removeEventListener('load', refit, true)
             doc.removeEventListener('loadedmetadata', refit, true)
           })
@@ -426,7 +437,7 @@ class View {
     for (const animation of this.#element.getAnimations?.() ?? []) animation.cancel()
     resetPageAlignment(this.document)
     if (this.#coverImage) layout = { ...layout, columnWidth: this.#vertical ? layout.height : layout.width, leafWidth: layout.width,
-      topMargin: 0, bottomMargin: 0, margin: 0, gap: 0, divisor: 1, parallelTranslation: false }
+      topMargin: 0, bottomMargin: 0, margin: layout.continuous ? layout.margin : 0, gap: 0, divisor: 1, parallelTranslation: false }
     const root = this.document.documentElement
     if (layout.parallelTranslation) root.setAttribute('data-modu-parallel-translation', 'grid')
     else root.removeAttribute('data-modu-parallel-translation')
@@ -643,7 +654,7 @@ class View {
     }
     if (!this.#column && !this.#vertical) {
       invalidateScrollLines(this.document)
-      prepareScrollLines(this.document)
+      if (!this.#layout.continuous) prepareScrollLines(this.document)
     }
     if (notify) this.onExpand()
   }
@@ -1079,8 +1090,10 @@ export class Paginator extends HTMLElement {
     this.#rtl = rtl
     this.#container.style.clipPath = ''
     this.#top.classList.toggle('vertical', vertical)
-    const current = this.#continuous?.current?.view ?? this.#view
-    this.#top.classList.toggle('standalone-cover', !!current?.standaloneCover)
+    // All chapters share one scrolling viewport. Changing its grid row at
+    // the cover boundary would resize every live frame during a gesture.
+    const fullCover = !this.#continuous && !!this.#view?.standaloneCover
+    this.#top.classList.toggle('standalone-cover', fullCover)
 
     // set background to `doc` background
     // this is needed because the iframe does not fill the whole element
@@ -1097,7 +1110,7 @@ export class Paginator extends HTMLElement {
 
     const layout = this.#measureLayout(vertical, width, height)
     const { flow, margin, gap, maxInlineSize, divisor } = layout
-    this.#margin = current?.standaloneCover ? 0 : margin
+    this.#margin = fullCover ? 0 : margin
     if (flow === 'scrolled') {
       // Notes scroll along their block axis only: extra vertical-text columns
       // extend left/right; horizontal text extends down. Leave book flow alone.
@@ -1195,6 +1208,7 @@ export class Paginator extends HTMLElement {
     const slotWidth = width / divisor
     const leafWidth = Math.max(1, slotWidth - (divisor > 1 ? Math.min(gap, slotWidth / 2) : 0))
     return { flow, height, width, margin, gap, columnWidth, maxInlineSize, divisor, leafWidth, parallelTranslation,
+      continuous: this.continuous,
       topMargin: margin, bottomMargin, mobileImageFit: this.getAttribute('mobile-image-fit') === 'true' }
   }
   setParallelTranslation(enabled, changeMode) {
@@ -2508,8 +2522,6 @@ export class Paginator extends HTMLElement {
       activate: entry => {
         this.#view = entry.view
         this.#index = entry.index
-        if (entry === this.#continuous.current)
-          this.#top.classList.toggle('standalone-cover', entry.view.standaloneCover)
         const detail = { doc: entry.view.document, index: entry.index }
         if (!entry.activated) {
           this.dispatchEvent(new CustomEvent('load', { detail }))
@@ -2667,7 +2679,8 @@ export class Paginator extends HTMLElement {
     if (!settled) target = this.scrollPageTarget(target, current)
     const documents = this.#continuous
       ? this.#continuous.ordered.map(entry => ({ doc: entry.view.document,
-        offset: this.#continuous.top(entry) + this.#margin }))
+        offset: this.#continuous.top(entry) + this.#margin,
+        height: entry.view.element.getBoundingClientRect().height }))
       : [{ doc: this.#view?.document, offset: this.#margin }]
     return lineAlignedOffset(documents, target, current, this.size, settled)
   }

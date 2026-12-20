@@ -496,7 +496,8 @@ export function prepareScrollLines(doc) {
 
 export function lineAlignedOffset(documents, target, current, viewport, settled = false) {
   const edges = []
-  for (const { doc, offset } of documents) {
+  for (const { doc, offset, height = Infinity } of documents) {
+    if (offset > target + viewport + 120 || offset + height < target - 120) continue
     const lines = prepareScrollLines(doc)
     for (const boundary of [target - offset, target + viewport - offset]) {
       let lo = 0, hi = lines.length

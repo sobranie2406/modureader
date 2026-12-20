@@ -41,6 +41,18 @@ for (const width of [390, 800, 1280, 1920]) {
   });
 }
 
+test('a continuous cover and the following text share one viewport and margin', () => {
+  const reader = new Harness(390, 845);
+  reader.continuous = {current: {view: {standaloneCover: true}}};
+  let fullscreen;
+  reader.top.classList.toggle = (name, value) => { if (name === 'standalone-cover') fullscreen = value; };
+  for (const standaloneCover of [true, false, true]) {
+    reader.view = reader.continuous.current.view = {standaloneCover};
+    reader.layout({vertical:false, rtl:false});
+    assert.equal(fullscreen, false);
+    assert.equal(reader.margin, 20);
+  }
+});
 test('rotation recomputes scrolled width; column threshold cannot cap horizontal scrolling', () => {
   const reader = new Harness(800, 1280);
   const portrait = reader.layout({vertical: false, rtl: false});

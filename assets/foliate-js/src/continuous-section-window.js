@@ -42,7 +42,9 @@ export class ContinuousSectionWindow {
   }
   compensate(snapshot = this.anchor) {
     if (!snapshot || !this.entries.has(snapshot.entry.index)) return
-    this.container.scrollTop = this.top(snapshot.entry) - snapshot.y
+    // Writing an unchanged scrollTop can interrupt native momentum on mobile.
+    const target = this.top(snapshot.entry) - snapshot.y
+    if (Math.abs(target - this.container.scrollTop) > .5) this.container.scrollTop = target
     this.remember()
   }
   drop(entry) {
@@ -245,7 +247,7 @@ export class ContinuousSectionWindow {
     const anchor = this.textAnchor
     if (anchor?.entry === this.current && this.entries.has(anchor.entry.index)) {
       const top = anchor.range.getBoundingClientRect?.().top
-      if (Number.isFinite(top)) {
+      if (Number.isFinite(top) && Math.abs(top - anchor.top) > .5) {
         this.container.scrollTop += top - anchor.top
         anchor.top = top
         this.remember()
