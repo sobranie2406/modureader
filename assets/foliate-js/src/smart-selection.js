@@ -260,7 +260,12 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
     }
   };
   const paint = () => {
-    if (!owned || !sameRange(owned, activeRange(doc))) { hide(); return; }
+    const active = activeRange(doc);
+    if (!owned || !active) { hide(); return; }
+    // While the reader owns a drag, a browser-normalized or briefly stale
+    // selectionchange must not tear the handles down: the next extend()
+    // rewrites the range from the fixed drag anchor anyway.
+    if (!drag && !sameRange(owned, active)) { hide(); return; }
     painted = owned.cloneRange();
     paintHighlight(owned);
     const bounds = selectionNavigation?.handleBounds() ?? {
@@ -342,7 +347,13 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
   };
   const extend = (x, y) => {
     if (!drag) return;
-    if (!drag.node.isConnected || !sameRange(owned, activeRange(doc))) { hide(); return; }
+    // Missing/detached endpoints or a collapsed selection end the drag;
+    // a browser-normalized but still active selection does not. Keep the
+    // fixed drag anchor and re-derive the range from the next caret hit.
+    if (!drag.node.isConnected || !host) { hide(); return; }
+    const active = activeRange(doc);
+    if (!active) { hide(); return; }
+    owned = active.cloneRange();
     // Remove our hit target for caret hit-testing, not the selection itself.
     host.style.setProperty('visibility', 'hidden', 'important');
     let caret;
@@ -389,6 +400,17 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
     flushMove();
     if (!drag) return;
     selectionNavigation?.stop();
+    // A delayed browser event may have left the native selection on the
+    // original word (or a normalized subset) after our last move. Re-assert
+    // the range the reader painted on release so selection, highlight and
+    // handles still agree; otherwise the notification below would hide them.
+    if (event.type === 'pointerup' && owned && !sameRange(owned, activeRange(doc)) &&
+        owned.startContainer.isConnected && owned.endContainer.isConnected) {
+      try {
+        doc.getSelection().setBaseAndExtent(owned.startContainer, owned.startOffset,
+          owned.endContainer, owned.endOffset);
+      } catch { /* The stale-handle cleanup below still applies. */ }
+    }
     const previous = drag; drag = null;
     try { previous.control.releasePointerCapture(previous.id); } catch { /* Already released. */ }
     doc.dispatchEvent(new win.Event('selectionchange'));
@@ -410,6 +432,7 @@ function installExpandedSelectionHandles(doc, { onDragStart, textSelectionHighli
   on(doc, 'keydown', hide);
   on(doc, 'visibilitychange', hide); on(win, 'pagehide', hide);
   return { show, hide, paintHighlight, ownsSelection: () => owned && sameRange(owned, activeRange(doc)),
+    ownsDragging: () => !!drag && !!owned,
     destroy() { disposed = true; hide(); listeners.forEach(remove => remove()); } };
 }
 
@@ -466,6 +489,10 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
       finished: false, pending: null };
   };
   const change = (normalize = true, confirmPress = false) => {
+    // Our own drag rewrites the native selection; an intermediate browser
+    // notification that briefly collapses or normalizes it must not end the
+    // session, clear handles or mark the reader as excluded.
+    if (handles.ownsDragging()) return;
     const range = activeRange(doc);
     if (!handles.ownsSelection()) {
       handles.paintHighlight(touchHandlesAllowed && !disposed && !doc.__moduQuickMarkEnabled && range &&
@@ -493,8 +520,17 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
       delete doc.__moduInitialSmartSelectionRange;
     }
     if (initial && normalize && segmentParagraph && session) {
-      normalizeSelection();
+      // Keep the native selection handleable while the word bounds resolve.
+      // Replacing the range synchronously cleared the native handles and let
+      // delayed system updates race the reader's own session.
+      const pending = normalizeSelection();
       adoptHandles();
+      // The synchronous local segmenter rewrites the native range inside
+      // normalizeSelection; re-adopt that normalized range once, never an
+      // unchanged native word twice.
+      pending?.then(() => {
+        if (!disposed && session && activeRange(doc) && !handles.ownsSelection()) adoptHandles();
+      }).catch(() => {});
     }
   };
   const cancel = ({ preserveActiveSelection = false } = {}) => {
@@ -591,6 +627,11 @@ function installNativeTouchSelection(doc, { enabled, paragraph, locale, segmentW
     // without DOM touch events. A menu callback alone must never re-arm expansion;
     // a fresh physical press on a glyph is required to replace an old selection.
     change(true, true);
+    // A menu rebuild may have replaced the adopted range with the native seed;
+    // restore the reader handles only when they no longer own the selection.
+    const range = activeRange(doc);
+    if (range && !handles.ownsSelection() && touchHandlesAllowed && !excluded)
+      handles.show(range.cloneRange());
     doc.dispatchEvent(new doc.defaultView.Event('selectionchange'));
   };
   const start = e => {

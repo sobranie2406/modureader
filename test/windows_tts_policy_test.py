@@ -24,14 +24,56 @@ int main(int argc, char** argv) {
         for (bool speaking : {false, true})
           assert(CanRetryWithSapi(sapi, started, speaking) == (!sapi && !started && speaking));
   } else if (mode == "rate") {
-    assert(SapiRate(0) == -10);
-    assert(SapiRate(0.5) == 0);
-    assert(SapiRate(1) == 10);
-    long previous = -10;
-    for (int i = 0; i <= 100; i++) {
+    // Reader range 0.1x..4.0x, 1.0x neutral.
+    assert(IsValidReaderRate(0.1));
+    assert(IsValidReaderRate(1.0));
+    assert(IsValidReaderRate(2.5));
+    assert(IsValidReaderRate(4.0));
+    assert(!IsValidReaderRate(0.0));
+    assert(!IsValidReaderRate(4.1));
+    assert(!IsValidReaderRate(-1.0));
+    // SAPI logarithmic steps: 0 is normal, -10 about 1/3x, 10 about 3x.
+    assert(SapiRate(1.0) == 0);
+    assert(SapiRate(0.1) == -10);
+    assert(SapiRate(0.5) == -6);
+    assert(SapiRate(2.0) == 6);
+    assert(SapiRate(2.5) == 8);
+    assert(SapiRate(4.0) == 10);
+    long previous = -100;
+    for (int i = 10; i <= 400; i++) {
       const auto value = SapiRate(i / 100.0);
       assert(value >= previous && value >= -10 && value <= 10);
       previous = value;
+    }
+    // WinRT synthesis is linear across the reader range: Microsoft Yaoyao
+    // measured 2.0x, 2.5x and 4.0x with proportionally shorter audio, so the
+    // requested rate above 0.5x must reach the voice unchanged. Rates below
+    // 0.5x are synthesized at 0.5x and slowed down by media playback.
+    assert(WinrtSynthesisRate(0.5) == 0.5);
+    assert(WinrtSynthesisRate(1.0) == 1.0);
+    assert(WinrtSynthesisRate(2.0) == 2.0);
+    assert(WinrtSynthesisRate(2.5) == 2.5);
+    assert(WinrtSynthesisRate(4.0) == 4.0);
+    assert(WinrtSynthesisRate(0.1) == 0.5);
+    assert(WinrtPlaybackRate(0.5) == 1.0);
+    assert(WinrtPlaybackRate(1.0) == 1.0);
+    assert(WinrtPlaybackRate(2.0) == 1.0);
+    assert(WinrtPlaybackRate(2.5) == 1.0);
+    assert(WinrtPlaybackRate(4.0) == 1.0);
+    assert(WinrtPlaybackRate(0.1) == 0.2);
+    assert(WinrtPlaybackRate(0.4) == 0.8);
+    for (int i = 1; i <= 40; i++) {
+      const double r = i / 10.0;
+      assert(IsValidReaderRate(r));
+      const double synthesis = WinrtSynthesisRate(r);
+      assert(synthesis >= 0.5 && synthesis <= 4.0);
+      if (r >= 0.5) assert(synthesis == r);
+      const double playback = WinrtPlaybackRate(r);
+      assert(playback > 0.0);
+      assert(playback <= 1.0);
+      // Fast rates rely on synthesis alone; nothing below 0.5x is dropped.
+      if (r >= 2.0) assert(synthesis > 2.0 || r == 2.0);
+      assert(std::abs(synthesis * playback - r) < 1e-9);
     }
   } else if (mode == "pitch") {
     assert(SapiXml(L"正文", 0) == L"<pitch absmiddle=\"-10\">正文</pitch>");

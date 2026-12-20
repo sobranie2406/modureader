@@ -156,7 +156,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       HomeNavigationDestination.remoteLibrary => const RemoteLibraryPage(),
       HomeNavigationDestination.statistics =>
         StatisticPage(controller: controller),
-      HomeNavigationDestination.ai => AiChatStream(),
+      HomeNavigationDestination.ai => AiChatStream(showAllScopesHistory: true),
       HomeNavigationDestination.notes => NotesPage(controller: controller),
       HomeNavigationDestination.settings =>
         SettingsPage(controller: controller),

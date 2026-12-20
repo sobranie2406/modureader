@@ -235,6 +235,13 @@ class AiHistoryStore {
 
   static Future<List<AiChatHistoryEntry>> readHistory() => _mutate(_read);
 
+  /// Read the latest committed history file without joining the write queue.
+  /// Mutations replace the file atomically (temp file + rename), so a UI
+  /// refresh sees either the previous or the next complete list and never
+  /// blocks writers or waits behind them.
+  static Future<List<AiChatHistoryEntry>> readLatestSnapshot() async =>
+      _read(await _resolveFile());
+
   static Future<List<AiChatHistoryEntry>> _read(File file,
       {bool backupCorrupt = false}) async {
     if (!await file.exists()) {
