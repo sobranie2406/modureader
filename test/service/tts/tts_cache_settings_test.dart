@@ -33,7 +33,9 @@ void main() {
 
   test('bounded settings persist, transfer, reset and accept legacy snapshots',
       () async {
+    expect(TtsBufferSettings.fromMap({'ahead': 8}).sentenceMode, isFalse);
     const settings = TtsBufferSettings(
+        sentenceMode: true,
         ahead: 8,
         maxCharacters: 600,
         concurrency: 3,
@@ -50,6 +52,7 @@ void main() {
     expect(
         Prefs().ttsBufferSettings.toMap(), const TtsBufferSettings().toMap());
     for (final entry in {
+      'sentenceMode': 1,
       'ahead': 13,
       'maxCharacters': 99,
       'concurrency': 5,

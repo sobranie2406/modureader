@@ -34,6 +34,7 @@ void main() {
   Future<void> mount(WidgetTester tester,
       {Locale locale = const Locale('zh'),
       double scale = 1,
+      bool sentenceMode = false,
       bool floating = false,
       ReaderToolbarVisibility? visibility,
       Future<void> Function()? previous,
@@ -67,6 +68,7 @@ void main() {
                 constraints:
                     BoxConstraints(maxWidth: floating ? double.infinity : 440),
                 child: TtsQuickToolbar(
+                  sentenceMode: sentenceMode,
                   floating: floating,
                   visibility: visibility,
                   stateListenable: state,
@@ -96,6 +98,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('sentence toolbar describes previous and next sentence',
+      (tester) async {
+    await mount(tester, sentenceMode: true);
+    expect(find.byTooltip('上一句'), findsOneWidget);
+    expect(find.byTooltip('下一句'), findsOneWidget);
+    await tester.tap(key('previous'));
+    await tester.pumpAndSettle();
+    expect(actions, ['previous']);
+  });
 
   for (final playing in [true, false]) {
     testWidgets('all shortcuts are immediately usable when playing=$playing',

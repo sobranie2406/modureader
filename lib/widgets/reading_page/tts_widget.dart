@@ -54,6 +54,7 @@ class _TtsWidgetState extends State<TtsWidget> {
 
   String _unitLabel(BuildContext context, {required bool previous}) {
     final paragraph = _pageSource == null &&
+        !TtsHandler().onlineSentenceMode &&
         tts_svc.getTtsService(Prefs().ttsService).isOnline;
     return paragraph
         ? (previous

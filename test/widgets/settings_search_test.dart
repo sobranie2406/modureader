@@ -45,6 +45,10 @@ void main() {
       ]) {
         expect(searchSettings(term).map((e) => e.id), contains('sync-scope'));
       }
+      for (final term in ['朗读单位', '逐句朗读', '按段朗读', 'Reading unit']) {
+        expect(searchSettings(term).map((e) => e.id),
+            contains('tts-buffer-sentenceMode'));
+      }
       // The user's exact example: 关联微信读书 is found by 微信 and by 关联.
       expect(
           searchSettings('微信').map((e) => e.id), contains('weread-connection'));

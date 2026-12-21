@@ -20,6 +20,7 @@ class TtsQuickToolbar extends StatefulWidget {
     required this.onPause,
     required this.onStop,
     required this.onOpenSettings,
+    this.sentenceMode = false,
     this.floating = false,
     this.visibility,
   });
@@ -33,6 +34,7 @@ class TtsQuickToolbar extends StatefulWidget {
   final AsyncCallback onPause;
   final AsyncCallback onStop;
   final VoidCallback onOpenSettings;
+  final bool sentenceMode;
   final bool floating;
   final ReaderToolbarVisibility? visibility;
 
@@ -155,7 +157,9 @@ class _TtsQuickToolbarState extends State<TtsQuickToolbar> {
             Icons.headphones_outlined, () async => widget.onOpenSettings());
         final previous = iconButton(
             'tts-quick-previous',
-            ModuStrings.text(context, '上一段', 'Previous passage'),
+            widget.sentenceMode
+                ? ModuStrings.text(context, '上一句', 'Previous sentence')
+                : ModuStrings.text(context, '上一段', 'Previous passage'),
             Icons.chevron_left_rounded,
             widget.onPrevious);
         final playPause = iconButton(
@@ -165,7 +169,9 @@ class _TtsQuickToolbarState extends State<TtsQuickToolbar> {
             playing ? widget.onPause : widget.onPlay);
         final next = iconButton(
             'tts-quick-next',
-            ModuStrings.text(context, '下一段', 'Next passage'),
+            widget.sentenceMode
+                ? ModuStrings.text(context, '下一句', 'Next sentence')
+                : ModuStrings.text(context, '下一段', 'Next passage'),
             Icons.chevron_right_rounded,
             widget.onNext);
         final returnButton = iconButton('tts-quick-return', returnLabel,

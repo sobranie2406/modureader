@@ -205,7 +205,7 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
         !response.headers.containsKey('transfer-encoding') &&
         bytes.length != declared) {
       throw TtsSynthesisError(
-          TtsFailureReason.truncated, 'DeepSeek TTS：音频返回不完整，请重试。',
+          TtsFailureReason.invalidAudio, 'DeepSeek TTS：音频返回不完整，请重试。',
           statusCode: 200);
     }
     if (!_isWave(bytes)) {
@@ -216,16 +216,60 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
     return bytes;
   }
 
-  static bool _isWave(List<int> bytes) =>
-      bytes.length >= 12 &&
-      bytes[0] == 0x52 &&
-      bytes[1] == 0x49 &&
-      bytes[2] == 0x46 &&
-      bytes[3] == 0x46 &&
-      bytes[8] == 0x57 &&
-      bytes[9] == 0x41 &&
-      bytes[10] == 0x56 &&
-      bytes[11] == 0x45;
+  // Validate the container before the shared cache can store a partial response.
+  static bool _isWave(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    int uint32(int offset) => data.getUint32(offset, Endian.little);
+    int uint16(int offset) => data.getUint16(offset, Endian.little);
+    const riff = 0x52494646, wave = 0x57415645;
+    const formatChunk = 0x666d7420, dataChunk = 0x64617461;
+    if (bytes.length < 12 ||
+        data.getUint32(0) != riff ||
+        data.getUint32(8) != wave) {
+      return false;
+    }
+    final size = uint32(4);
+    // Streaming encoders may leave sizes unknown until the stream closes.
+    final streaming = size == 0 || size == 0xffffffff;
+    final end = streaming ? bytes.length : size + 8;
+    if (end > bytes.length) return false;
+    var frameSize = 0;
+    var hasSamples = false;
+    var offset = 12;
+    while (offset < end) {
+      if (offset + 8 > end) return false;
+      final id = data.getUint32(offset);
+      var length = uint32(offset + 4);
+      offset += 8;
+      if (id == dataChunk &&
+          streaming &&
+          (length == 0xffffffff || length == 0)) {
+        length = end - offset;
+      }
+      if (length > end - offset) return false;
+      if (id == formatChunk) {
+        if (length < 16 || uint16(offset + 2) == 0 || uint32(offset + 4) == 0) {
+          return false;
+        }
+        frameSize = uint16(offset + 12);
+        if (frameSize == 0) return false;
+        if (uint16(offset) == 1) {
+          final bits = uint16(offset + 14);
+          if (bits == 0 ||
+              frameSize != uint16(offset + 2) * ((bits + 7) ~/ 8)) {
+            return false;
+          }
+        }
+      } else if (id == dataChunk) {
+        if (frameSize == 0 || length == 0 || length % frameSize != 0) {
+          return false;
+        }
+        hasSamples = true;
+      }
+      offset += length + (length & 1);
+    }
+    return hasSamples;
+  }
 
   @override
   Future<List<TtsVoice>> getVoices() async {

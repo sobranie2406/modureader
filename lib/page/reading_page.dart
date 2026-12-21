@@ -1558,8 +1558,12 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
     final player = epubPlayerKey.currentState;
     if (player == null || !player.mounted) return;
-    await TtsHandler().navigateParagraph(
-        forward ? player.ttsNextParagraph : player.ttsPrevParagraph,
+    final handler = TtsHandler();
+    final sentence = handler.onlineSentenceMode;
+    await handler.navigateParagraph(
+        forward
+            ? (sentence ? player.ttsNext : player.ttsNextParagraph)
+            : (sentence ? player.ttsPrev : player.ttsPrevParagraph),
         forward: forward);
     if (mounted && player.mounted && epubPlayerKey.currentState == player) {
       await player.returnToTtsPosition();
@@ -2814,6 +2818,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                               _aiChat == null)
                                             Positioned.fill(
                                                 child: TtsQuickToolbar(
+                                              sentenceMode: TtsHandler()
+                                                  .onlineSentenceMode,
                                               floating: true,
                                               visibility: _ttsVisibility,
                                               stateListenable:
@@ -2959,6 +2965,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                       _aiChat == null)
                     Positioned.fill(
                       child: TtsQuickToolbar(
+                        sentenceMode: TtsHandler().onlineSentenceMode,
                         floating: true,
                         visibility: _ttsVisibility,
                         stateListenable: TtsHandler().ttsStateNotifier,

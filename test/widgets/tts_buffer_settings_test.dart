@@ -34,6 +34,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(app(locale, true));
       await tester.pumpAndSettle();
+      final unit = find.byKey(const ValueKey('tts-buffer-sentenceMode'));
+      expect(Prefs().ttsBufferSettings.sentenceMode, isFalse);
+      await tester.tap(unit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(locale == 'zh' ? '逐句朗读' : 'Sentence').last);
+      await tester.pumpAndSettle();
+      expect(Prefs().ttsBufferSettings.sentenceMode, isTrue);
       final choice = find.byKey(const ValueKey('tts-buffer-ahead'));
       await tester.ensureVisible(choice);
       await tester.tap(choice);
@@ -48,6 +55,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(app(locale, false));
       await tester.pumpAndSettle();
+      expect(tester.widget<DropdownButton<bool>>(unit).onChanged, isNull);
       for (final dropdown in tester
           .widgetList<DropdownButton<int>>(find.byType(DropdownButton<int>))) {
         expect(dropdown.onChanged, isNull);

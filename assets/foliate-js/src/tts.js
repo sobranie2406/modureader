@@ -257,7 +257,7 @@ function* splitSpeechRange(range, shouldSkipTextNode, maxCharacters) {
     }
 }
 
-function* getSpeechGroups(doc, shouldSkipTextNode, maxCharacters) {
+function* getSpeechGroups(doc, shouldSkipTextNode, maxCharacters, maxSentences) {
     let group = null
     let block = null
     let length = 0
@@ -266,7 +266,7 @@ function* getSpeechGroups(doc, shouldSkipTextNode, maxCharacters) {
         for (const part of splitSpeechRange(sentence, shouldSkipTextNode, maxCharacters)) {
             const nextBlock = findBlockAncestor(part.startContainer)
             const size = getRangeText(part, shouldSkipTextNode).length
-            if (group && (nextBlock !== block || count >= speechGroupSentences
+            if (group && (nextBlock !== block || count >= maxSentences
                 || length + size > maxCharacters)) {
                 yield group
                 group = null
@@ -393,7 +393,7 @@ export class TTS {
     #partial
     #paragraphEnds = new WeakSet()
     constructor(doc, textWalker, highlight, getCfi,
-        { paragraphMode = false, maxCharacters = speechGroupCharacters } = {}) {
+        { paragraphMode = false, sentenceMode = false, maxCharacters = speechGroupCharacters } = {}) {
         this.doc = doc
         this.highlight = highlight
         this.#getCfi = getCfi
@@ -402,7 +402,8 @@ export class TTS {
         this.paragraphMode = paragraphMode
         const limit = Number.isInteger(maxCharacters) && maxCharacters >= 100 && maxCharacters <= 2000
             ? maxCharacters : speechGroupCharacters
-        const ranges = paragraphMode ? getSpeechGroups(doc, shouldSkipTextNode, limit)
+        const ranges = paragraphMode ? getSpeechGroups(doc, shouldSkipTextNode, limit,
+            sentenceMode ? 1 : speechGroupSentences)
             : getBlocks(doc, shouldSkipTextNode)
         const paragraphEnds = this.#paragraphEnds
         function* markEnds() {

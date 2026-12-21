@@ -3,7 +3,7 @@ import 'package:audio_service/audio_service.dart';
 
 /// One policy for the expanded notification, lock screen and compact controls.
 PlaybackState ttsMediaState(PlaybackState previous, TtsStateEnum state,
-    {bool chinese = false, bool buffering = false}) {
+    {bool chinese = false, bool buffering = false, bool sentenceMode = false}) {
   final stopped = state == TtsStateEnum.stopped;
   final playing = state == TtsStateEnum.playing;
   return previous.copyWith(
@@ -21,13 +21,17 @@ PlaybackState ttsMediaState(PlaybackState previous, TtsStateEnum state,
     controls: stopped
         ? []
         : [
-            MediaControl.skipToPrevious
-                .copyWith(label: chinese ? '上一段' : 'Previous passage'),
+            MediaControl.skipToPrevious.copyWith(
+                label: sentenceMode
+                    ? (chinese ? '上一句' : 'Previous sentence')
+                    : (chinese ? '上一段' : 'Previous passage')),
             playing
                 ? MediaControl.pause.copyWith(label: chinese ? '暂停' : 'Pause')
                 : MediaControl.play.copyWith(label: chinese ? '播放' : 'Play'),
-            MediaControl.skipToNext
-                .copyWith(label: chinese ? '下一段' : 'Next passage'),
+            MediaControl.skipToNext.copyWith(
+                label: sentenceMode
+                    ? (chinese ? '下一句' : 'Next sentence')
+                    : (chinese ? '下一段' : 'Next passage')),
             MediaControl.stop.copyWith(
               androidIcon: 'drawable/ic_stat_tts_exit',
               label: chinese ? '停止朗读' : 'Stop reading',

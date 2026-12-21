@@ -2339,17 +2339,19 @@ window.nextSection = () => reader.view.renderer.nextSection()
 window.initTts = () => reader.view.initTTS()
 
 const ttsNavigator = new TtsNavigator(() => reader.view)
-window.ttsSetParagraphMode = (enabled, maxCharacters = 240) => {
+window.ttsSetParagraphMode = (enabled, maxCharacters = 240, sentenceMode = false) => {
   const paragraphMode = enabled === true
   const limit = Number.isInteger(maxCharacters) && maxCharacters >= 100 && maxCharacters <= 2000
     ? maxCharacters : 240
   if ((reader.view.ttsParagraphMode === true) === paragraphMode
-    && (!paragraphMode || reader.view.ttsMaxCharacters === limit)) return
+    && (!paragraphMode || (reader.view.ttsMaxCharacters === limit
+      && reader.view.ttsSentenceMode === sentenceMode))) return
   // Switching service must not reuse a cursor with the old unit boundaries.
   ttsNavigator.stop()
   reader.view.initTTS(true)
   reader.view.ttsParagraphMode = paragraphMode
   reader.view.ttsMaxCharacters = limit
+  reader.view.ttsSentenceMode = sentenceMode
 }
 window.ttsSetBackground = background => {
   reader.view.ttsBackground = background === true

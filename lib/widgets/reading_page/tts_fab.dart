@@ -75,7 +75,8 @@ class _TtsFabState extends State<TtsFab> with SingleTickerProviderStateMixin {
     return ValueListenableBuilder<TtsStateEnum>(
       valueListenable: _handler.ttsStateNotifier,
       builder: (context, ttsState, _) {
-        final paragraph = getTtsService(Prefs().ttsService).isOnline;
+        final paragraph = getTtsService(Prefs().ttsService).isOnline &&
+            !_handler.onlineSentenceMode;
         final isPlaying = ttsState == TtsStateEnum.playing;
         final ttsActive =
             ttsState == TtsStateEnum.playing || ttsState == TtsStateEnum.paused;

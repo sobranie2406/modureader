@@ -4,6 +4,17 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('lock screen uses sentence labels for playing and paused speech', () {
+    for (final state in [TtsStateEnum.playing, TtsStateEnum.paused]) {
+      final controls = ttsMediaState(PlaybackState(), state,
+              sentenceMode: true, chinese: true)
+          .controls;
+      expect(controls[0].label, '上一句');
+      expect(controls[2].label, '下一句');
+      expect(controls[0].action, MediaAction.skipToPrevious);
+      expect(controls[2].action, MediaAction.skipToNext);
+    }
+  });
   test('buffering keeps the session active and pause/stop retain precedence',
       () {
     final waiting =

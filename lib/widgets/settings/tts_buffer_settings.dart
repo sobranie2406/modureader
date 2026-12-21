@@ -19,7 +19,7 @@ class TtsBufferSettingsSection extends StatefulWidget {
 class _TtsBufferSettingsSectionState extends State<TtsBufferSettingsSection> {
   String tr(String zh, String en) => ModuStrings.text(context, zh, en);
 
-  void _save(String key, int value) {
+  void _save(String key, Object value) {
     final map = Prefs().ttsBufferSettings.toMap()..[key] = value;
     Prefs().ttsBufferSettings = TtsBufferSettings.fromMap(map);
     if (key == 'cacheMinutes') OnlineTts.updateCacheRetention();
@@ -71,11 +71,40 @@ class _TtsBufferSettingsSectionState extends State<TtsBufferSettingsSection> {
                         : tr("选择在线朗读服务后，可调整预合成设置。",
                             "Select an online speech service to adjust pre-synthesis settings."))),
               )),
+              CustomSettingsTile(
+                child: ListTile(
+                  enabled: widget.online,
+                  title: SettingHelp(
+                    title: Text(tr('朗读单位', 'Reading unit')),
+                    description: Text(tr(
+                        '按段朗读更连贯。逐句朗读可逐句高亮和回听，可能增加合成请求次数。停止朗读后重新开始生效。',
+                        'Read by passage for smoother speech or by sentence for precise highlighting and replay. Sentences may require more requests. Stop and restart narration to apply.')),
+                  ),
+                  trailing: DropdownButton<bool>(
+                    key: const ValueKey('tts-buffer-sentenceMode'),
+                    value: settings.sentenceMode,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      DropdownMenuItem(
+                          value: false, child: Text(tr('按段朗读', 'Passage'))),
+                      DropdownMenuItem(
+                          value: true, child: Text(tr('逐句朗读', 'Sentence'))),
+                    ],
+                    onChanged: widget.online
+                        ? (value) {
+                            if (value != null) _save('sentenceMode', value);
+                          }
+                        : null,
+                  ),
+                ),
+              ),
               _choice(
                   'ahead',
-                  tr('提前缓冲量（段）', 'Lookahead (passages)'),
-                  tr('不含当前正在朗读的一段；0 表示不提前合成。',
-                      'Excludes the active passage; 0 disables lookahead.'),
+                  settings.sentenceMode
+                      ? tr('提前缓冲量（句）', 'Lookahead (sentences)')
+                      : tr('提前缓冲量（段）', 'Lookahead (passages)'),
+                  tr('不含当前朗读内容，设为 0 时不提前合成。',
+                      'Excludes the current audio. Set to 0 to disable lookahead.'),
                   settings.ahead,
                   [0, 1, 3, 5, 8, 12]),
               _choice(

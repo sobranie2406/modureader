@@ -1867,7 +1867,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   Future<String> initTts(
       {String? fromCfi, bool preserveReadingPosition = false}) async {
     if (readingPageKey.currentState?.isReflowReading == true) return '';
-    _ttsMaxCharacters = Prefs().ttsBufferSettings.maxCharacters;
+    final settings = Prefs().ttsBufferSettings;
+    _ttsMaxCharacters = settings.maxCharacters;
+    _ttsSentenceMode = settings.sentenceMode;
     final result = await waitForTtsReader(
         'start',
         () => webViewController.callAsyncJavaScript(
@@ -1883,6 +1885,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   }
 
   Future<void> ttsStop() async {
+    _ttsSentenceMode = null;
     if (readingPageKey.currentState?.isReflowReading == true) return;
     await webViewController.callAsyncJavaScript(
         functionBody: 'return ttsStop()');
@@ -1907,8 +1910,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   }
 
   int _ttsMaxCharacters = 240;
+  bool? _ttsSentenceMode;
+  bool get ttsSentenceMode =>
+      _ttsSentenceMode ?? Prefs().ttsBufferSettings.sentenceMode;
   String get _ttsModeScript =>
-      'window.ttsSetParagraphMode(${getTtsService(Prefs().ttsService).isOnline}, $_ttsMaxCharacters);\n';
+      'window.ttsSetParagraphMode(${getTtsService(Prefs().ttsService).isOnline}, $_ttsMaxCharacters, $ttsSentenceMode);\n';
 
   Future<String> _ttsTextCall(String function) async {
     if (readingPageKey.currentState?.isReflowReading == true) return '';

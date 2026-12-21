@@ -864,7 +864,7 @@ export class View extends HTMLElement {
       if (!entry?.doc) break
       entry.peek ??= new TTS(entry.doc, textWalker, null,
         range => this.getCFI(index, range),
-        { paragraphMode: this.ttsParagraphMode === true, maxCharacters: this.ttsMaxCharacters })
+        { paragraphMode: this.ttsParagraphMode === true, sentenceMode: this.ttsSentenceMode === true, maxCharacters: this.ttsMaxCharacters })
       details.push(...entry.peek.collectDetails(count - details.length, { includeCurrent: true }))
     }
     return details
@@ -982,7 +982,7 @@ export class View extends HTMLElement {
         return value;
       },
       (range) => this.getCFI(index, range),
-      { paragraphMode: this.ttsParagraphMode === true, maxCharacters: this.ttsMaxCharacters },
+      { paragraphMode: this.ttsParagraphMode === true, sentenceMode: this.ttsSentenceMode === true, maxCharacters: this.ttsMaxCharacters },
     );
     this.tts.sectionIndex = index;
     this.#warmTTSSections()

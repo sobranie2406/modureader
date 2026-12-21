@@ -11,10 +11,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Minimal RIFF/WAVE header; the player only needs a recognizable container.
+/// Two complete 16-bit mono PCM samples.
 final wave = <int>[
   ...ascii.encode('RIFF'),
-  0x24,
+  0x28,
   0x00,
   0x00,
   0x00,
@@ -41,10 +41,14 @@ final wave = <int>[
   0x10,
   0x00,
   ...ascii.encode('data'),
+  0x04,
   0x00,
   0x00,
   0x00,
-  0x00,
+  1,
+  0,
+  2,
+  0,
 ];
 
 void main() {
@@ -197,9 +201,82 @@ void main() {
     await expectLater(
         DeepSeekTtsProvider.forTesting(client: client).speak('正文', null, 1, 1),
         throwsA(isA<TtsSynthesisError>()
-            // A cut stream is not a length limit; retrying cannot help here.
-            .having((e) => e.reason, 'reason', TtsFailureReason.truncated)
-            .having((e) => e.retryable, 'retryable', isFalse)));
+            .having((e) => e.reason, 'reason', TtsFailureReason.invalidAudio)
+            .having((e) => e.retryable, 'retryable', isTrue)));
+  });
+
+  test('chunked WAV checks declared sizes, sample frames and padded metadata',
+      () async {
+    await config({});
+    var bytes = wave;
+    final client = MockClient((_) async => http.Response.bytes(bytes, 200,
+        headers: {'transfer-encoding': 'chunked'}));
+    addTearDown(client.close);
+    final backend = DeepSeekTtsProvider.forTesting(client: client);
+    for (final broken in [
+      wave.sublist(0, 12),
+      wave.sublist(0, 46),
+      [...wave]..[40] = 8,
+      [...wave]..[40] = 3,
+      [...wave]..[32] = 0,
+      [...wave]..[32] = 1,
+      [...wave]..[16] = 2,
+      wave.sublist(0, 44)
+        ..[4] = 36
+        ..[40] = 0,
+    ]) {
+      bytes = broken;
+      await expectLater(
+          backend.speak('测试。', null, 1, 1),
+          throwsA(isA<TtsSynthesisError>()
+              .having((e) => e.retryable, 'retryable', true)));
+    }
+    bytes = [...wave]
+      ..fillRange(4, 8, 255)
+      ..fillRange(40, 44, 255);
+    expect(await backend.speak('测试。', null, 1, 1), bytes);
+    bytes = [
+      ...wave.take(36),
+      ...ascii.encode('JUNK'),
+      1,
+      0,
+      0,
+      0,
+      7,
+      0,
+      ...wave.skip(36)
+    ]..[4] = 50;
+    expect(await backend.speak('测试。', null, 1, 1), bytes);
+  });
+
+  test(
+      'retry incomplete audio before playback and cache only the successful response',
+      () async {
+    await config({});
+    OnlineTts.clearCachedAudio();
+    addTearDown(OnlineTts.clearCachedAudio);
+    var requests = 0;
+    final client = MockClient((request) async {
+      expect(jsonDecode(request.body)['text'], '最后三个字。');
+      return http.Response.bytes(
+          ++requests == 1 ? wave.sublist(0, 46) : wave, 200);
+    });
+    addTearDown(client.close);
+    final played = <List<int>>[];
+    final tts = OnlineTts.forTesting(
+      backend: DeepSeekTtsProvider.forTesting(client: client),
+      collect: (_) async =>
+          const [TtsSentence(text: '最后三个字。', endsParagraph: true)],
+      play: (segment) async => played.add(segment.audio!),
+    );
+    await tts.init(() async => '最后三个字。', () async => '', () async => '');
+    await tts.speak().timeout(const Duration(seconds: 6));
+    expect(requests, 2);
+    expect(played, [wave]);
+    await tts.speak().timeout(const Duration(seconds: 6));
+    expect(requests, 2);
+    expect(played, [wave, wave]);
+    await tts.stop();
   });
 
   test('a custom endpoint and boolean config survive a save round-trip',

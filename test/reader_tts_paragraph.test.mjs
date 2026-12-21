@@ -103,6 +103,34 @@ test('groups only adjacent sentences in one paragraph, never headings/list entri
     assert.deepEqual(all(new TTS(doc, null, () => null)), ['标题。', '第一句。', '第二句！', '“第三句？”', '另一段。', '项目一。', '项目二。'])
 })
 
+test('online sentence navigation follows the exact highlight and only pauses at real paragraph ends', () => {
+    const doc = docFor('<p>跳过。<b>他说：“到家了！”</b>她点点头。段尾</p><p>第二段。</p>')
+    const marked = []
+    const tts = new TTS(doc, null, r => { marked.push(r.toString()) }, r => r.toString(),
+        { paragraphMode: true, sentenceMode: true })
+    const start = doc.createRange()
+    start.setStart(doc.querySelector('b').firstChild, 0)
+    start.collapse(true)
+    assert.equal(tts.from(start, { exactStart: true }), '他说：“到家了！”')
+    const details = tts.collectDetails(4, { includeCurrent: true })
+    assert.deepEqual(details.map(d => d.text), ['他说：“到家了！”', '她点点头。', '段尾', '第二段。'])
+    assert.deepEqual(details.map(d => d.endsParagraph), [false, false, true, true])
+    assert.equal(tts.next(true), '她点点头。')
+    assert.equal(tts.prev(true), '他说：“到家了！”')
+    assert.equal(marked.at(-1), '他说：“到家了！”')
+    assert.equal(tts.prev(true), '跳过。')
+})
+
+test('online sentence mode limits long sentences without losing their final characters', () => {
+    const doc = docFor('<p>' + '甲'.repeat(99) + '<em>河山海。</em>下一句。</p>')
+    const tts = new TTS(doc, null, () => null, r => r.toString(),
+        { paragraphMode: true, sentenceMode: true, maxCharacters: 100 })
+    tts.start()
+    const details = tts.collectDetails(4, { includeCurrent: true })
+    assert.deepEqual(details.map(d => d.text), ['甲'.repeat(99) + '河', '山海。', '下一句。'])
+    assert.deepEqual(details.map(d => d.endsParagraph), [false, false, true])
+})
+
 test('groups at most four sentences and peek/previous use the same boundaries', () => {
     const tts = speech(docFor('<p>一。二。三。四。五。六。</p><p>下段。</p>'))
     assert.equal(tts.start(), '一。二。三。四。')
@@ -212,9 +240,13 @@ test('service mode switch invalidates old cursor once and persists across chapte
     assert.equal(view.ttsParagraphMode, true)
     assert.equal(stopped, 1)
     assert.equal(resets, 1)
+    context.window.ttsSetParagraphMode(true, 240, true)
+    context.window.ttsSetParagraphMode(true, 240, true)
+    assert.equal(view.ttsSentenceMode, true)
+    assert.equal(stopped, 2)
     context.window.ttsSetParagraphMode(false)
     assert.equal(view.ttsParagraphMode, false)
-    assert.equal(stopped, 2)
+    assert.equal(stopped, 3)
     const dart = await readFile(new URL('../lib/page/book_player/epub_player.dart', import.meta.url), 'utf8')
     assert.match(dart, /getTtsService\(Prefs\(\).ttsService\).isOnline/)
     const viewSource = await readFile(new URL('../assets/foliate-js/src/view.js', import.meta.url), 'utf8')

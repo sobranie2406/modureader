@@ -50,6 +50,12 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
 
   BaseTts get tts => _ttsFactory.current;
 
+  bool get onlineSentenceMode =>
+      tts is OnlineTts &&
+      tts.pageSource == null &&
+      (epubPlayerKey.currentState?.ttsSentenceMode ??
+          Prefs().ttsBufferSettings.sentenceMode);
+
   /// Book currently attached to narration, used by per-book voice settings.
   int? get playingBookId => int.tryParse(mediaItem.value?.id ?? '');
 
@@ -139,7 +145,9 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     }
     playbackState.add(ttsMediaState(
         playbackState.value, tts.ttsStateNotifier.value,
-        chinese: _chinese, buffering: tts.bufferingNotifier.value));
+        sentenceMode: onlineSentenceMode,
+        chinese: _chinese,
+        buffering: tts.bufferingNotifier.value));
     if (tts.ttsStateNotifier.value != TtsStateEnum.stopped) _refreshMetadata();
     if (tts.pageSource == null) {
       unawaited(epubPlayerKey.currentState
@@ -392,7 +400,7 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     // Ensure system receives queue + active index for control center metadata.
     _publishMetadata(item);
     playbackState.add(ttsMediaState(playbackState.value, TtsStateEnum.playing,
-            chinese: _chinese)
+            sentenceMode: onlineSentenceMode, chinese: _chinese)
         .copyWith(
       queueIndex: 0,
       updatePosition: Duration.zero,
@@ -429,7 +437,7 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
       return;
     }
     playbackState.add(ttsMediaState(playbackState.value, TtsStateEnum.paused,
-            chinese: _chinese)
+            sentenceMode: onlineSentenceMode, chinese: _chinese)
         .copyWith(
       queueIndex: queue.value.isNotEmpty ? 0 : null,
     ));

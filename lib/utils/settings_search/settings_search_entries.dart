@@ -988,8 +988,11 @@ final settingsSearchIndex = <SettingsSearchEntry>[
       '单次预处理最大字符数', 'Maximum characters per preprocessing request',
       fallbackKey: 'tts-role-enabled', keywords: ['预处理字数']),
   SettingsSearchEntry(
+      'narrate', 'tts-buffer-sentenceMode', '朗读单位', 'Reading unit',
+      keywords: ['按段朗读', '逐句朗读', '分句', '回听', 'sentence', 'passage']),
+  SettingsSearchEntry(
       'narrate', 'tts-buffer-ahead', '提前缓冲量（段）', 'Lookahead (passages)',
-      keywords: ['在线朗读缓冲与缓存', '缓冲设置', '预合成']),
+      keywords: ['在线朗读缓冲与缓存', '缓冲设置', '预合成', '提前缓冲量（句）']),
   SettingsSearchEntry('narrate', 'tts-buffer-maxCharacters', '单次合成字数上限',
       'Maximum characters per request'),
   SettingsSearchEntry(
