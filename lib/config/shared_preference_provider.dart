@@ -1155,6 +1155,21 @@ class Prefs extends ChangeNotifier {
       !progressOnly && (prefs.getBool(_bookFilesKey) ?? true);
   Future<void> setSyncBookFiles(bool enabled) =>
       prefs.setBool(_bookFilesKey, enabled);
+  SyncScope get syncScope => progressOnly
+      ? SyncScope.lightweight
+      : syncBookFilesEnabled
+          ? SyncScope.full
+          : SyncScope.reading;
+
+  // Retain each service's existing keys so upgrades need no migration.
+  Future<void> setSyncScope(SyncScope scope) async {
+    await Future.wait([
+      if (scope != SyncScope.lightweight)
+        setSyncBookFiles(scope == SyncScope.full),
+      setProgressOnly(scope == SyncScope.lightweight),
+    ]);
+  }
+
   bool get readingDataOnly => !syncBookFilesEnabled;
   bool get syncsBookFiles => webdavStatus && syncBookFilesEnabled;
 

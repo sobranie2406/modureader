@@ -16,6 +16,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  const chinese = Locale('zh', 'CN');
+  setUpAll(() async {
+    await L10n.delegate.load(const Locale('en'));
+    await L10n.delegate.load(chinese);
+  });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
@@ -35,8 +40,9 @@ void main() {
     expect(formatSyncTimestamp(local), formatSyncTimestamp(remote));
   });
 
-  Future<void> open(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1000, 1800);
+  Future<void> open(WidgetTester tester,
+      {Locale locale = const Locale('en'), double width = 1000}) async {
+    tester.view.physicalSize = Size(width, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -44,7 +50,8 @@ void main() {
         child: MaterialApp(
       navigatorKey: navigatorKey,
       builder: FlutterSmartDialog.init(),
-      locale: const Locale('en'),
+      locale: locale,
+      supportedLocales: L10n.supportedLocales,
       localizationsDelegates: const [
         L10n.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -167,17 +174,15 @@ void main() {
     expect(prefs.iCloudLibrarySelected, isTrue);
     expect(find.text('https://old.example.test/dav'), findsNothing);
     expect(find.text('Sensitive data sync'), findsOneWidget);
-    final bookSwitch = find.byKey(const ValueKey('sync-book-files'));
     expect(prefs.syncBookFilesEnabled, isTrue);
-    await tester
-        .tap(find.descendant(of: bookSwitch, matching: find.byType(Switch)));
+    await tester.tap(find.text('Reading data sync'));
     await tester.pumpAndSettle();
     expect(prefs.readingDataOnly, isTrue);
     await tester.tap(find.descendant(of: sources, matching: find.text('S3')));
     await tester.pumpAndSettle();
     expect(prefs.syncProtocol, 's3');
     expect(prefs.readingDataOnly, isFalse);
-    expect(find.byKey(const ValueKey('sync-book-files')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sync-scope')), findsOneWidget);
     await tester
         .tap(find.descendant(of: sources, matching: find.text('WebDAV')));
     await tester.pumpAndSettle();
@@ -189,36 +194,75 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('progress mode preserves file choice and explicit sync interval',
+  SyncScope? selectedScope(WidgetTester tester) => tester
+      .widget<RadioGroup<SyncScope>>(find.byType(RadioGroup<SyncScope>))
+      .groupValue;
+
+  for (final files in [true, false]) {
+    for (final progress in [true, false]) {
+      testWidgets('restore sync scope from files=$files and progress=$progress',
+          (tester) async {
+        final prefs = Prefs().prefs;
+        await prefs.setBool('bookFiles.webdav', files);
+        await prefs.setBool('progressOnly.webdav', progress);
+        await open(tester);
+        expect(
+            selectedScope(tester),
+            progress
+                ? SyncScope.lightweight
+                : files
+                    ? SyncScope.full
+                    : SyncScope.reading);
+        expect(prefs.getBool('bookFiles.webdav'), files);
+        expect(prefs.getBool('progressOnly.webdav'), progress);
+      });
+    }
+  }
+
+  testWidgets('Chinese sync options fit a narrow phone and accept a label tap',
+      (tester) async {
+    await open(tester, locale: chinese, width: 360);
+    for (final label in ['同步范围', '完整同步', '阅读记录同步', '轻量同步', '省流量']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('轻量同步'));
+    await tester.pumpAndSettle();
+    expect(selectedScope(tester), SyncScope.lightweight);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('scope changes are exclusive and preserve the explicit interval',
       (tester) async {
     await open(tester);
     final prefs = Prefs();
-    final toggle = find.descendant(
-        of: find.byKey(const ValueKey('sync-progress-only')),
-        matching: find.byType(Switch));
-    expect(prefs.progressOnly, isFalse);
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
+    expect(find.text('Sync scope'), findsOneWidget);
+    expect(find.byType(RadioListTile<SyncScope>), findsNWidgets(3));
+    expect(find.text('Saves data'), findsOneWidget);
+    await tester.tap(find.text('Lightweight sync'));
     await tester.pumpAndSettle();
+    expect(selectedScope(tester), SyncScope.lightweight);
+    expect(prefs.progressOnly, isTrue);
     expect(prefs.readingDataOnly, isTrue);
     expect(prefs.readingSyncMinutes, 15);
     prefs.readingSyncMinutes = 10;
-    await tester.tap(toggle);
+    await tester.tap(find.text('Reading data sync'));
     await tester.pumpAndSettle();
+    expect(selectedScope(tester), SyncScope.reading);
+    expect(prefs.progressOnly, isFalse);
+    expect(prefs.readingDataOnly, isTrue);
+    await tester.tap(find.text('Full sync'));
+    await tester.pumpAndSettle();
+    expect(selectedScope(tester), SyncScope.full);
     expect(prefs.syncBookFilesEnabled, isTrue);
     expect(prefs.readingSyncMinutes, 10);
   });
 
-  testWidgets(
-      'book file setting defaults on and is saved for each service on every platform',
+  testWidgets('scope defaults to full and is saved separately for each service',
       (tester) async {
     await open(tester);
     final prefs = Prefs();
-    final setting = find.byKey(const ValueKey('sync-book-files'));
-    expect(setting, findsOneWidget);
-    expect(prefs.syncBookFilesEnabled, isTrue);
-    await tester
-        .tap(find.descendant(of: setting, matching: find.byType(Switch)));
+    expect(selectedScope(tester), SyncScope.full);
+    await tester.tap(find.text('Reading data sync'));
     await tester.pumpAndSettle();
     expect(prefs.readingDataOnly, isTrue);
     final services = find.byKey(const ValueKey('sync-backend-tabs'));
@@ -226,11 +270,14 @@ void main() {
         of: services,
         matching: find.text(Prefs.supportsICloud ? 'S3' : 'Object storage')));
     await tester.pumpAndSettle();
-    expect(prefs.syncBookFilesEnabled, isTrue);
+    expect(selectedScope(tester), SyncScope.full);
+    await tester.tap(find.text('Lightweight sync'));
+    await tester.pumpAndSettle();
+    expect(selectedScope(tester), SyncScope.lightweight);
     await tester
         .tap(find.descendant(of: services, matching: find.text('WebDAV')));
     await tester.pumpAndSettle();
-    expect(prefs.readingDataOnly, isTrue);
+    expect(selectedScope(tester), SyncScope.reading);
   }, variant: TargetPlatformVariant.all());
 
   testWidgets(

@@ -1,3 +1,5 @@
+enum SyncScope { full, reading, lightweight }
+
 enum SyncProtocol {
   webdav('WebDAV'),
   ftp('FTP'),

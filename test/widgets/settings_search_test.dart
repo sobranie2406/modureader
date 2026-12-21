@@ -34,8 +34,17 @@ class _EmptyRepository extends SearchRepository {
 void main() {
   group('settings search index', () {
     test('matches continuous substrings in labels and aliases', () {
-      expect(searchSettings('纯进度同步').map((e) => e.id),
-          contains('sync-progress-only'));
+      for (final term in [
+        '纯进度同步',
+        '同步书籍文件',
+        '同步范围',
+        '完整同步',
+        '阅读记录同步',
+        '轻量同步',
+        'Lightweight sync'
+      ]) {
+        expect(searchSettings(term).map((e) => e.id), contains('sync-scope'));
+      }
       // The user's exact example: 关联微信读书 is found by 微信 and by 关联.
       expect(
           searchSettings('微信').map((e) => e.id), contains('weread-connection'));

@@ -65,6 +65,7 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
     final s3 = protocol == SyncProtocol.s3;
     final iCloud = protocol == SyncProtocol.icloud;
     final canConfigure = !Prefs().webdavStatus;
+    final colors = Theme.of(context).colorScheme;
     return settingsSections(
       sections: [
         SettingsSection(
@@ -153,45 +154,73 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
           title: Text(ModuStrings.text(context, '云端同步', 'Cloud sync')),
           tiles: [
             webdavSwitch(context, setState, ref),
-            SettingsTile.switchTile(
-              key: const ValueKey('sync-progress-only'),
-              title: Text(ModuStrings.text(
-                  context, '仅同步阅读进度和书签', 'Sync only progress and bookmarks')),
-              description: Text(ModuStrings.text(
-                  context,
-                  '请在各设备开启此项并导入相同文件。使用独立同步目录，不传书籍、封面和笔记。开启自动同步后，打开书籍时检查最新位置。',
-                  'Enable on each device and import identical files. A separate sync folder excludes books, covers and notes. With auto sync on, opening a book checks the latest position.')),
-              initialValue: Prefs().progressOnly,
-              onToggle: (value) async {
-                if (Sync().hasActiveTransfers) {
-                  AnxToast.show(ModuStrings.text(context, '请等待当前同步结束。',
-                      'Wait for the current sync to finish.'));
-                  return;
-                }
-                await Prefs().setProgressOnly(value);
-                if (mounted) setState(() {});
-              },
-            ),
-            if (!Prefs().progressOnly)
-              SettingsTile.switchTile(
-                key: const ValueKey('sync-book-files'),
-                title: Text(
-                    ModuStrings.text(context, '同步书籍文件', 'Sync book files')),
-                description: Text(ModuStrings.text(
-                    context,
-                    '关闭后，仅同步本机已导入的同一文件的进度、笔记、划线、书评及阅读时长。文件名可以不同。原书和封面保留在各自设备上。',
-                    'When off, only progress, notes, highlights, reviews and reading history sync for identical files imported on each device. Filenames can differ. Book files and covers stay on each device.')),
-                initialValue: Prefs().syncBookFilesEnabled,
-                onToggle: (value) async {
+            CustomSettingsTile(
+              key: const ValueKey('sync-scope'),
+              child: RadioGroup<SyncScope>(
+                groupValue: Prefs().syncScope,
+                onChanged: (scope) async {
+                  if (scope == null || scope == Prefs().syncScope) return;
                   if (Sync().hasActiveTransfers) {
                     AnxToast.show(ModuStrings.text(context, '请等待当前同步结束。',
                         'Wait for the current sync to finish.'));
                     return;
                   }
-                  await Prefs().setSyncBookFiles(value);
+                  await Prefs().setSyncScope(scope);
                   if (mounted) setState(() {});
                 },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding:
+                          const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 4),
+                      child: Text(
+                          ModuStrings.text(context, '同步范围', 'Sync scope'),
+                          style: Theme.of(context).textTheme.titleSmall),
+                    ),
+                    RadioListTile<SyncScope>(
+                      value: SyncScope.full,
+                      title:
+                          Text(ModuStrings.text(context, '完整同步', 'Full sync')),
+                      subtitle: Text(ModuStrings.text(
+                          context,
+                          '同步书籍文件、封面及全部阅读数据。',
+                          'Sync book files, covers and all reading data.')),
+                    ),
+                    RadioListTile<SyncScope>(
+                      value: SyncScope.reading,
+                      title: Text(ModuStrings.text(
+                          context, '阅读记录同步', 'Reading data sync')),
+                      subtitle: Text(ModuStrings.text(
+                          context,
+                          '同步进度、书签、笔记、划线、书评及阅读时长，不传输书籍和封面。',
+                          'Sync progress, bookmarks, notes, highlights, reviews and reading time. Books and covers stay on each device.')),
+                    ),
+                    RadioListTile<SyncScope>(
+                      value: SyncScope.lightweight,
+                      title: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(ModuStrings.text(
+                              context, '轻量同步', 'Lightweight sync')),
+                          Badge(
+                            backgroundColor: colors.secondaryContainer,
+                            textColor: colors.onSecondaryContainer,
+                            label: Text(
+                                ModuStrings.text(context, '省流量', 'Saves data')),
+                          ),
+                        ],
+                      ),
+                      subtitle: Text(ModuStrings.text(
+                          context,
+                          '仅同步阅读进度和书签。使用独立同步目录，请在各设备选择此模式并导入相同文件。',
+                          'Sync only progress and bookmarks in a separate folder. Select this mode and import identical files on each device.')),
+                    ),
+                  ],
+                ),
               ),
+            ),
             if (!iCloud)
               SettingsTile.navigation(
                   key: const ValueKey('sync-server-config'),
