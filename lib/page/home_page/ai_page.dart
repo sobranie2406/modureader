@@ -8,7 +8,7 @@ class AiPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: const Center(
-        child: AiChatStream(),
+        child: AiChatStream(showAllScopesHistory: true),
       ),
     );
   }

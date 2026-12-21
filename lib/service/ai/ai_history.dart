@@ -235,6 +235,13 @@ class AiHistoryStore {
 
   static Future<List<AiChatHistoryEntry>> readHistory() => _mutate(_read);
 
+  /// Read the latest committed history file without joining the write queue.
+  /// Mutations replace the file atomically (temp file + rename), so a UI
+  /// refresh sees either the previous or the next complete list and never
+  /// blocks writers or waits behind them.
+  static Future<List<AiChatHistoryEntry>> readLatestSnapshot() async =>
+      _read(await _historyFile());
+
   static Future<List<AiChatHistoryEntry>> _read(File file,
       {bool backupCorrupt = false}) async {
     if (!await file.exists()) {
@@ -330,13 +337,17 @@ class AiHistoryStore {
                 .toList(growable: false));
       });
 
-  static Future<File> _resolveFile() async {
-    final cacheDir = await getAnxCacheDir();
+  static Future<File> _historyFile() async {
     final root =
         documentPath.isEmpty ? await getAnxDocumentsPath() : documentPath;
-    final directory = Directory(p.join(root, 'ai'));
+    return File(p.join(root, 'ai', historyFileName));
+  }
+
+  static Future<File> _resolveFile() async {
+    final cacheDir = await getAnxCacheDir();
+    final destination = await _historyFile();
+    final directory = destination.parent;
     await directory.create(recursive: true);
-    final destination = File(p.join(directory.path, historyFileName));
     if (await cacheDir.exists()) {
       // Preserve the original bytes, including previously recovered corrupt files.
       await for (final entity in cacheDir.list(followLinks: false)) {

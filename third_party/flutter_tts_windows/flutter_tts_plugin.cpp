@@ -58,7 +58,8 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
   bool speaking = false;
   bool paused = false;
   uint64_t generation = 0;
-  double volume = 1.0, pitch = 1.0, rate = 0.5;
+  // Reader rate in 0.1..4.0, neutral at 1.0.
+  double volume = 1.0, pitch = 1.0, rate = 1.0;
   std::mutex mutex;
   HWND dispatcher = nullptr;
   bool closed = false;
@@ -227,7 +228,7 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
     SpeechSynthesizer candidate;
     candidate.Options().AudioVolume(volume);
     candidate.Options().AudioPitch(pitch);
-    candidate.Options().SpeakingRate(rate + 0.5);
+    candidate.Options().SpeakingRate(modu_tts::WinrtSynthesisRate(rate));
     synth = std::move(candidate);
   }
 
@@ -284,6 +285,21 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
             try {
               s->player.Source(winrt::Windows::Media::Core::MediaSource::CreateFromStream(
                   stream, stream.ContentType()));
+              // Speech synthesis speaks the whole requested rate in normal
+              // use: WinRT SpeakingRate is linear from 0.5 to 6.0 (Microsoft
+              // Yaoyao measured at 2.0x, 2.5x and 4.0x), so the old 2.0x clamp
+              // made everything faster than 2x sound identical. MediaPlayer
+              // is only used to slow down sub-0.5x requests.
+              //
+              // Set the rate right after assigning Source and never gate it
+              // on IsSupportedPlaybackRateRange: before the session opens that
+              // query returns false for every value (even 1.0), while assigning
+              // PlaybackRate at this point is honored once playback starts
+              // (measured: 2.0x halves the duration, 0.2x plays at 0.2x).
+              try {
+                const double playback = modu_tts::WinrtPlaybackRate(s->rate);
+                if (playback != 1.0) s->player.PlaybackSession().PlaybackRate(playback);
+              } catch (...) {}
               // A pause received during synthesis must survive audio arrival.
               if (!s->paused) {
                 s->player.Play();
@@ -361,13 +377,19 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
       const auto* real = std::get_if<double>(&arg);
       const auto* integer = std::get_if<int32_t>(&arg);
       const double value = real ? *real : integer ? *integer : -1;
-      const double max_value = method == "setPitch" ? 2.0 : 1.0;
-      if (!std::isfinite(value) || value < 0 || value > max_value) {
+      const bool rate_option = method == "setSpeechRate";
+      const double max_value = rate_option ? modu_tts::kMaxReaderRate
+                                           : method == "setPitch" ? 2.0 : 1.0;
+      const double min_value = rate_option ? modu_tts::kMinReaderRate : 0.0;
+      if (!std::isfinite(value) || value < min_value || value > max_value) {
         result->Error("invalid_argument", "Invalid speech option"); return;
       }
       if (method == "setVolume") { if (synth) synth.Options().AudioVolume(value); volume = value; }
       if (method == "setPitch") { if (synth) synth.Options().AudioPitch(value); pitch = value; }
-      if (method == "setSpeechRate") { if (synth) synth.Options().SpeakingRate(value + 0.5); rate = value; }
+      if (rate_option) {
+        if (synth) synth.Options().SpeakingRate(modu_tts::WinrtSynthesisRate(value));
+        rate = value;
+      }
       if (use_sapi && sapi.ready()) {
         if (method == "setVolume") sapi.SetVolume(volume);
         if (method == "setSpeechRate") sapi.SetRate(rate);

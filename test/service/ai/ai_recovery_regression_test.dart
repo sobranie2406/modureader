@@ -117,9 +117,14 @@ void main() {
       Prefs().maxAiCacheCount = 1;
       final legacy = File('${directory.path}/ai_history.json');
       await legacy.writeAsString(jsonEncode([entry('legacy').toJson()]));
+      // The history picker reads committed data without triggering migration.
+      expect(await AiHistoryStore.readLatestSnapshot(), isEmpty);
+      expect(await File('${directory.path}/data/ai/ai_history.json').exists(),
+          isFalse);
       await AiHistoryStore.upsertEntry(entry('one'));
       await AiHistoryStore.upsertEntry(entry('two'));
       expect(await AiHistoryStore.readHistory(), hasLength(3));
+      expect(await AiHistoryStore.readLatestSnapshot(), hasLength(3));
       expect(await File('${directory.path}/data/ai/ai_history.json').exists(),
           isTrue);
       await AiHistoryStore.clear();

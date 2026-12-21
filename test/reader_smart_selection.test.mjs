@@ -55,6 +55,8 @@ function fixture(html = '<p>我喜欢中国文化。</p>', options = {}) {
     setTimer: (fn, ms) => { const token = ++id; tasks.set(token, { fn, at: clock + ms }); return token; },
     clearTimer: token => tasks.delete(token), onAdjusted: range => adjusted.push(range.toString()), ...options });
   return { doc, dom, send, select, advance, control, adjusted, tasks,
+    now: () => clock, setTimer: (fn, ms) => { const token = ++id; tasks.set(token, { fn, at: clock + ms }); return token; },
+    clearTimer: token => tasks.delete(token),
     text: () => doc.getSelection().toString(), hit: (node, offset) => { hit = { node, offset }; },
     close: () => { control.destroy(); dom.window.close(); } };
 }
@@ -1396,4 +1398,176 @@ test('reader integration resolves settings live and guards automatic cross-page 
     if (player)
       assert.match(dart, /onCreateContextMenu:[\s\S]*window\.onNativeReaderLongPress\?\.\(\)/);
   }
+});
+
+const appleReader = (options = {}) => {
+  const f = fixture(undefined, { nativeTouchSelection: false, ...options });
+  f.control.destroy();
+  // Same zero-state navigation controller Apple/Harmony readers install in book.js.
+  const renderer = Object.assign(new f.dom.window.EventTarget(), {});
+  const navigation = installSelectionNavigation(f.doc, { view: { renderer } });
+  const control = installSmartSelection(f.doc, { now: f.now, setTimer: f.setTimer, clearTimer: f.clearTimer,
+    selectionNavigation: navigation, ...options });
+  return { ...f, control, navigation };
+};
+const pressAppleHandle = async (f, side) => {
+  f.send('pointerdown', { pointerId: 1 }, handleAt(f, side));
+  const node = f.doc.querySelector('p').firstChild;
+  const destination = side === 'end' ? 7 : 1;
+  f.hit(node, destination);
+  f.send('pointermove', { pointerId: 1 });
+  return node;
+};
+const transientSelection = (f, start, end) => {
+  // Simulates a browser-normalized or late native range: it replaces the
+  // script-owned selection and fires selectionchange without any pointer input.
+  const node = f.doc.querySelector('p').firstChild;
+  const range = f.doc.createRange(); range.setStart(node, start); range.setEnd(node, end);
+  const selection = f.doc.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+  f.send('selectionchange', {}, f.doc);
+};
+
+for (const side of ['start', 'end']) {
+  test(`Apple reader handle drag survives a transient native rollback and keeps its ${side} anchor`, async () => {
+    const f = appleReader();
+    f.send('pointerdown'); f.advance(600);
+    assert.equal(f.text(), '中国');
+    const control = handleAt(f, side); assert.ok(control);
+    const node = await pressAppleHandle(f, side);
+    const expected = side === 'end' ? '中国文化' : '喜欢中国';
+    assert.equal(f.text(), expected);
+    const host = handlesHost(f);
+    // Native engine bounces back to the initial word mid-gesture.
+    transientSelection(f, 3, 5);
+    assert.equal(handlesHost(f), host, 'rollback must not tear down the dragged handles');
+    assert.equal(handleAt(f, 'start').style.display, 'block');
+    assert.equal(handleAt(f, 'end').style.display, 'block');
+    // A browser-normalized narrower range must not reset the anchor either.
+    transientSelection(f, 3, 4);
+    assert.equal(handlesHost(f), host);
+    // Continue the same gesture: the fixed opposite endpoint still wins.
+    const further = side === 'end' ? 6 : 2;
+    const finalText = side === 'end' ? '中国文' : '欢中国';
+    f.hit(node, further); f.send('pointermove', { pointerId: 1 });
+    assert.equal(f.text(), finalText);
+    f.send('pointerup', { pointerId: 1 });
+    assert.equal(handlesHost(f), host);
+    assert.equal(f.text(), finalText);
+    // After release the selection and reader-owned range still agree.
+    // A later, genuinely new native range is still respected.
+    transientSelection(f, 1, 3);
+    assert.equal(handlesHost(f), null);
+    f.close();
+  });
+}
+
+test('Apple reader handles re-assert the painted range when the native selection rolls back on release', async () => {
+  const f = appleReader();
+  f.send('pointerdown'); f.advance(600);
+  const host = handlesHost(f);
+  await pressAppleHandle(f, 'end');
+  assert.equal(f.text(), '中国文化');
+  // The native engine's delayed update arrives after the last move and before pointerup.
+  transientSelection(f, 3, 5);
+  assert.equal(f.text(), '中国');
+  assert.equal(handlesHost(f), host);
+  f.send('pointerup', { pointerId: 1 });
+  assert.equal(f.text(), '中国文化', 'release keeps the range the reader painted');
+  assert.equal(handlesHost(f), host);
+  assert.ok(handleAt(f, 'start')); assert.ok(handleAt(f, 'end'));
+  assert.equal(f.adjusted.length, 0); // Manual handle range is never auto-expanded.
+  f.close();
+});
+
+test('Apple reader drag ends when the selection is genuinely cleared, not resurrected on release', async () => {
+  const f = appleReader();
+  f.send('pointerdown'); f.advance(600);
+  await pressAppleHandle(f, 'end');
+  assert.equal(f.text(), '中国文化');
+  f.doc.getSelection().removeAllRanges();
+  f.send('selectionchange', {}, f.doc);
+  assert.equal(handlesHost(f), null);
+  f.send('pointerup', { pointerId: 1 });
+  assert.equal(handlesHost(f), null);
+  assert.equal(f.text(), '');
+  f.close();
+});
+
+test('Android handle drag keeps its session and handles through late native selection notifications', async () => {
+  const f = fixture(undefined, { nativeTouchSelection: true, segmentParagraph: async () => [[3, 5], [5, 7]] });
+  f.send('pointerdown'); f.select(3, 4); f.send('pointerup');
+  assert.equal(f.text(), '中国');
+  const host = handlesHost(f), emit = f.adjusted.length;
+  const node = f.doc.querySelector('p').firstChild;
+  f.send('pointerdown', { pointerId: 1 }, handleAt(f, 'end'));
+  f.hit(node, 7); f.send('pointermove', { pointerId: 1 });
+  assert.equal(f.text(), '中国文化');
+  // Delayed native selectionchange reports the original word while dragging.
+  transientSelection(f, 3, 4);
+  assert.equal(handlesHost(f), host);
+  assert.ok(handleAt(f, 'end'));
+  // The drag still continues from the fixed anchor rather than a reset session.
+  f.hit(node, 6); f.send('pointermove', { pointerId: 1 });
+  assert.equal(f.text(), '中国文', 'anchor stays at 中国, not at the rolled-back seed');
+  f.hit(node, 5); f.send('pointermove', { pointerId: 1 });
+  assert.equal(f.text(), '中国');
+  f.hit(node, 7); f.send('pointermove', { pointerId: 1 });
+  assert.equal(f.text(), '中国文化');
+  f.send('pointerup', { pointerId: 1 });
+  f.control.nativeLongPress();
+  await flushBridge();
+  assert.equal(f.text(), '中国文化', 'menu rebuild never re-expands a manual handle range');
+  assert.equal(handlesHost(f), host);
+  assert.equal(f.adjusted.length, emit);
+  f.close();
+});
+
+test('Android menu rebuild restores reader handles when the native seed replaced them', async () => {
+  const f = fixture(undefined, { nativeTouchSelection: true, segmentParagraph: async () => [[3, 5], [5, 7]] });
+  f.send('pointerdown'); f.select(3, 4);
+  assert.equal(f.text(), '中国');
+  const host = handlesHost(f);
+  assert.ok(handleAt(f, 'end'));
+  // The OEM selection engine replaces the adopted range with its native seed
+  // while rebuilding the ActionMode; the reader handles are torn down.
+  transientSelection(f, 3, 4);
+  assert.equal(f.text(), '中');
+  assert.equal(handlesHost(f), null);
+  f.control.nativeLongPress();
+  assert.equal(f.text(), '中', 'restoring handles must not re-expand the seed');
+  const restored = handlesHost(f); assert.ok(restored);
+  assert.notEqual(restored, host);
+  const handle = handleAt(f, 'end'); assert.ok(handle);
+  assert.equal(handle.style.display, 'block');
+  // Restored handles remain draggable and the selection can still be widened.
+  f.hit(f.doc.querySelector('p').firstChild, 7);
+  f.send('pointerdown', { pointerId: 1 }, handle);
+  f.hit(f.doc.querySelector('p').firstChild, 6);
+  f.send('pointermove', { pointerId: 1 }); f.send('pointerup', { pointerId: 1 });
+  assert.equal(f.text(), '中国文');
+  assert.ok(handlesHost(f));
+  f.close();
+});
+
+test('release before a queued selectionchange respects a cleared native selection', async () => {
+  const f = appleReader();
+  f.send('pointerdown'); f.advance(600);
+  await pressAppleHandle(f, 'end');
+  f.doc.getSelection().removeAllRanges();
+  f.send('pointerup', { pointerId: 1 });
+  assert.equal(f.text(), '');
+  assert.equal(handlesHost(f), null);
+  f.close();
+});
+
+test('a final move over a blank margin preserves the last valid drag after rollback', async () => {
+  const f = appleReader();
+  f.send('pointerdown'); f.advance(600);
+  await pressAppleHandle(f, 'end');
+  transientSelection(f, 3, 5);
+  f.hit(null, 8);
+  f.send('pointermove', { pointerId: 1 });
+  f.send('pointerup', { pointerId: 1 });
+  assert.equal(f.text(), '中国文化');
+  f.close();
 });

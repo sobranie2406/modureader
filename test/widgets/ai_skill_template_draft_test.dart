@@ -6,6 +6,7 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_catalogs.g.dart';
 import 'package:modu_reader/models/ai_quick_prompt_chip.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
+import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/widgets/ai/ai_chat_stream.dart';
@@ -127,6 +128,7 @@ void main() {
     Widget conversation() => AiChatStream(
           key: key,
           scope: scope,
+          showAllScopesHistory: scope == AiChatScope.library,
           draftScreen: draftScreen,
           initialDraftOnly: initialDraftOnly,
           initialMessage: initial ? '说明选中文字的知识。' : null,
@@ -449,6 +451,36 @@ void main() {
     await chat.finish();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a home template starts a separate task from a reading chat',
+      (tester) async {
+    await mount(tester, draft: true, scope: AiChatScope.library);
+    chat.loadDetachedHistoryEntry(AiChatHistoryEntry(
+      id: 'reading',
+      scope: 'reader',
+      serviceId: 'fixture',
+      model: 'fixture',
+      createdAt: 1,
+      updatedAt: 1,
+      messages: [ChatMessage.humanText('阅读问题'), ChatMessage.ai('阅读回答')],
+      completed: true,
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-skill-prompts-toggle')));
+    await tester.pumpAndSettle();
+    final prompt =
+        find.byKey(const ValueKey('home-prompt-$homePromptRecentBooks'));
+    await tester.ensureVisible(prompt);
+    await tester.tap(prompt);
+    await tester.pumpAndSettle();
+    expect(chat.isDetachedHistory, isTrue);
+    await tester.tap(send);
+    await tester.pump();
+    expect(chat.requests.single.home, homePromptRecentBooks);
+    expect(chat.isDetachedHistory, isFalse);
+    await chat.finish();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('home templates preserve their policy when edited before sending',

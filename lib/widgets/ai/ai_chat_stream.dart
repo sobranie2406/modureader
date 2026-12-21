@@ -77,6 +77,7 @@ class AiChatStream extends ConsumerStatefulWidget {
     this.embedded = false,
     this.inlineResults = false,
     this.showSkillControls = true,
+    this.showAllScopesHistory = false,
     this.serviceIdentifier,
     this.responseFilter,
   });
@@ -98,6 +99,9 @@ class AiChatStream extends ConsumerStatefulWidget {
   final bool embedded;
   final bool inlineResults;
   final bool showSkillControls;
+  /// Home AI page only: list reading/selection/knowledge conversations next
+  /// to the home history. They open without leaving the home page.
+  final bool showAllScopesHistory;
   final String? serviceIdentifier;
   final String Function(String)? responseFilter;
 
@@ -120,6 +124,11 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
           screen: widget.draftScreen);
   String get _draftScreen =>
       widget.draftScreen ?? (_isKnowledge ? 'knowledge' : widget.scope.name);
+  bool get _homeHistory => widget.showAllScopesHistory &&
+      widget.scope == AiChatScope.library;
+  bool get _isDetached =>
+      _scope == AiChatScope.library &&
+      ref.read(aiChatProvider(AiChatScope.library).notifier).isDetachedHistory;
   bool get _draftOnly =>
       Prefs().aiDraftFor(_draftScreen, legacyDefault: widget.initialDraftOnly);
   final TextEditingController inputController = TextEditingController();
@@ -280,7 +289,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.newConversation) _resetConversation();
-      if (!widget.newConversation && widget.initialSkillId == null) {
+      if (!widget.newConversation &&
+          widget.initialSkillId == null &&
+          !_isDetached) {
         final currentKey =
             ref.read(aiChatProvider(_scope).notifier).currentHistoryKey;
         if (currentKey != null) setState(() => _historyKey = currentKey);
@@ -525,6 +536,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
             icon: const Icon(Icons.history),
             tooltip: L10n.of(context).history,
             onPressed: () {
+              // Re-read the on-disk history whenever the picker opens: another
+              // reader window/instance may have saved a conversation meanwhile.
+              unawaited(ref.read(aiHistoryProvider.notifier).reload());
               if (widget.inlineResults) {
                 showModalBottomSheet<void>(
                     context: context,
@@ -547,6 +561,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
 
   Widget _buildHistoryDrawer(BuildContext context, {WidgetRef? historyRef}) {
     final historyState = (historyRef ?? ref).watch(aiHistoryProvider);
+    final detached = _isDetached;
     return SafeArea(
       child: Column(
         children: [
@@ -557,7 +572,32 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
               deleteIcon: Icon(Icons.delete_sweep),
             ),
           ),
+          if (_homeHistory && detached)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('ai-history-back-home'),
+                  icon: const Icon(Icons.arrow_back, size: 16),
+                  label: Text(ModuStrings.text(context, '返回主界面历史',
+                      'Back to home history')),
+                  onPressed: () {
+                    _cancelStreaming();
+                    ref.read(aiChatProvider(_scope).notifier).clear();
+                    setState(() {
+                      _historyKey = _keyFor(skillId: widget.initialSkillId);
+                      _messageStream = null;
+                      _lastSubmittedHomePromptId = null;
+                      _lastSubmittedSkillId = null;
+                      _lastSubmittedSourceText = null;
+                    });
+                  },
+                ),
+              ),
+            ),
           if ((_isReaderSkills || _scope == AiChatScope.library) &&
+              !_homeHistory &&
               widget.showSkillControls)
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -582,10 +622,35 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
           Expanded(
             child: historyState.when(
               data: (items) {
-                final scopedItems = items
-                    .where((entry) => entry.effectiveHistoryKey == _historyKey)
-                    .toList(growable: false);
-                if (scopedItems.isEmpty) {
+                final List<AiChatHistoryEntry> scopedItems;
+                if (_homeHistory) {
+                  // The home page lists every saved conversation. Reading,
+                  // selection and knowledge entries keep their own scope/key
+                  // on disk; they are shown first with a clear badge because
+                  // their first prompt often matches a home prompt verbatim.
+                  final all = items
+                      .where((entry) => entry.messages.isNotEmpty)
+                      .toList(growable: false);
+                  final reading = all
+                      .where(_isReadingHistoryEntry)
+                      .toList(growable: false);
+                  final home = all
+                      .where((entry) => !_isReadingHistoryEntry(entry))
+                      .toList(growable: false);
+                  scopedItems = [
+                    ...reading,
+                    ...home.where((entry) =>
+                        entry.effectiveHistoryKey == _historyKey),
+                    ...home.where((entry) =>
+                        entry.effectiveHistoryKey != _historyKey),
+                  ];
+                } else {
+                  scopedItems = items
+                      .where((entry) =>
+                          entry.effectiveHistoryKey == _historyKey)
+                      .toList(growable: false);
+                }
+                if (scopedItems.isEmpty && !(_homeHistory && detached)) {
                   return Center(
                     child: Text(L10n.of(context).noConversationTip),
                   );
@@ -613,13 +678,22 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     );
   }
 
+  /// Reading/selection/knowledge conversations are stored under their own
+  /// scope but listed in the home AI history next to home conversations.
+  bool _isReadingHistoryEntry(AiChatHistoryEntry entry) =>
+      entry.scope != AiChatScope.library.storageKey ||
+      entry.effectiveHistoryKey == 'skill.$aiDictionarySkillId';
+
   Widget _buildHistoryTile(BuildContext context, AiChatHistoryEntry entry) {
     final allProviders = ref.watch(aiProvidersProvider);
     final provider = _providerById(allProviders, entry.serviceId);
     final statusColor =
         entry.completed ? Colors.green : Theme.of(context).colorScheme.tertiary;
     final title = _deriveTitle(entry);
-    final subtitle = _buildHistorySubtitle(provider, entry);
+    final readingEntry = _homeHistory && _isReadingHistoryEntry(entry);
+    final subtitle = readingEntry
+        ? _readingHistorySubtitle(provider, entry)
+        : _buildHistorySubtitle(provider, entry);
 
     return FilledContainer(
       margin: EdgeInsets.symmetric(horizontal: 8),
@@ -630,6 +704,27 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (readingEntry)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    entry.effectiveHistoryKey == 'skill.$aiDictionarySkillId'
+                        ? ModuStrings.text(context, 'AI 知识', 'AI Knowledge')
+                        : ModuStrings.text(context, '阅读对话', 'Reading chat'),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onPrimaryContainer),
+                  ),
+                ),
+              ),
             Text(
               title,
               maxLines: 2,
@@ -682,6 +777,28 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     return '$serviceLabel · ${entry.model}';
   }
 
+  /// Source line for a reading/selection/knowledge conversation shown on the
+  /// home page. Falls back to the service/model when it has no book.
+  String _readingHistorySubtitle(AiProvider? provider, AiChatHistoryEntry entry) {
+    final key = entry.effectiveHistoryKey;
+    final bookId = entry.readingRequest?.bookId;
+    final String? source;
+    if (key == 'skill.$aiDictionarySkillId') {
+      source = ModuStrings.text(context, 'AI 知识', 'AI Knowledge');
+    } else if (entry.scope == AiChatScope.reader.storageKey ||
+        entry.scope == AiChatScope.selection.storageKey) {
+      source = bookId != null
+          ? ModuStrings.text(context, '阅读对话 · 书籍 #$bookId',
+              'Reading chat · Book #$bookId')
+          : ModuStrings.text(context, '阅读对话', 'Reading chat');
+    } else {
+      source = null;
+    }
+    if (source == null) return _buildHistorySubtitle(provider, entry);
+    final model = _buildHistorySubtitle(provider, entry);
+    return '$source · $model';
+  }
+
   Widget? _providerLogo(AiProvider? provider) {
     return provider == null
         ? null
@@ -729,7 +846,17 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     if (!mounted || !context.mounted) return;
     _messageController = null;
 
-    ref.read(aiChatProvider(_scope).notifier).loadHistoryEntry(entry);
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    final openAsDetached = _homeHistory && _isReadingHistoryEntry(entry);
+    if (openAsDetached) {
+      // Reading conversations stay in their own scope on disk. They are
+      // continued in the library chat as plain text without reader tools.
+      notifier.loadDetachedHistoryEntry(entry);
+      _historyKey = _keyFor(skillId: widget.initialSkillId);
+    } else {
+      notifier.loadHistoryEntry(entry);
+      _historyKey = entry.effectiveHistoryKey;
+    }
     _clearSelectionOptions();
 
     setState(() {
@@ -751,7 +878,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     AiChatHistoryEntry entry,
   ) async {
     final deletingCurrent =
-        ref.read(aiChatProvider(_scope).notifier).currentSessionId == entry.id;
+        ref.read(aiChatProvider(_scope).notifier).currentSessionId == entry.id &&
+            (entry.scope == _scope.storageKey ||
+                entry.effectiveHistoryKey == _historyKey ||
+                _isDetached);
     if (deletingCurrent) {
       _cancelStreaming();
       ref.read(aiChatProvider(_scope).notifier).clear();
@@ -774,6 +904,28 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
 
   Future<void> _confirmClearHistory(BuildContext context) async {
     _cancelStreaming();
+    if (_homeHistory && _isDetached) {
+      // Clearing from a detached reading chat clears only that entry's own
+      // original history key, never the home conversations.
+      final key = ref
+          .read(aiChatProvider(_scope).notifier)
+          .currentHistoryKey;
+      ref.read(aiChatProvider(_scope).notifier).clear();
+      _clearSelectionOptions();
+      if (key != null) {
+        await ref.read(aiHistoryProvider.notifier).clearHistoryKey(key);
+      }
+      if (!mounted) return;
+      setState(() {
+        _historyKey = _keyFor(skillId: widget.initialSkillId);
+        _lastSubmittedSkillId = null;
+        _lastSubmittedSourceText = null;
+        _lastSubmittedHomePromptId = null;
+        _messageStream = null;
+        _showSkillPrompts = false;
+      });
+      return;
+    }
     ref.read(aiChatProvider(_scope).notifier).clear();
     _clearSelectionOptions();
     await ref.read(aiHistoryProvider.notifier).clearHistoryKey(_historyKey);
@@ -828,6 +980,20 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     } else if (!isRegenerate && !confirmingDictionarySearch) {
       // A reader-skill chip is a separate task, not the pending toolbar command.
       _clearPendingTemplate();
+    }
+    // Resolve pending home templates before deciding whether this is a
+    // plain follow-up to the reading chat.
+    if (_homeHistory && _isDetached) {
+      if (isRegenerate ||
+          (skillId == null && !selectionRequest && homePromptId == null)) {
+        skillId = null;
+        selectionRequest = false;
+        webSearch = false;
+        homePromptId = null;
+        _historyKey = _keyFor(skillId: widget.initialSkillId);
+      } else if (homePromptId == null) {
+        ref.read(aiChatProvider(_scope).notifier).clear();
+      }
     }
     // Only an explicitly invoked skill/selection starts an independent task.
     // Text entered in this conversation (also after restoring history) is a

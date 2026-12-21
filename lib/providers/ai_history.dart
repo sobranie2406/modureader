@@ -16,11 +16,20 @@ class AiHistoryNotifier
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool snapshot = false}) async {
+    final previous = state;
+    // A slow picker refresh must not overwrite a later save or deletion.
+    bool canPublish() => mounted && (!snapshot || identical(previous, state));
+
     try {
-      final history = await AiHistoryStore.readHistory();
+      // A UI refresh reads the latest committed snapshot directly instead of
+      // joining the write queue, so it can never wait behind an in-flight
+      // mutation (or make that mutation wait for the UI frame).
+      final history = snapshot
+          ? await AiHistoryStore.readLatestSnapshot()
+          : await AiHistoryStore.readHistory();
       if (PrivateLibrary.instance.corrupt) {
-        if (mounted) state = const AsyncValue.data([]);
+        if (canPublish()) state = const AsyncValue.data([]);
         return;
       }
       final accessible = history
@@ -29,7 +38,7 @@ class AiHistoryNotifier
           .toList();
       if (!PrivateLibrary.instance.hasPrivateBooks ||
           !PrivateLibrary.instance.enabled) {
-        if (mounted) state = AsyncValue.data(accessible);
+        if (canPublish()) state = AsyncValue.data(accessible);
         return;
       }
       final ids = accessible
@@ -44,13 +53,15 @@ class AiHistoryNotifier
           .where((b) => !PrivateLibrary.instance.isVisible(b))
           .map((b) => b.id)
           .toSet();
-      if (mounted) {
+      if (canPublish()) {
         state = AsyncValue.data(accessible
             .where((e) => !hidden.contains(e.readingRequest?.bookId))
             .toList());
       }
     } catch (error, stack) {
-      if (mounted) state = AsyncValue.error(error, stack);
+      if (mounted && !snapshot) {
+        state = AsyncValue.error(error, stack);
+      }
     }
   }
 
@@ -58,6 +69,12 @@ class AiHistoryNotifier
     state = const AsyncValue.loading();
     await _load();
   }
+
+  /// Re-read the latest committed history in place, keeping the current list
+  /// visible while loading and on read errors. Used when a history surface
+  /// opens so conversations saved by another window/instance show up without
+  /// a spinner flashing.
+  Future<void> reload() => _load(snapshot: true);
 
   Future<void> upsert(AiChatHistoryEntry entry) async {
     await AiHistoryStore.upsertEntry(entry);
