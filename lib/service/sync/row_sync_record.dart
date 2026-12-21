@@ -102,7 +102,7 @@ RowSyncRecord normalizeSyncReadingPosition(RowSyncRecord record) {
       narration: record.narration);
 }
 
-bool _hasReadingPosition(RowSyncRecord record) =>
+bool hasReadingPosition(RowSyncRecord record) =>
     record.revision.startsWith(syncPositionResetPrefix) ||
     (record.data['last_read_position'] is String &&
         (record.data['last_read_position'] as String).isNotEmpty) ||
@@ -252,8 +252,8 @@ RowSyncRecord _winner(RowSyncRecord a, RowSyncRecord b) {
   // may be newer than a real read on another device; do not reset that cursor.
   // Reading backwards still wins by clock when both records have a location.
   if (a.kind == 'position') {
-    final aUnknown = !a.deleted && !_hasReadingPosition(a);
-    final bUnknown = !b.deleted && !_hasReadingPosition(b);
+    final aUnknown = !a.deleted && !hasReadingPosition(a);
+    final bUnknown = !b.deleted && !hasReadingPosition(b);
     // Tombstones belong to the known-operation tier too. Treating deletion
     // separately here would create ordering cycles across three devices.
     if (aUnknown != bUnknown) return aUnknown ? b : a;

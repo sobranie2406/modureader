@@ -39,6 +39,27 @@ Future<void> checkMatchedReadingTransport(SyncClientBase client) async {
   await sync(b);
   expect((await b.query('tb_books')).single['last_read_position'], 'p5');
   expect((await b.query('tb_notes')).single['book_id'], 29);
+  // A new device in progress-only mode must not consume the existing notes log.
+  final c = await imported(31);
+  Future<void> progress(Database db) async {
+    final data =
+        MatchedReadingSync(RowSyncStore(db), client, cache, progressOnly: true);
+    await data.prepare({hash}, readFullLibrary: true);
+    await data.mergeAndPublish();
+  }
+
+  await a.insert('tb_notes', {...noteRow(11, 'mark'), 'type': 'bookmark'});
+  await progress(a);
+  await progress(c);
+  expect((await c.query('tb_books')).single['last_read_position'], 'p5');
+  expect((await c.query('tb_notes')).single['type'], 'bookmark');
+  await c.update(
+      'tb_books', {'last_read_position': 'p2', 'reading_percentage': 0.2});
+  await c.delete('tb_notes');
+  await progress(c);
+  await progress(a);
+  expect((await a.query('tb_books')).single['last_read_position'], 'p2');
+  expect((await a.query('tb_notes')).single['type'], 'highlight');
   expect(await client.readProps('modu/data/file'), isNull);
   expect(await client.readProps('modu/database8.db'), isNull);
 }

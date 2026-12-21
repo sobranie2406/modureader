@@ -1,3 +1,4 @@
+import { chapterCounter } from './chapter-word-count.js'
 import { mangaReader } from './manga-bubbles.js'
 import { chapterTextWindow, characterOffsetOf } from './character-offset.js'
 console.log('book.js')
@@ -2469,6 +2470,13 @@ window.getReadingExcerpt = () => {
     offset: (reader.getCharacterOffset() ?? 0) + Math.max(0, text.length - 8000) }
 }
 
+const chapterCounters = new WeakMap()
+window.getChapterWordCount = href => {
+  const view = reader.view
+  if (isPdf || !view?.book?.toc || !href) return null
+  if (!chapterCounters.has(view.book)) chapterCounters.set(view.book, chapterCounter(view))
+  return chapterCounters.get(view.book)(href)
+}
 window.getTocEntries = () => reader.getTocEntries()
 
 // window.convertChinese = (mode) => reader.convertChinese(mode)

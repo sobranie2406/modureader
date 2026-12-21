@@ -1425,6 +1425,22 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     }());
   }
 
+  Future<int?> chapterWordCount(String href) async {
+    if (!mounted || !_readerReady || supportsDocumentImages || href.isEmpty) {
+      return null;
+    }
+    try {
+      final result = await webViewController.callAsyncJavaScript(
+          functionBody: 'return await window.getChapterWordCount?.(href);',
+          arguments: {'href': href});
+      final count = result?.value;
+      return count is num && count > 0 ? count.toInt() : null;
+    } on Exception {
+      // Closing the book or an unreadable section leaves the original label.
+      return null;
+    }
+  }
+
   void turnPageFromKeyboard(int direction) {
     if (direction != 1 && direction != -1) return;
     if (readingPageKey.currentState?.isReflowActive == true) {
@@ -2381,6 +2397,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     });
   }
 
+  bool _checkedOpeningProgress = false;
   bool _readerPositionInitialized = false;
 
   bool _restoringNarration = false;
@@ -2709,6 +2726,17 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             _readerReady = true;
             _readerLoadFailed = false;
           });
+          if (!_checkedOpeningProgress &&
+              widget.cfi == null &&
+              Prefs().progressOnly &&
+              Prefs().webdavStatus &&
+              Prefs().autoSync) {
+            _checkedOpeningProgress = true;
+            // The revision listener applies the merged cursor without blocking rendering.
+            unawaited(ref
+                .read(syncProvider.notifier)
+                .syncData(SyncDirection.both, null, immediate: true));
+          }
           if (isPdfDocument) unawaited(_loadPdfNumbering());
           _configureEinkPreferences();
           _configureOcrPrecache();

@@ -953,7 +953,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         onHostStateChanged: _refreshReaderHostState,
         onDirection: (direction) {
           if (_canUsePageKeys) {
-            epubPlayerKey.currentState?.turnPageFromKeyboard(direction);
+            final reversed = AnxPlatform.isIOS && _stylePrefs.swapPageTurnArea;
+            epubPlayerKey.currentState
+                ?.turnPageFromKeyboard(reversed ? -direction : direction);
           }
         });
     FocusManager.instance.addListener(_updatePageKeys);

@@ -1032,8 +1032,11 @@ final settingsSearchIndex = <SettingsSearchEntry>[
   SettingsSearchEntry(
       'sync', 'sync-cloud-enable', '开启云端同步', 'Enable cloud sync',
       keywords: ['開啟雲端同步', 'sync toggle', '同步开关', '开启同步', '開啟同步']),
+  SettingsSearchEntry('sync', 'sync-progress-only', '仅同步阅读进度和书签',
+      'Sync only progress and bookmarks',
+      keywords: ['仅同步阅读位置', '纯进度同步', '僅同步閱讀進度和書籤', '省流量']),
   SettingsSearchEntry('sync', 'sync-book-files', '同步书籍文件', 'Sync book files',
-      keywords: ['同步書籍檔案']),
+      fallbackKey: 'sync-progress-only', keywords: ['同步書籍檔案']),
   SettingsSearchEntry('sync', 'sync-server-config', 'WebDAV / 对象存储（S3 兼容）',
       'WebDAV / Object storage (S3 compatible)',
       fallbackKey: 'sync-backend-tabs',

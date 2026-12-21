@@ -35,7 +35,13 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
       droppedPaths == null && (inPlace ?? Prefs().inPlaceImportEnabled);
   if (_pickingBooks) return;
   _pickingBooks = true;
-  final mobileFolder = folder && AnxPlatform.isMobile;
+  // Ask the document provider for a fresh stream on every selection. A
+  // picker cache keyed by display name can still contain an earlier edition.
+  final nativeCopy = droppedPaths == null &&
+      !useInPlace &&
+      (Platform.isAndroid ||
+          Platform.isIOS ||
+          (folder && AnxPlatform.isMobile));
   try {
     if (droppedPaths != null) {
       final entries = await discoverBookImportFiles(droppedPaths);
@@ -51,8 +57,9 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
               files: !folder,
               inPlace: true,
               extensions: IosLinkedBooks.extensions));
-    } else if (mobileFolder) {
-      entries = await _withImportProgress(context, MobileBookFolder.pick);
+    } else if (nativeCopy) {
+      entries = await _withImportProgress(
+          context, () => MobileBookFolder.pick(files: !folder));
     } else if (folder) {
       final path = await FilePicker.platform.getDirectoryPath();
       if (path == null || !context.mounted) return;
@@ -60,13 +67,8 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
           context, () => discoverBookImportFiles([path]));
     } else {
       final picked = await FilePicker.platform.pickFiles(
-        // Mobile providers may not register MIME/UTI types for AZW3/FB2/MD.
-        // Filter the returned names instead of hiding valid books in the picker.
-        type: Platform.isAndroid || Platform.isIOS
-            ? FileType.any
-            : FileType.custom,
-        allowedExtensions:
-            Platform.isAndroid || Platform.isIOS ? null : allowBookExtensions,
+        type: FileType.custom,
+        allowedExtensions: allowBookExtensions,
         allowMultiple: true,
       );
       if (picked == null || !context.mounted) return;
@@ -212,7 +214,7 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
     }
     final files = await _withImportProgress(
         context,
-        () async => mobileFolder
+        () async => nativeCopy
             ? await MobileBookFolder.stage(selected)
             : await stageBookImportFiles(selected, await getAnxTempDir()));
     if (!context.mounted) {
@@ -241,7 +243,7 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
     }
   } finally {
     try {
-      if (mobileFolder ||
+      if (nativeCopy ||
           (useInPlace && !(Platform.isWindows || Platform.isLinux))) {
         await MobileBookFolder.release();
       }

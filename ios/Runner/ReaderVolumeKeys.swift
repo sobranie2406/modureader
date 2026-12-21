@@ -2,6 +2,10 @@ import Foundation
 
 // Also compiled by the host-side regression test without an iPhone runtime.
 struct ReaderVolumeKeyState {
+  static func foreground(active: Bool, attachedSceneActive: Bool?, keySceneActive: @autoclosure () -> Bool) -> Bool {
+    active && (attachedSceneActive ?? keySceneActive())
+  }
+
   private(set) var generation = 0
   private var enabled = false
   private var previous: Float?
@@ -31,7 +35,7 @@ import UIKit
 /// or repeated presses at 0/1; replace only if iOS adds a reader key API.
 final class ReaderVolumeKeysPlugin: NSObject, FlutterPlugin {
   private let channel: FlutterMethodChannel
-  private weak var viewController: UIViewController?
+  private let registrar: FlutterPluginRegistrar
   private var observation: NSKeyValueObservation?
   private var notifications = [NSObjectProtocol]()
   private var requested = false
@@ -41,7 +45,7 @@ final class ReaderVolumeKeysPlugin: NSObject, FlutterPlugin {
   private init(registrar: FlutterPluginRegistrar) {
     channel = FlutterMethodChannel(name: "com.modu.reader/page_keys",
                                    binaryMessenger: registrar.messenger())
-    viewController = registrar.viewController
+    self.registrar = registrar
     super.init()
     for name in [UIApplication.willResignActiveNotification,
                  UIApplication.didBecomeActiveNotification,
@@ -79,8 +83,17 @@ final class ReaderVolumeKeysPlugin: NSObject, FlutterPlugin {
   }
 
   private var foreground: Bool {
-    UIApplication.shared.applicationState == .active &&
-      viewController?.viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
+    // The implicit engine can register before its Flutter view is attached.
+    let app = UIApplication.shared
+    let scene = registrar.viewController?.viewIfLoaded?.window?.windowScene
+    return ReaderVolumeKeyState.foreground(
+      active: app.applicationState == .active,
+      attachedSceneActive: scene.map { $0.activationState == .foregroundActive },
+      keySceneActive: app.connectedScenes.contains {
+        guard let windowScene = $0 as? UIWindowScene else { return false }
+        return windowScene.activationState == .foregroundActive &&
+          windowScene.windows.contains { $0.isKeyWindow }
+      })
   }
 
   private func refresh(suspended: Bool = false) {
@@ -88,6 +101,17 @@ final class ReaderVolumeKeysPlugin: NSObject, FlutterPlugin {
     observation = nil
     let session = AVAudioSession.sharedInstance()
     let enabled = requested && foreground && !interrupted && !suspended
+    if enabled {
+      // KVO needs an active audio session. Keep the existing TTS category.
+      do {
+        if session.category == .soloAmbient {
+          try session.setCategory(.ambient)
+        }
+        try session.setActive(true)
+      } catch {
+        NSLog("Reader volume observation activation failed: %@", error.localizedDescription)
+      }
+    }
     state.configure(enabled: enabled, volume: session.outputVolume)
     guard enabled else { return }
     let generation = state.generation

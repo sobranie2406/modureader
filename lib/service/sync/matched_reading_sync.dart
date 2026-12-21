@@ -14,7 +14,17 @@ import 'package:modu_reader/service/sync/sync_preview.dart';
 /// Reading-only devices exchange annotations under each local content hash.
 class MatchedReadingSync {
   MatchedReadingSync(this.store, this.client, this.cache,
-      {this.enabled, this.durableDirectory});
+      {this.enabled, this.durableDirectory, this.progressOnly = false});
+  final bool progressOnly;
+
+  // Keep pending uploads, compaction and retries separate from full annotations.
+  String get _directory =>
+      progressOnly ? '${SyncPaths.root}/progress-v1' : directory;
+
+  bool _include(RowSyncRecord row) =>
+      !progressOnly ||
+      (row.kind == 'position' && (row.deleted || hasReadingPosition(row))) ||
+      (row.kind == 'note' && row.data['type'] == 'bookmark');
   final bool Function()? enabled;
   final RowSyncStore store;
   final SyncClientBase client;
@@ -67,9 +77,9 @@ class MatchedReadingSync {
         _byHash[(r.data['file_md5'] as String? ?? '').toLowerCase()] == r.id));
     final staging = await cache.createTemp('reading-sync-');
     try {
-      if (readFullLibrary) await _readLibrary(staging);
-      if (await client.readProps(directory) == null) return;
-      for (final item in await client.readSyncDirectory(directory)) {
+      if (!progressOnly && readFullLibrary) await _readLibrary(staging);
+      if (await client.readProps(_directory) == null) return;
+      for (final item in await client.readSyncDirectory(_directory)) {
         final hash = item.name;
         if (hash == null || !_byHash.containsKey(hash)) continue;
         if (item.isDir != true) {
@@ -80,7 +90,8 @@ class MatchedReadingSync {
         final records =
             await log.read(pendingFiles: await log.readPendingFiles());
         for (final r in records) {
-          if (RowSyncStore.historyOwner(r) != 'md5:$hash' ||
+          if (!_include(r) ||
+              RowSyncStore.historyOwner(r) != 'md5:$hash' ||
               bookSyncAliasTarget(r) != null) {
             throw const FormatException('Invalid reading record owner');
           }
@@ -98,7 +109,7 @@ class MatchedReadingSync {
         staging,
         cache,
         durableDirectory: durableDirectory ?? cache,
-        directory: '$directory/$hash',
+        directory: '$_directory/$hash',
         beforeWrite: _check,
       );
 
@@ -176,7 +187,7 @@ class MatchedReadingSync {
     final expected = _currentHashes;
     final local = await store.readingSnapshot();
     final owners = {for (final r in local) r.key: RowSyncStore.historyOwner(r)};
-    final fromCloud = [...incoming, ...legacy].where((r) {
+    final fromCloud = [...incoming, if (!progressOnly) ...legacy].where((r) {
       final owner = RowSyncStore.historyOwner(r);
       return expected.containsKey(owner) &&
           (!owners.containsKey(r.key) || owners[r.key] == owner);
@@ -185,8 +196,8 @@ class MatchedReadingSync {
     if (preview != null) {
       final decision = await preview(SyncPreviewContext(local: [
         ..._labels,
-        ...local
-            .where((r) => expected.containsKey(RowSyncStore.historyOwner(r)))
+        ...local.where((r) =>
+            _include(r) && expected.containsKey(RowSyncStore.historyOwner(r)))
       ], remote: [
         ..._labels,
         ...fromCloud
@@ -206,7 +217,7 @@ class MatchedReadingSync {
             ? SyncConflictResolution.newest
             : choice);
     final byOwner = <String, List<RowSyncRecord>>{};
-    for (final r in merged) {
+    for (final r in merged.where(_include)) {
       final owner = RowSyncStore.historyOwner(r);
       if (owner != null &&
           expected.containsKey(owner) &&
@@ -232,6 +243,7 @@ class MatchedReadingSync {
         if (_compact.contains(e.key)) {
           final batch = await log.read();
           if (batch.every((r) =>
+              _include(r) &&
               RowSyncStore.historyOwner(r) == 'md5:${e.key}' &&
               bookSyncAliasTarget(r) == null)) {
             await log.compactIfNeeded();

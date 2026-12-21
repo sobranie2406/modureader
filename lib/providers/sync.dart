@@ -600,12 +600,14 @@ class Sync extends _$Sync {
       changeState(state.copyWith(isSyncing: true));
       try {
         final store = RowSyncStore(await DBHelper().database);
-        final old = client is ICloudSyncClient &&
+        final old = !Prefs().progressOnly &&
+                client is ICloudSyncClient &&
                 Prefs().prefs.getBool('iCloudReadingSync') == true
             ? await readLegacyICloudHistory(store, client.account!)
             : null;
-        final matched =
-            await _prepareMatchedReading(store, client, readFullLibrary: true);
+        final matched = await _prepareMatchedReading(store, client,
+            readFullLibrary: !Prefs().progressOnly,
+            progressOnly: Prefs().progressOnly);
         await matched.mergeAndPublish(
             preview: preview, legacy: old ?? const []);
         Prefs().lastUploadBookDate = DateTime.now();
@@ -863,10 +865,14 @@ class Sync extends _$Sync {
 
   Future<MatchedReadingSync> _prepareMatchedReading(
       RowSyncStore store, SyncClientBase client,
-      {bool readFullLibrary = false}) async {
+      {bool readFullLibrary = false, bool progressOnly = false}) async {
     final matched = MatchedReadingSync(store, client, await getAnxCacheDir(),
+        progressOnly: progressOnly,
         durableDirectory: await getAnxDataBasesDir(),
-        enabled: () => Prefs().webdavStatus && identical(client, _syncClient));
+        enabled: () =>
+            Prefs().webdavStatus &&
+            Prefs().progressOnly == progressOnly &&
+            identical(client, _syncClient));
     final hashes = <String>{};
     final originals = <String, String>{};
     final formats = BookSourceFormat(Prefs().prefs);

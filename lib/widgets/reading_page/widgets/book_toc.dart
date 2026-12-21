@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:modu_reader/models/toc_item.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/page/book_player/epub_player.dart';
@@ -33,6 +34,66 @@ class _BookTocState extends ConsumerState<BookToc> {
   String? _lastAutoScrolledHref;
   String? _pendingScrollKey;
   bool _pendingScrollAnimated = false;
+
+  final _counts = <String, int?>{};
+  final _number = NumberFormat.decimalPattern('en');
+  bool _counting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _itemPositionsListener.itemPositions.addListener(_countVisible);
+  }
+
+  @override
+  void dispose() {
+    _itemPositionsListener.itemPositions.removeListener(_countVisible);
+    super.dispose();
+  }
+
+  // Read one chapter at a time. Recheck visibility after each result so a
+  // quick scroll doesn't queue every chapter between here and the destination.
+  Future<void> _countVisible() async {
+    if (_counting) return;
+    _counting = true;
+    try {
+      while (mounted) {
+        final player = widget.epubPlayerKey.currentState;
+        if (player == null ||
+            player.supportsDocumentImages ||
+            player.isPdfDocument) {
+          return;
+        }
+        final item = _itemPositionsListener.itemPositions.value
+            .where((p) =>
+                p.itemTrailingEdge > 0 &&
+                p.itemLeadingEdge < 1 &&
+                p.index >= 0 &&
+                p.index < _visibleItems.length)
+            .map((p) => _visibleItems[p.index].item)
+            .where((item) =>
+                item.subitems.isEmpty &&
+                item.href.isNotEmpty &&
+                !_counts.containsKey(item.href))
+            .firstOrNull;
+        if (item == null) break;
+        final count = await player.chapterWordCount(item.href);
+        if (!mounted || player != widget.epubPlayerKey.currentState) return;
+        setState(() => _counts[item.href] = count);
+      }
+    } finally {
+      _counting = false;
+    }
+  }
+
+  String _chapterLabel(TocItem item) {
+    final count = _counts[item.href];
+    if (count == null || item.subitems.isNotEmpty) return item.label;
+    final value = _number.format(count);
+    final suffix = ModuStrings.format(context, '{count} 字', '{count} words',
+        values: {'count': value});
+    return '${item.label.trim()} · $suffix';
+  }
 
   String _keyForItem(TocItem item) => '${item.id}_${item.href}';
 
@@ -245,7 +306,9 @@ class _BookTocState extends ConsumerState<BookToc> {
 
     final selectedKeys = currentPath.map(_keyForItem).toSet();
     final currentState = widget.epubPlayerKey.currentState;
-    final numbering = currentState?.isPdfDocument == true ? currentState!.pdfNumbering.value : null;
+    final numbering = currentState?.isPdfDocument == true
+        ? currentState!.pdfNumbering.value
+        : null;
     final currentProgress = currentState == null
         ? ''
         : currentState.currentPdfPageLabel ??
@@ -277,10 +340,14 @@ class _BookTocState extends ConsumerState<BookToc> {
               tocItem: tocItem,
               depth: entry.depth,
               label: tocItem.href.startsWith('pdf-page:') && numbering != null
-                  ? ModuStrings.text(context, '第 ${numbering.labelAt(tocItem.startPage)} 页',
-                      'Page ${numbering.labelAt(tocItem.startPage)}') : tocItem.label,
+                  ? ModuStrings.text(
+                      context,
+                      '第 ${numbering.labelAt(tocItem.startPage)} 页',
+                      'Page ${numbering.labelAt(tocItem.startPage)}')
+                  : _chapterLabel(tocItem),
               pageLabel: numbering?.hasLabels == true && tocItem.startPage > 0
-                  ? numbering!.labelAt(tocItem.startPage) : null,
+                  ? numbering!.labelAt(tocItem.startPage)
+                  : null,
               isExpanded: entry.isExpanded,
               isSelected: isSelected,
               showProgress: isCurrentLeaf,

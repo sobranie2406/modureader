@@ -154,24 +154,44 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
           tiles: [
             webdavSwitch(context, setState, ref),
             SettingsTile.switchTile(
-              key: const ValueKey('sync-book-files'),
-              title:
-                  Text(ModuStrings.text(context, '同步书籍文件', 'Sync book files')),
+              key: const ValueKey('sync-progress-only'),
+              title: Text(ModuStrings.text(
+                  context, '仅同步阅读进度和书签', 'Sync only progress and bookmarks')),
               description: Text(ModuStrings.text(
                   context,
-                  '关闭后，仅同步本机已导入的同一文件的进度、笔记、划线、书评及阅读时长。文件名可以不同。原书和封面保留在各自设备上。',
-                  'When off, only progress, notes, highlights, reviews and reading history sync for identical files imported on each device. Filenames can differ. Book files and covers stay on each device.')),
-              initialValue: Prefs().syncBookFilesEnabled,
+                  '请在各设备开启此项并导入相同文件。使用独立同步目录，不传书籍、封面和笔记。开启自动同步后，打开书籍时检查最新位置。',
+                  'Enable on each device and import identical files. A separate sync folder excludes books, covers and notes. With auto sync on, opening a book checks the latest position.')),
+              initialValue: Prefs().progressOnly,
               onToggle: (value) async {
                 if (Sync().hasActiveTransfers) {
                   AnxToast.show(ModuStrings.text(context, '请等待当前同步结束。',
                       'Wait for the current sync to finish.'));
                   return;
                 }
-                await Prefs().setSyncBookFiles(value);
+                await Prefs().setProgressOnly(value);
                 if (mounted) setState(() {});
               },
             ),
+            if (!Prefs().progressOnly)
+              SettingsTile.switchTile(
+                key: const ValueKey('sync-book-files'),
+                title: Text(
+                    ModuStrings.text(context, '同步书籍文件', 'Sync book files')),
+                description: Text(ModuStrings.text(
+                    context,
+                    '关闭后，仅同步本机已导入的同一文件的进度、笔记、划线、书评及阅读时长。文件名可以不同。原书和封面保留在各自设备上。',
+                    'When off, only progress, notes, highlights, reviews and reading history sync for identical files imported on each device. Filenames can differ. Book files and covers stay on each device.')),
+                initialValue: Prefs().syncBookFilesEnabled,
+                onToggle: (value) async {
+                  if (Sync().hasActiveTransfers) {
+                    AnxToast.show(ModuStrings.text(context, '请等待当前同步结束。',
+                        'Wait for the current sync to finish.'));
+                    return;
+                  }
+                  await Prefs().setSyncBookFiles(value);
+                  if (mounted) setState(() {});
+                },
+              ),
             if (!iCloud)
               SettingsTile.navigation(
                   key: const ValueKey('sync-server-config'),

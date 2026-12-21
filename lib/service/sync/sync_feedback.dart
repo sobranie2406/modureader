@@ -140,6 +140,12 @@ String syncFailureMessage(Object error, {required bool chinese}) {
     reason = switch (status) {
       >= 300 && < 400 => text('服务器返回了无法安全跟随的重定向，请检查服务地址、区域及目录路径；不要删除云端数据。',
           'The server returned a redirect that cannot be followed safely. Check the endpoint, region and directory path; do not delete remote data.'),
+      403
+          when RegExp(r'流量|transfer quota|bandwidth|traffic limit',
+                  caseSensitive: false)
+              .hasMatch(error.response?.data?.toString() ?? '') =>
+        text('云端流量受限，请检查服务商配额或等待重置。本机改动已保留。',
+            'Cloud transfer limit reached. Check your quota or wait for a reset. Local changes are retained.'),
       401 || 403 => text('账号或目录访问被拒绝，请检查账号、密码和权限。',
           'Account or directory access denied. Check credentials and permissions.'),
       404 => text('远程目录或文件不存在，请检查同步路径。',
@@ -152,6 +158,8 @@ String syncFailureMessage(Object error, {required bool chinese}) {
         text('远程文件被锁定，请稍后重试。', 'The remote file is locked. Retry shortly.'),
       429 => text('服务器请求频率受限，请稍后重试或延长同步间隔。',
           'Server rate limit reached. Retry later or increase the sync interval.'),
+      509 => text('云端流量额度已用尽，请检查服务商配额或等待重置。本机改动已保留。',
+          'Cloud transfer quota exhausted. Check your plan or wait for a reset. Local changes are retained.'),
       507 => text('服务器存储空间不足，请释放云端空间。',
           'The server has insufficient storage. Free remote space.'),
       >= 500 => text('服务器暂时不可用，请稍后重试。',

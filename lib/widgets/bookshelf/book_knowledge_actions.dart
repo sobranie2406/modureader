@@ -2,6 +2,7 @@ import 'package:modu_reader/providers/sync.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:io';
+import 'package:modu_reader/service/book_player/book_player_server.dart';
 import 'package:modu_reader/service/sync/book_cloud_deletions.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -186,6 +187,8 @@ Future<bool> confirmAndDeleteBooksFromBookshelf(
   for (final book in list) {
     await bookKnowledgeIndexQueue.cancelAndRemove(book.id);
     deleted.add(await bookDao.deleteFromShelf(book));
+    // Revoke the old WebView URL before releasing the linked source.
+    Server().forgetBookFile(File(book.fileFullPath));
     // Delete only owned storage, never the security-scoped original.
     if (!book.isLinked) await _deleteIfPresent(File(book.fileFullPath));
     await BookSources.forget(book.md5, book.filePath);

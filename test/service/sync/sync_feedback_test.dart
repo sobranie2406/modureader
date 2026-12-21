@@ -73,6 +73,13 @@ void main() {
     );
   }
 
+  test('quota response is distinguished from generic access denial', () {
+    final error = httpError(403);
+    error.response!.data = 'Bandwidth limit exceeded $secret';
+    expect(syncFailureMessage(error, chinese: true), contains('流量'));
+    expect(syncFailureMessage(error, chinese: false), isNot(contains(secret)));
+  });
+
   test('success is a terminal, concise localized message', () {
     expect(syncSuccessMessage(chinese: true), '同步成功');
     expect(syncSuccessMessage(chinese: false), 'Sync successful');
@@ -102,6 +109,7 @@ void main() {
     429: '频率',
     500: '暂时不可用',
     507: '空间',
+    509: '流量',
     400: '配置',
   }.entries) {
     test('HTTP ${entry.key} has an actionable reason without private data', () {

@@ -2,6 +2,10 @@
 @main
 struct ReaderVolumeKeysTest {
   static func main() {
+    precondition(ReaderVolumeKeyState.foreground(active: true, attachedSceneActive: nil, keySceneActive: true))
+    precondition(!ReaderVolumeKeyState.foreground(active: true, attachedSceneActive: false, keySceneActive: true))
+    precondition(!ReaderVolumeKeyState.foreground(active: false, attachedSceneActive: nil, keySceneActive: true))
+    precondition(!ReaderVolumeKeyState.foreground(active: true, attachedSceneActive: nil, keySceneActive: false))
     var state = ReaderVolumeKeyState()
     precondition(state.consume(0.6, generation: state.generation) == nil)
     state.configure(enabled: true, volume: 0.5)

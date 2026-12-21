@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:archive/archive.dart';
 
 import 'package:modu_reader/service/book_import_source.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,29 @@ void main() {
     expect(
         entries.singleWhere((entry) => entry.name == 'root.pdf').collectionName,
         isNull);
+  });
+
+  test('same path and timestamp reimport stages the revised EPUB', () async {
+    final source = File(p.join(root.path, 'same.epub'));
+    Future<void> write(String text) async {
+      final data = utf8.encode('<p>$text</p>');
+      final archive = Archive()
+        ..addFile(ArchiveFile('chapter.xhtml', data.length, data));
+      await source.writeAsBytes(ZipEncoder().encode(archive)!);
+      await source.setLastModified(DateTime.utc(2026));
+    }
+
+    await write('old');
+    final entries = await discoverBookImportFiles([source.path]);
+    final first = (await stageBookImportFiles(entries, root)).single;
+    await write('new');
+    final second = (await stageBookImportFiles(entries, root)).single;
+    expect(second.path, isNot(first.path));
+    for (final file in [first, second, source]) {
+      final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+      expect(utf8.decode(archive.first.content as List<int>),
+          file == first ? '<p>old</p>' : '<p>new</p>');
+    }
   });
 
   test('native selection reads collection metadata independently of labels',

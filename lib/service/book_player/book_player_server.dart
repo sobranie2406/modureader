@@ -74,6 +74,8 @@ class Server {
   String bookUrl(File file) =>
       'http://127.0.0.1:$port/book/${_files.register(file)}';
 
+  void forgetBookFile(File file) => _files.revokeFile(file);
+
   void releaseTempFile(String route) =>
       _files.revoke(route.substring('book/'.length));
 

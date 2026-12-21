@@ -189,6 +189,26 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+  testWidgets('progress mode preserves file choice and explicit sync interval',
+      (tester) async {
+    await open(tester);
+    final prefs = Prefs();
+    final toggle = find.descendant(
+        of: find.byKey(const ValueKey('sync-progress-only')),
+        matching: find.byType(Switch));
+    expect(prefs.progressOnly, isFalse);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(prefs.readingDataOnly, isTrue);
+    expect(prefs.readingSyncMinutes, 15);
+    prefs.readingSyncMinutes = 10;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(prefs.syncBookFilesEnabled, isTrue);
+    expect(prefs.readingSyncMinutes, 10);
+  });
+
   testWidgets(
       'book file setting defaults on and is saved for each service on every platform',
       (tester) async {

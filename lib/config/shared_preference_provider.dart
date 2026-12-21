@@ -84,6 +84,9 @@ const Set<String> _prefsImportSkipKeys = {
   'bookFiles.icloud',
   'bookFiles.webdav',
   'bookFiles.s3',
+  'progressOnly.icloud',
+  'progressOnly.webdav',
+  'progressOnly.s3',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -156,6 +159,9 @@ const Set<String> _prefsExportSkipKeys = {
   'bookFiles.icloud',
   'bookFiles.webdav',
   'bookFiles.s3',
+  'progressOnly.icloud',
+  'progressOnly.webdav',
+  'progressOnly.s3',
   'lastAppVersion',
   'translationUsageDevice',
   'translationUsageCounters',
@@ -1139,9 +1145,14 @@ class Prefs extends ChangeNotifier {
   bool get iCloudLibrarySelected =>
       supportsICloud && prefs.getBool('iCloudLibrarySelected') == true;
 
-  String get _bookFilesKey =>
-      'bookFiles.${iCloudLibrarySelected ? 'icloud' : syncProtocol ?? 'webdav'}';
-  bool get syncBookFilesEnabled => prefs.getBool(_bookFilesKey) ?? true;
+  String get _syncBackend =>
+      iCloudLibrarySelected ? 'icloud' : syncProtocol ?? 'webdav';
+  String get _bookFilesKey => 'bookFiles.$_syncBackend';
+  bool get progressOnly => prefs.getBool('progressOnly.$_syncBackend') ?? false;
+  Future<void> setProgressOnly(bool enabled) =>
+      prefs.setBool('progressOnly.$_syncBackend', enabled);
+  bool get syncBookFilesEnabled =>
+      !progressOnly && (prefs.getBool(_bookFilesKey) ?? true);
   Future<void> setSyncBookFiles(bool enabled) =>
       prefs.setBool(_bookFilesKey, enabled);
   bool get readingDataOnly => !syncBookFilesEnabled;
@@ -3021,7 +3032,7 @@ class Prefs extends ChangeNotifier {
   }
 
   int get readingSyncMinutes {
-    final value = prefs.getInt('readingSyncMinutes') ?? 5;
+    final value = prefs.getInt('readingSyncMinutes') ?? (progressOnly ? 15 : 5);
     return readingSyncIntervals.contains(value) ? value : 5;
   }
 

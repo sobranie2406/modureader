@@ -80,6 +80,18 @@ void main() {
       server.releaseTempFile(route);
       expect((await get('http://127.0.0.1:${server.port}/$route')).$1, 404);
       expect((await get(url)).$1, 200);
+      final linked =
+          await File('${directory.path}/same.epub').writeAsString('old');
+      final previous = server.bookUrl(linked);
+      expect(await get(previous), (200, 'old'));
+      server.forgetBookFile(linked);
+      expect(await linked.readAsString(), 'old');
+      await linked.writeAsString('new');
+      final current = server.bookUrl(linked);
+      expect(current, isNot(previous));
+      expect((await get(previous)).$1, 404);
+      expect(await get(current), (200, 'new'));
+      expect((await get(url)).$1, 200);
     } finally {
       client.close(force: true);
       await server.stop();
