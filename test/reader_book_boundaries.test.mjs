@@ -77,6 +77,7 @@ const Renderer = runInNewContext(`class Renderer {
     },
     remove() { this.removed = true },
   })};
+  set spread(value) {this.#view.isSpread = value}
   get activeTransform() {return this.#view.element?.style?.transform}
   set animationElement(value) {this.#view.element = value}
   relayout(page, viewSize = this.viewSize) {
@@ -116,7 +117,8 @@ const Renderer = runInNewContext(`class Renderer {
   visualViewport: viewport,
   getCapture: () => capture,
   Image: class {naturalWidth = 1600; naturalHeight = 1800; async decode() {}},
-  createPageCurl: canvas => {
+  createPageCurl: (canvas, image, spread) => {
+    canvas.spread = spread;
     canvas.frames = [];
     return {
       draw(progress, fromRight, originY) {
@@ -338,7 +340,7 @@ test('swipe snapping folds only when advancing to another loaded page', async ()
 const screenshot = 'data:image/jpeg;base64,/9j/';
 
 test('drag updates the outgoing texture while the incoming page stays fixed until one commit', async () => {
-  for (const rtl of [false, true]) {
+  for (const spread of [false, true]) for (const rtl of [false, true]) {
     let captures = 0;
     capture = async () => {
       captures++;
@@ -348,11 +350,13 @@ test('drag updates the outgoing texture while the incoming page stays fixed unti
       const reader = new Renderer();
       reader.pageCurl = reader.animated = true;
       reader.rtl = rtl;
+      reader.spread = spread;
       reader.start = 600;
       const drag = {curlOriginY:.75};
       reader.drag(drag, rtl ? 120 : -120);
       assert.equal(await drag.curl.ready, true);
       const [canvas] = reader.curls;
+      assert.equal(canvas.spread, spread);
       const transform = `translate3d(${rtl ? 600 : -600}px,0,0)`;
       assert.equal(reader.activeTransform, transform);
       assert.deepEqual(Array.from(reader.crops[0]).slice(0,4), [60,110,1200,1600]);

@@ -79,7 +79,50 @@ void main() {
     gl_FragColor = ink;
 }`
 
-export function createPageCurl(canvas, image) {
+// Clip the stationary half at native scale. Past the spine reveal the live
+// destination under a shadow instead of showing reversed text on the back.
+function createSpreadTurn(layer, image) {
+    const leaf = layer.ownerDocument.createElement('canvas');
+    const shade = layer.ownerDocument.createElement('div');
+    leaf.width = image.width;
+    leaf.height = image.height;
+    const ctx = leaf.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(image, 0, 0);
+    for (const face of [image, leaf, shade]) {
+        Object.assign(face.style, { position: 'absolute', top: '0', left: '0', width: '100%', height: '100%' });
+    }
+    layer.style.overflow = 'hidden';
+    layer.append(image, leaf, shade);
+    let disposed = false;
+    return {
+        draw(progress, fromRight) {
+            if (disposed || !Number.isFinite(progress)) return false;
+            const amount = Math.max(0, Math.min(1, progress));
+            const angle = amount * Math.PI;
+            const turn = fromRight ? -angle : angle;
+            const back = Math.max(0, -Math.cos(angle));
+            const covered = 50 + 50 * back;
+            image.style.clipPath = fromRight
+                ? `inset(0 ${covered}% 0 0)` : `inset(0 0 0 ${covered}%)`;
+            leaf.style.clipPath = fromRight ? 'inset(0 0 0 50%)' : 'inset(0 50% 0 0)';
+            leaf.style.visibility = amount >= .5 ? 'hidden' : 'visible';
+            leaf.style.transform = `perspective(200vw) rotateY(${turn}rad)`;
+            const side = fromRight ? 'right' : 'left';
+            shade.style.background = `linear-gradient(to ${side}, transparent 49.9%, rgba(0,0,0,.38) 50%, rgba(0,0,0,.06) 72%, rgba(255,255,255,.18) 96%, rgba(0,0,0,.20))`;
+            shade.style.opacity = String(Math.sin(angle));
+            shade.style.transform = amount < .5 ? leaf.style.transform : `scaleX(${-back})`;
+            return true;
+        },
+        dispose() {
+            disposed = true;
+            leaf.width = leaf.height = image.width = image.height = 0;
+        },
+    };
+}
+
+export function createPageCurl(canvas, image, spread = false) {
+    if (spread) return createSpreadTurn(canvas, image);
     const { width, height } = canvas;
     let gl;
     try {

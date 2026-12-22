@@ -406,7 +406,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     final longestEdge = size.longestSide * pixelRatio;
     final pixels = size.width * size.height * pixelRatio * pixelRatio;
     // Windows captures the viewport at its original resolution. Android
-    // allocates the full-size bitmap before applying snapshotWidth.
+    // records a bounded hardware frame directly from the reader WebView.
     if (!pixels.isFinite ||
         longestEdge <= 0 ||
         (AnxPlatform.isWindows &&
@@ -416,14 +416,17 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     }
     _pageCurlCaptureController = controller;
     try {
-      final bytes = await controller.takeScreenshot(
-        screenshotConfiguration: ScreenshotConfiguration(
-          snapshotWidth: size.width * (1440 / longestEdge).clamp(0.0, 1.0),
-          compressFormat: CompressFormat.JPEG,
-          quality: 78,
-          afterScreenUpdates: false,
-        ),
-      );
+      final bytes = AnxPlatform.isAndroid
+          ? await const MethodChannel('com.modu.reader/page_curl')
+              .invokeMethod<Uint8List>('capture', controller.getViewId())
+          : await controller.takeScreenshot(
+              screenshotConfiguration: ScreenshotConfiguration(
+                snapshotWidth: size.width * (1440 / longestEdge).clamp(0.0, 1.0),
+                compressFormat: CompressFormat.JPEG,
+                quality: 78,
+                afterScreenUpdates: false,
+              ),
+            );
       if (!_canCapturePageCurl(controller, navigation) ||
           bytes == null ||
           bytes.length < 3 ||

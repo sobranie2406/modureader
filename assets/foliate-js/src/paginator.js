@@ -306,6 +306,7 @@ class View {
   }
   get standaloneCover() { return !!this.#coverImage }
   get layoutRevision() { return this.#layoutRevision }
+  get isSpread() { return this.#layout.divisor === 2 }
   cancelLoad() { this.#cancelLoad?.() }
   async load(src, afterLoad, beforeRender) {
     if (typeof src !== 'string') throw new Error(`${src} is not string`)
@@ -1797,11 +1798,14 @@ export class Paginator extends HTMLElement {
       context.drawImage(image, left * sx, top * sy, width * sx, height * sy,
         0, 0, texture.width, texture.height)
 
-      const canvas = this.ownerDocument.createElement('canvas')
-      canvas.width = texture.width
-      canvas.height = texture.height
-      const renderer = createPageCurl(canvas, texture)
-      texture.width = texture.height = 0
+      const spread = view.isSpread
+      const canvas = this.ownerDocument.createElement(spread ? 'div' : 'canvas')
+      if (!spread) {
+        canvas.width = texture.width
+        canvas.height = texture.height
+      }
+      const renderer = createPageCurl(canvas, texture, spread)
+      if (!spread) texture.width = texture.height = 0
       if (!renderer?.draw(curl.progress, offset > from, curl.originY)) {
         renderer?.dispose()
         return false

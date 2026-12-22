@@ -85,3 +85,36 @@ test('invalid draws and GPU failures leave the caller free to use the normal pag
   assert.deepEqual(f.args('deleteBuffer'), [['buffer']]);
   assert.deepEqual(f.args('deleteProgram'), [['program']]);
 });
+
+test('two-column turns hinge at the spine and reveal live text on the reverse', () => {
+  for (const right of [true, false]) {
+    const image = {width: 1280, height: 800, style: {}};
+    const faces = [], copies = [];
+    const layer = {
+      style: {}, append: (...nodes) => faces.push(...nodes),
+      ownerDocument: {createElement: () => ({
+        style: {}, getContext: () => ({drawImage: (...args) => copies.push(args)}),
+      })},
+    };
+    const curl = createPageCurl(layer, image, true);
+    const [, leaf, shade] = faces;
+    assert.deepEqual(copies, [[image, 0, 0]]);
+    assert.equal(curl.draw(.25, right), true);
+    assert.equal(image.style.transform, undefined);
+    assert.equal(image.style.clipPath, right ? 'inset(0 50% 0 0)' : 'inset(0 0 0 50%)');
+    assert.equal(leaf.style.clipPath, right ? 'inset(0 0 0 50%)' : 'inset(0 50% 0 0)');
+    assert.ok(leaf.style.transform.includes(right ? 'rotateY(-' : 'rotateY(0'));
+    assert.equal(curl.draw(.75, right), true);
+    assert.equal(leaf.style.visibility, 'hidden');
+    assert.match(shade.style.transform, /^scaleX\(-/);
+    curl.draw(1, right);
+    assert.equal(image.style.clipPath, right ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)');
+    curl.draw(0, right);
+    assert.equal(leaf.style.visibility, 'visible');
+    assert.equal(shade.style.opacity, '0');
+    assert.equal(copies.length, 1);
+    curl.dispose();
+    assert.equal(leaf.width, 0);
+    assert.equal(curl.draw(0, right), false);
+  }
+});

@@ -86,6 +86,7 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         AppIcon.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         GalleryImageSaver.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        PageCurlCapture.register(flutterEngine)
         val einkRefresh = EinkRefresh(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "com.modu.reader/eink_refresh").setMethodCallHandler { call, result ->
