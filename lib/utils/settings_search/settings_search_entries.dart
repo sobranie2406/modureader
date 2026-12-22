@@ -911,6 +911,7 @@ final settingsSearchIndex = <SettingsSearchEntry>[
         'edge tts',
         'dashscope',
         'deepseek',
+        'deepseek websocket',
         'openai',
         '语音模型',
         '系统朗读',

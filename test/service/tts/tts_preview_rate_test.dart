@@ -31,6 +31,7 @@ void main() {
       OpenAiTtsProvider(),
       DashScopeTtsProvider(),
       DeepSeekTtsProvider(),
+      DeepSeekTtsProvider.webSocket(),
     ]) {
       final tts = ttsFor(backend);
       expect(tts.previewSynthesisRateFor(1.0), 1.0,

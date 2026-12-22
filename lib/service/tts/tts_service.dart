@@ -18,7 +18,8 @@ enum TtsService {
   dashscope,
   xiaomi,
   openai,
-  deepseek;
+  deepseek,
+  deepseekWs;
 
   /// Get the provider for this TTS service.
   TtsServiceProvider get provider => TtsRegistry.current.providerFor(name);
@@ -128,6 +129,7 @@ class TtsRegistry {
         'xiaomi',
         'openai',
         'deepseek',
+        'deepseekWs',
       ];
 
   static final List<TtsProviderEntry> _builtIn = [
@@ -144,6 +146,7 @@ class TtsRegistry {
     TtsProviderEntry(id: 'xiaomi', builder: XiaomiMimoTtsProvider.new),
     TtsProviderEntry(id: 'openai', builder: OpenAiTtsProvider.new),
     TtsProviderEntry(id: 'deepseek', builder: DeepSeekTtsProvider.new),
+    TtsProviderEntry(id: 'deepseekWs', builder: DeepSeekTtsProvider.webSocket),
   ];
 }
 

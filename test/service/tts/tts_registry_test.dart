@@ -15,6 +15,7 @@ void main() {
       'xiaomi',
       'openai',
       'deepseek',
+      'deepseekWs',
     ]);
     expect(TtsRegistry.instance.services, hasLength(TtsService.values.length));
   });
@@ -37,15 +38,22 @@ void main() {
 
   test('only online providers own a configuration key', () {
     expect(TtsRegistry.instance.configurableIds,
-        ['edge', 'dashscope', 'xiaomi', 'openai', 'deepseek']);
+        ['edge', 'dashscope', 'xiaomi', 'openai', 'deepseek', 'deepseekWs']);
     expect(TtsRegistry.instance.registry.byId('system')!.configurable, isFalse);
     expect(TtsService.system.isOnline, isFalse);
     expect(TtsService.edge.isOnline, isTrue);
   });
 
   test('the transfer snapshot keeps a stable provider order', () {
-    expect(TtsConfigTransfer.services,
-        ['system', 'edge', 'dashscope', 'xiaomi', 'openai', 'deepseek']);
+    expect(TtsConfigTransfer.services, [
+      'system',
+      'edge',
+      'dashscope',
+      'xiaomi',
+      'openai',
+      'deepseek',
+      'deepseekWs'
+    ]);
     expect(TtsConfigTransfer.isKnownProvider('edge'), isTrue);
     expect(TtsConfigTransfer.isKnownProvider('elevenlabs'), isFalse);
   });

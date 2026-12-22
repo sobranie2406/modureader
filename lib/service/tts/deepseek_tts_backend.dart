@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/service/tts/deepseek_wave.dart';
+import 'package:modu_reader/service/tts/deepseek_websocket.dart';
 import 'package:modu_reader/service/tts/models/tts_voice.dart';
 import 'package:modu_reader/service/tts/tts_service.dart';
 import 'package:modu_reader/service/tts/tts_service_provider.dart';
@@ -12,24 +13,33 @@ import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
-/// DeepSeek speech synthesis (POST /v1/tools/tts).
+/// DeepSeek speech synthesis over HTTP or WebSocket.
 ///
-/// Requests WAV for the audio player. The player applies playback speed
+/// Returns WAV for the audio player. The player applies playback speed
 /// locally. Local pitch adjustment is available on Android and macOS.
 class DeepSeekTtsProvider extends TtsServiceProvider {
   static final DeepSeekTtsProvider _instance = DeepSeekTtsProvider._internal();
 
   factory DeepSeekTtsProvider() => _instance;
 
-  DeepSeekTtsProvider._internal() : _client = null;
+  static final _socketInstance = DeepSeekTtsProvider._internal(webSocket: true);
+
+  factory DeepSeekTtsProvider.webSocket() => _socketInstance;
+
+  DeepSeekTtsProvider._internal({this.webSocket = false}) : _client = null;
+
+  final bool webSocket;
 
   @visibleForTesting
   DeepSeekTtsProvider.forTesting({required http.Client client})
-      : _client = client;
+      : webSocket = false,
+        _client = client;
 
   final http.Client? _client;
 
-  static const String _defaultUrl = 'https://api.deepseek.com/v1/tools/tts';
+  String get _defaultUrl => webSocket
+      ? 'wss://api.deepseek.com/v1/tools/tts'
+      : 'https://api.deepseek.com/v1/tools/tts';
   static const String _defaultVoice = 'stella';
   static const Set<String> _voiceIds = {'stella', 'tide'};
 
@@ -41,10 +51,12 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
   Duration get synthesisTimeout => const Duration(seconds: 60);
 
   @override
-  TtsService get service => TtsService.deepseek;
+  TtsService get service =>
+      webSocket ? TtsService.deepseekWs : TtsService.deepseek;
 
   @override
-  String getLabel(BuildContext context) => 'DeepSeek';
+  String getLabel(BuildContext context) =>
+      webSocket ? 'DeepSeek · WebSocket' : 'DeepSeek';
 
   String _label(BuildContext context, String zh, String en) =>
       ModuStrings.text(context, zh, en);
@@ -55,11 +67,17 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
           key: 'tip',
           label: _label(context, '说明', 'Help'),
           type: ConfigItemType.tip,
-          defaultValue: _label(
-            context,
-            'DeepSeek 语音合成：文本直接流式返回音频，语种按文本自动识别。音色仅 stella（女声）与 tide（男声）；不支持调节语速，倍速由播放器本地实现。',
-            'DeepSeek speech returns streamed audio and detects the language from the text. Only the stella (female) and tide (male) voices exist; speed is applied locally by the player.',
-          ),
+          defaultValue: webSocket
+              ? _label(
+                  context,
+                  '使用 WebSocket 接收语音，确认每段合成完成后再播放。请单独填写 DeepSeek API Key。若网络不支持 WebSocket，可切回 DeepSeek。',
+                  'Audio plays after DeepSeek confirms each segment is complete. Enter your DeepSeek API key separately. If WebSocket is unavailable, switch back to DeepSeek.',
+                )
+              : _label(
+                  context,
+                  'DeepSeek 语音合成：文本直接流式返回音频，语种按文本自动识别。音色仅 stella（女声）与 tide（男声）；不支持调节语速，倍速由播放器本地实现。',
+                  'DeepSeek speech returns streamed audio and detects the language from the text. Only the stella (female) and tide (male) voices exist; speed is applied locally by the player.',
+                ),
         ),
         ConfigItem(
           key: 'url',
@@ -152,6 +170,17 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
     if (!_voiceIds.contains(voiceId)) {
       throw TtsSynthesisError(
           TtsFailureReason.configuration, 'DeepSeek TTS：只支持 stella 与 tide 音色。');
+    }
+
+    if (webSocket) {
+      return synthesizeDeepSeekWebSocket(
+        url: config['url'] as String,
+        key: key,
+        text: text,
+        voice: voiceId,
+        filterMarkdown: config['filterMarkdown'] != 'false',
+        timeout: synthesisTimeout,
+      );
     }
 
     final client = _client ?? http.Client();

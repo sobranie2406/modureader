@@ -107,6 +107,8 @@ class OnlineTts extends BaseTts {
   }
 
   StreamSubscription<void>? _playerCompleteSubscription;
+  StreamSubscription<Duration>? _deepSeekPositions;
+  int? _deepSeekLastPositionMs;
   Future<void>? _stopping;
 
   // ============ Ordered Buffer ============
@@ -357,6 +359,7 @@ class OnlineTts extends BaseTts {
       bytes = checkedDeepSeekWave(bytes, androidPlaybackRate: playbackRate) ??
           bytes;
     }
+    if (_deepSeekPositions != null) _deepSeekLastPositionMs = null;
     return BytesSource(bytes, mimeType: ttsAudioMimeType(bytes));
   }
 
@@ -371,7 +374,19 @@ class OnlineTts extends BaseTts {
       await player.setPlayerMode(PlayerMode.mediaPlayer);
       await player.setAudioContext(_audioContext(preview: preview));
       await player.setVolume(volume);
+      if (backend case DeepSeekTtsProvider(webSocket: true)) {
+        // Some players seek to zero before emitting the completion event.
+        _deepSeekPositions = player.onPositionChanged.listen((position) {
+          if (identical(_player, player) && position.inMilliseconds > 0) {
+            _deepSeekLastPositionMs = position.inMilliseconds;
+          }
+        });
+      }
       _playerCompleteSubscription = player.onPlayerComplete.listen((_) {
+        if (identical(_player, player) && _deepSeekPositions != null) {
+          AnxLog.info('DeepSeek WebSocket playback complete '
+              'lastObservedMs=${_deepSeekLastPositionMs ?? "unknown"}');
+        }
         if (identical(_player, player) &&
             _playbackCompleter?.isCompleted == false) {
           _playbackCompleter!.complete();
@@ -397,11 +412,14 @@ class OnlineTts extends BaseTts {
 
   Future<void> _releasePlayer(
       AudioPlayer? player, StreamSubscription<void>? subscription) async {
+    final positions = _deepSeekPositions;
+    _deepSeekPositions = null;
     // Detach before awaiting. A plugin failure must not retain a half-disposed
     // player or prevent subsequent cleanup/restart from the notification.
     for (final release in <Future<void> Function()>[
       if (player != null) player.stop,
       if (subscription != null) subscription.cancel,
+      if (positions != null) positions.cancel,
       if (player != null) player.dispose,
     ]) {
       try {

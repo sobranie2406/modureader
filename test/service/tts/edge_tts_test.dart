@@ -106,7 +106,15 @@ void main() {
     final serviceIds = TtsService.values.map((service) => service.name);
     expect(
       serviceIds,
-      ['system', 'edge', 'dashscope', 'xiaomi', 'openai', 'deepseek'],
+      [
+        'system',
+        'edge',
+        'dashscope',
+        'xiaomi',
+        'openai',
+        'deepseek',
+        'deepseekWs'
+      ],
     );
     expect(getTtsService('azure'), TtsService.system);
     expect(getTtsService('aliyun'), TtsService.system);

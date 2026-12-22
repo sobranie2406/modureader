@@ -691,6 +691,10 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
               child: Text(
                   ModuStrings.text(context, 'OpenAI 兼容', 'OpenAI compatible'))),
           const DropdownMenuItem(value: 'deepseek', child: Text('DeepSeek')),
+          DropdownMenuItem(
+            value: tts_svc.TtsService.deepseekWs.name,
+            child: Text(tts_svc.TtsService.deepseekWs.getLabel(context)),
+          ),
         ],
         onChanged: (value) async {
           if (value != null && value != currentServiceId) {
