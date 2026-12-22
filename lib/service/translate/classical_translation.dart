@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/translate/translation_answer.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -77,7 +78,9 @@ class ClassicalTranslation {
     if (runner.isCancelled) return;
     if (engine == ClassicalTranslationEngine.ai) {
       yield* aiGenerateStream(messages(text, direction: direction),
-              identifier: aiService, requestRunner: runner)
+              identifier: aiService,
+              requestRunner: runner,
+              purpose: AiCallPurpose.classicalTranslation)
           .map(translationAnswer);
       return;
     }

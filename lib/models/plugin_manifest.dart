@@ -40,6 +40,7 @@ class PluginLimits {
 /// but declared packages are accepted for forward compatibility.
 const Set<String> kP1SupportedCapabilities = {
   'ai:prompt-pack',
+  kAiPricingCapability,
   'ui:selection-action',
   'ui:book-action',
   'ui:reader-action',
@@ -81,6 +82,7 @@ const Set<String> kP1SupportedCapabilities = {
 /// Known tokens are checked separately from the adapter's allowed capabilities.
 const Set<String> kKnownCapabilities = {
   'ai:prompt-pack',
+  kAiPricingCapability,
   'ui:selection-action',
   'ui:book-action',
   'ui:reader-action',
@@ -119,6 +121,8 @@ const Set<String> kKnownCapabilities = {
 };
 
 const String kAiPromptPackCapability = 'ai:prompt-pack';
+const String kAiPricingCapability = 'ai:pricing';
+const String kAiPricingContributionKind = 'ai:pricing';
 const String kSelectionActionCapability = 'ui:selection-action';
 const String kBookActionCapability = 'ui:book-action';
 const String kReaderActionCapability = 'ui:reader-action';
@@ -462,6 +466,14 @@ sealed class PluginContribution {
       return AiSkillContribution.parse(
           kind: kind, schema: schema, id: id, index: index, raw: json);
     }
+    if (kind == kAiPricingContributionKind) {
+      if (!_skillIdPattern.hasMatch(id)) {
+        throw PluginInstallError(PluginErrorCode.invalidContribution,
+            'contributes[$index].id is invalid.');
+      }
+      return AiPricingContribution.parse(
+          kind: kind, schema: schema, id: id, index: index, raw: json);
+    }
     if (kind == kSelectionActionContributionKind) {
       if (!_skillIdPattern.hasMatch(id)) {
         throw PluginInstallError(PluginErrorCode.invalidContribution,
@@ -648,6 +660,75 @@ class AiSkillContribution extends PluginContribution {
       description: description,
       prompt: prompt,
       enabled: enabled is bool ? enabled : true,
+    );
+  }
+}
+
+/// Declarative AI pricing rules contributed by a plugin.
+///
+/// Rules are plain data (matching, prices, context tiers, time windows)
+/// interpreted by the host pricing engine. Nothing here executes plugin code,
+/// and the host validates every rule when the plugin is installed or enabled.
+class AiPricingContribution extends PluginContribution {
+  const AiPricingContribution({
+    required super.kind,
+    required super.schema,
+    required super.id,
+    required super.index,
+    required super.raw,
+    required this.name,
+    required this.rules,
+  });
+
+  /// Optional display name for the rule source (e.g. a model family).
+  final PluginText? name;
+
+  /// Raw rule objects; parsed and validated by the pricing contribution
+  /// handler into [AiPricingRule] values.
+  final List<Map<String, dynamic>> rules;
+
+  static const int maxRulesPerContribution = 32;
+
+  factory AiPricingContribution.parse({
+    required String kind,
+    required int schema,
+    required String id,
+    required int index,
+    required Map<String, dynamic> raw,
+  }) {
+    if (schema != 1) {
+      throw PluginInstallError(PluginErrorCode.invalidContribution,
+          'contributes[$index] has an unsupported pricing schema.');
+    }
+    final name = raw['name'] == null
+        ? null
+        : PluginText.parse(raw['name'],
+            field: 'contributes[$index].name',
+            maxLength: PluginLimits.maxDisplayNameLength);
+    final rawRules = raw['rules'];
+    if (rawRules is! List ||
+        rawRules.isEmpty ||
+        rawRules.length > maxRulesPerContribution) {
+      throw PluginInstallError(PluginErrorCode.invalidContribution,
+          'contributes[$index].rules must contain 1..$maxRulesPerContribution pricing rules.');
+    }
+    final rules = <Map<String, dynamic>>[];
+    for (var i = 0; i < rawRules.length; i++) {
+      final rule = rawRules[i];
+      if (rule is! Map) {
+        throw PluginInstallError(PluginErrorCode.invalidContribution,
+            'contributes[$index].rules[$i] must be an object.');
+      }
+      rules.add(Map<String, dynamic>.from(rule));
+    }
+    return AiPricingContribution(
+      kind: kind,
+      schema: schema,
+      id: id,
+      index: index,
+      raw: raw,
+      name: name,
+      rules: List.unmodifiable(rules),
     );
   }
 }

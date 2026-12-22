@@ -16,6 +16,7 @@ import 'package:modu_reader/models/plugin_permissions.dart';
 import 'package:modu_reader/models/tag.dart';
 import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/service/ai/index.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/dictionary/local_dictionary.dart';
 import 'package:modu_reader/service/knowledge/book_knowledge_retriever.dart';
 import 'package:modu_reader/service/plugins/plugin_book_fingerprint.dart';
@@ -965,7 +966,10 @@ class PluginHostApi {
       HumanChatMessage(content: ChatMessageContent.text(prompt)),
     ];
     final emissions = <String>[];
-    await for (final chunk in aiGenerateStream(messages)) {
+    await for (final chunk in aiGenerateStream(
+      messages,
+      purpose: AiCallPurpose.plugin,
+    )) {
       emissions.add(chunk);
       // The runtime deadline still applies; this only stops a runaway answer
       // from eating the whole budget.

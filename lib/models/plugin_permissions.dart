@@ -21,6 +21,7 @@ export 'package:modu_reader/models/plugin_manifest.dart'
     show
         kAiInvokeCapability,
         kAiPromptPackCapability,
+        kAiPricingCapability,
         kArticleCaptureCapability,
         kArticleExtractCapability,
         kBookActionCapability,
@@ -314,6 +315,12 @@ const List<PluginPermissionSpec> kPluginPermissions = [
       group: PluginPermissionGroup.installOnly,
       zh: '添加 AI 提示词模板',
       en: 'Add AI prompt templates'),
+  PluginPermissionSpec(
+      token: kAiPricingCapability,
+      tier: PluginPermissionTier.install,
+      group: PluginPermissionGroup.installOnly,
+      zh: '添加或覆盖 AI 计费规则',
+      en: 'Add or override AI pricing rules'),
   PluginPermissionSpec(
       token: kPluginDeviceSettingsCapability,
       tier: PluginPermissionTier.install,

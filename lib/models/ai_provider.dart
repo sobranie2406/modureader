@@ -42,6 +42,8 @@ abstract class AiProvider with _$AiProvider {
     @Default(AiReasoningEffort.auto)
     AiReasoningEffort reasoningEffort, // Auto, explicit off, or OpenAI effort
     @Default(0) int keyIndex, // Current round-robin key index
+    AiModelPricing? pricing, // Per-provider prices for local cost estimates
+    String? pricingRuleId, // Manually selected built-in/plugin rule; null = auto
     DateTime? createdAt, // Creation time
     DateTime? updatedAt, // Last update time
   }) = _AiProvider;
@@ -77,4 +79,24 @@ abstract class AiApiKey with _$AiApiKey {
 
   factory AiApiKey.fromJson(Map<String, dynamic> json) =>
       _$AiApiKeyFromJson(json);
+}
+
+/// User-entered prices for the provider's current model. Prices are expressed
+/// in [currency] per one million tokens and are only used for local cost
+/// estimates; they never affect billing.
+@freezed
+abstract class AiModelPricing with _$AiModelPricing {
+  const AiModelPricing._();
+
+  const factory AiModelPricing({
+    double? inputPerMillion, // Price per million prompt tokens
+    double? outputPerMillion, // Price per million completion tokens
+    @Default('CNY') String currency,
+  }) = _AiModelPricing;
+
+  factory AiModelPricing.fromJson(Map<String, dynamic> json) =>
+      _$AiModelPricingFromJson(json);
+
+  bool get isConfigured =>
+      (inputPerMillion ?? 0) > 0 || (outputPerMillion ?? 0) > 0;
 }

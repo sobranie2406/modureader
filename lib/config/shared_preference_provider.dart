@@ -2206,6 +2206,49 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get aiBudgetEnabled => prefs.getBool('aiBudgetEnabled') ?? false;
+
+  set aiBudgetEnabled(bool value) {
+    prefs.setBool('aiBudgetEnabled', value);
+    notifyListeners();
+  }
+
+  String get aiBudgetCurrency =>
+      (prefs.getString('aiBudgetCurrency') ?? 'CNY').toUpperCase();
+
+  set aiBudgetCurrency(String value) {
+    prefs.setString('aiBudgetCurrency', value.toUpperCase());
+    notifyListeners();
+  }
+
+  double get aiBudgetAmount => prefs.getDouble('aiBudgetAmount') ?? 0;
+
+  set aiBudgetAmount(double value) {
+    prefs.setDouble('aiBudgetAmount', value.isFinite && value > 0 ? value : 0);
+    notifyListeners();
+  }
+
+  int get aiBudgetWarnPercent => prefs.getInt('aiBudgetWarnPercent') ?? 80;
+
+  set aiBudgetWarnPercent(int value) {
+    prefs.setInt('aiBudgetWarnPercent', value.clamp(1, 100));
+    notifyListeners();
+  }
+
+  bool get aiBudgetEnforce => prefs.getBool('aiBudgetEnforce') ?? true;
+
+  set aiBudgetEnforce(bool value) {
+    prefs.setBool('aiBudgetEnforce', value);
+    notifyListeners();
+  }
+
+  String get aiBudgetWarnedMonth =>
+      prefs.getString('aiBudgetWarnedMonth') ?? '';
+
+  set aiBudgetWarnedMonth(String value) {
+    prefs.setString('aiBudgetWarnedMonth', value);
+  }
+
   bool get vectorModelEnabled => prefs.getBool('vectorModelEnabled') ?? true;
 
   set vectorModelEnabled(bool value) {

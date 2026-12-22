@@ -11,6 +11,7 @@ import 'package:modu_reader/providers/book_toc.dart';
 import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
 import 'package:modu_reader/service/ai/dictionary_lookup.dart';
 import 'package:modu_reader/service/ai/dictionary_confirmation.dart';
@@ -439,6 +440,7 @@ class AiChat extends _$AiChat {
             allowedToolIds: skillRequest?.allowedToolIds,
             ref: widgetRef,
             requestRunner: child,
+            purpose: AiCallPurpose.dictionary,
           );
         } finally {
           finished.complete();
@@ -483,6 +485,7 @@ class AiChat extends _$AiChat {
                       homeRequest?.allowedToolIds,
                   ref: widgetRef,
                   requestRunner: requestRunner,
+                  purpose: AiCallPurpose.chat,
                 );
       await for (final chunk in coalesceSnapshots(responseStream)) {
         // A fresh selection may start while an old provider is still closing.

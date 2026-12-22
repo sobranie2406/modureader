@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:modu_reader/service/ai/answer_presentation.dart';
 
 import 'package:modu_reader/enums/ai_reasoning_effort.dart';
+import 'package:modu_reader/service/ai/ai_provider_usage.dart';
 import 'package:modu_reader/service/ai/reasoning_control_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -24,14 +25,25 @@ class LangchainAiRegistry {
   final WidgetRef? ref;
   final http.Client Function()? clientFactory;
 
-  http.Client? _client(LangchainAiConfig config, AiProtocol protocol) {
+  http.Client _client(
+    LangchainAiConfig config,
+    AiProtocol protocol,
+    AiUsageTracker tracker,
+  ) {
+    final http.Client inner;
     if (config.reasoningEffort != AiReasoningEffort.none) {
-      return clientFactory?.call();
+      inner = clientFactory?.call() ?? http.Client();
+    } else {
+      inner = ReasoningControlClient(
+        inner: clientFactory?.call() ?? http.Client(),
+        protocol: protocol,
+        model: config.model,
+      );
     }
-    return ReasoningControlClient(
-      inner: clientFactory?.call() ?? http.Client(),
+    return UsageCaptureClient(
+      inner: inner,
       protocol: protocol,
-      model: config.model,
+      tracker: tracker,
     );
   }
 
@@ -40,20 +52,23 @@ class LangchainAiRegistry {
     bool useAgent = false,
     Set<String>? allowedToolIds,
   }) {
+    final tracker = AiUsageTracker();
     switch (config.identifier) {
       case 'claude':
         return _buildPipeline(
           config,
-          _buildAnthropic(config),
+          _buildAnthropic(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
       case 'gemini':
         return _buildPipeline(
           config,
-          _buildGoogle(config),
+          _buildGoogle(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
       case 'deepseek':
       case 'openrouter':
@@ -61,9 +76,10 @@ class LangchainAiRegistry {
       default:
         return _buildPipeline(
           config,
-          _buildOpenAi(config),
+          _buildOpenAi(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
     }
   }
@@ -75,32 +91,36 @@ class LangchainAiRegistry {
     bool useAgent = false,
     Set<String>? allowedToolIds,
   }) {
+    final tracker = AiUsageTracker();
     switch (protocol) {
       case AiProtocol.claude:
         return _buildPipeline(
           config,
-          _buildAnthropic(config),
+          _buildAnthropic(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
       case AiProtocol.gemini:
         return _buildPipeline(
           config,
-          _buildGoogle(config),
+          _buildGoogle(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
       case AiProtocol.openai:
         return _buildPipeline(
           config,
-          _buildOpenAi(config),
+          _buildOpenAi(config, tracker),
           useAgent: useAgent,
           allowedToolIds: allowedToolIds,
+          usageTracker: tracker,
         );
     }
   }
 
-  BaseChatModel _buildOpenAi(LangchainAiConfig config) {
+  BaseChatModel _buildOpenAi(LangchainAiConfig config, AiUsageTracker tracker) {
     final baseUrl = config.baseUrl ?? 'https://api.openai.com/v1';
     // Do not reroute OpenAI-compatible providers based on a model alias.
     if (Uri.tryParse(baseUrl)?.host == 'api.openai.com' &&
@@ -119,8 +139,9 @@ class LangchainAiRegistry {
         apiKey: config.apiKey,
         baseUrl: baseUrl,
         headers: config.headers,
-        transport:
-            OpenAiResponsesClient(clientFactory?.call() ?? http.Client()),
+        transport: OpenAiResponsesClient(
+          _client(config, AiProtocol.openai, tracker),
+        ),
         defaultOptions: ChatOpenAIResponsesOptions(
           model: config.model.trim(),
           reasoningEffort: effort,
@@ -134,27 +155,28 @@ class LangchainAiRegistry {
       baseUrl: baseUrl,
       headers: config.headers.isEmpty ? null : config.headers,
       defaultOptions: config.toOpenAIOptions(),
-      client: _client(config, AiProtocol.openai),
+      client: _client(config, AiProtocol.openai, tracker),
     );
   }
 
-  BaseChatModel _buildAnthropic(LangchainAiConfig config) {
+  BaseChatModel _buildAnthropic(
+      LangchainAiConfig config, AiUsageTracker tracker) {
     return ChatAnthropic(
       apiKey: config.apiKey.isEmpty ? null : config.apiKey,
       baseUrl: config.baseUrl ?? 'https://api.anthropic.com/v1',
       headers: config.headers.isEmpty ? null : config.headers,
       defaultOptions: config.toAnthropicOptions(),
-      client: _client(config, AiProtocol.claude),
+      client: _client(config, AiProtocol.claude, tracker),
     );
   }
 
-  BaseChatModel _buildGoogle(LangchainAiConfig config) {
+  BaseChatModel _buildGoogle(LangchainAiConfig config, AiUsageTracker tracker) {
     return ChatGoogleGenerativeAI(
       apiKey: config.apiKey.isEmpty ? null : config.apiKey,
       baseUrl: config.baseUrl,
       headers: config.headers.isEmpty ? null : config.headers,
       defaultOptions: config.toGoogleOptions(),
-      client: _client(config, AiProtocol.gemini),
+      client: _client(config, AiProtocol.gemini, tracker),
     );
   }
 
@@ -163,6 +185,7 @@ class LangchainAiRegistry {
     BaseChatModel model, {
     required bool useAgent,
     Set<String>? allowedToolIds,
+    required AiUsageTracker usageTracker,
   }) {
     if (useAgent) {
       assert(ref != null, 'ref must be provided when useAgent is true');
@@ -196,6 +219,7 @@ class LangchainAiRegistry {
       model: model,
       tools: tools,
       systemMessage: systemMessage,
+      usageTracker: usageTracker,
     );
   }
 
@@ -330,9 +354,13 @@ class LangchainPipeline {
     required this.model,
     required this.tools,
     this.systemMessage,
+    this.usageTracker,
   });
 
   final BaseChatModel model;
   final List<Tool> tools;
   final ChatMessage? systemMessage;
+
+  /// Per-request provider usage details captured from the raw HTTP responses.
+  final AiUsageTracker? usageTracker;
 }

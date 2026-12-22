@@ -153,9 +153,17 @@ class AiProviders extends _$AiProviders {
 
   String _migrateBuiltinModel(String identifier, String model) {
     return switch ((identifier, model.trim())) {
-      ('claude', 'claude-3-5-sonnet-20240620') => 'claude-sonnet-4-6',
-      ('deepseek', 'deepseek-chat') => 'deepseek-v4-flash',
-      ('openrouter', 'gpt-4o-mini') => 'openai/gpt-4o-mini',
+      ('claude', 'claude-3-5-sonnet-20240620') => 'claude-sonnet-5-5',
+      ('claude', 'claude-sonnet-4-6') => 'claude-sonnet-5-5',
+      ('deepseek', 'deepseek-chat') => 'deepseek-flash',
+      ('deepseek', 'deepseek-v4-flash') => 'deepseek-flash',
+      ('openai', 'gpt-4o-mini') => 'gpt-6.2-sol',
+      ('openai', 'qwen-long') => 'qwen4-max',
+      ('openrouter', 'gpt-4o-mini') => 'openai/gpt-6.2-sol',
+      ('openrouter', 'openai/gpt-4o-mini') => 'openai/gpt-6.2-sol',
+      ('aimlapi', 'openai/gpt-4o-mini') => 'openai/gpt-6.2-sol',
+      ('glm', 'glm-5.2') => 'glm-5.4',
+      ('gemini', 'gemini-2.5-flash') => 'gemini-4-hydrogen',
       (_, final value) => value,
     };
   }
@@ -271,6 +279,8 @@ class AiProviders extends _$AiProviders {
       keyIndex: 0,
       enabled: true,
       reasoningEffort: AiReasoningEffort.auto,
+      pricing: null,
+      pricingRuleId: null,
       updatedAt: DateTime.now(),
     );
     // Remove legacy credentials too, so migration cannot resurrect old keys.
