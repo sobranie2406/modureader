@@ -73,7 +73,7 @@ The MDX parser dependency does not currently validate internal checksums. A succ
 - Dictionary names are database fields, not file paths. Removing a dictionary deletes only Modu's imported copy, not the original file.
 - Import builds in a temporary `.import-*` directory and publishes atomically after validation. Errors roll back and clean the temporary directory while preserving existing dictionaries. Forced process termination can leave a temporary directory but cannot publish an incomplete dictionary as usable.
 - StarDict validates companion files, entry counts, index length, record offsets, synonym targets and field boundaries.
-- Installed dictionaries remain searchable during an import. Only one import runs at a time per store. StarDict index and synonym records are read in 64 KiB chunks. The MDX/MDD parser keeps keys in memory and streams record blocks.
+- Installed dictionaries remain searchable during an import. Only one import runs at a time per store. StarDict index and synonym records are read in 64 KiB chunks. MDX entries are streamed. MDD resources are read by indexed block offsets with a bounded block cache. The importer shows separate progress for entries and media resources.
 - Allow room for the new database, temporary files and any extracted archive. The size of a ZIP alone does not predict the disk space needed.
 - Failure messages show an error category, not raw dictionary text, paths or parser exception details.
 

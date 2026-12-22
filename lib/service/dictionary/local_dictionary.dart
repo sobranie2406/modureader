@@ -106,7 +106,8 @@ class LocalDictionaryStore {
   Future<List<LocalDictionary>> list() => _serial(() => _listAsync(root));
 
   Future<void> importFiles(List<String> paths, String name,
-          {void Function(int count)? onProgress}) =>
+          {void Function(int count)? onProgress,
+          void Function(int count)? onResourceProgress}) =>
       _imports(() async {
         _checkName(name);
         final directory = root;
@@ -114,6 +115,9 @@ class LocalDictionaryStore {
         final port = ReceivePort();
         final subscription = port.listen((count) {
           if (count is int) onProgress?.call(count);
+          if (count is ({int resources})) {
+            onResourceProgress?.call(count.resources);
+          }
         });
         final send = port.sendPort;
         try {
@@ -360,7 +364,7 @@ Future<void> _import(
           await reader.close();
         }
         await _importResources(db, paths, mdx.single, _totalLimit - totalBytes,
-            fromArchive: fromArchive);
+            fromArchive: fromArchive, progress: progress);
       } else {
         await _readStarDict(ifo.single, paths, stage.path, db, add);
       }
@@ -435,13 +439,13 @@ Future<void> _initReader(DictReader reader, String path,
   } finally {
     input.closeSync();
   }
-  // Sequential reads obtain the block table themselves.
-  await reader.initDict(readHeader: false, readRecordBlockInfo: false);
+  // MDD lookups need block offsets. MDX still streams entries sequentially.
+  await reader.initDict(readHeader: false, readRecordBlockInfo: media);
 }
 
 Future<void> _importResources(
     Database db, List<String> paths, String mdx, int budget,
-    {required bool fromArchive}) async {
+    {required bool fromArchive, required SendPort progress}) async {
   // Publishers may ship an updated CSS or script next to an older MDD.
   // Prefer explicit companions regardless of picker order.
   final loose = <String, File>{};
@@ -485,23 +489,40 @@ Future<void> _importResources(
             .hasMatch(p.basename(path))) {
           throw const DictionaryFailure('companions');
         }
-        // MDD records are streamed block by block; keep the decoded resource
-        // budget and per-resource limit instead of the smaller MDX file cap.
         if (File(path).lengthSync() > _dataLimit) {
           throw const DictionaryFailure('mddSize');
         }
         final reader = DictReader(path);
         try {
           await _initReader(reader, path, media: true);
-          var records = 0;
-          await for (final resource in reader.readWithMddData()) {
-            final key = dictionaryResourcePath(resource.keyText);
-            if (!loose.containsKey(key)) add(key, resource.data);
-            records++;
-          }
-          if (records != reader.numEntries) {
+          // dict_reader 1.6.1 can overflow sequential block offsets past
+          // 1 GiB on Android AOT. Indexed reads use block-local segments.
+          progress.send((resources: count));
+          final keys = reader.search('');
+          if (keys.length != reader.numEntries) {
             throw const DictionaryFailure('count');
           }
+          for (final rawKey in keys) {
+            final key = dictionaryResourcePath(rawKey);
+            if (loose.containsKey(key) ||
+                !dictionaryResourceTypes
+                    .containsKey(p.posix.extension(key).toLowerCase())) {
+              continue;
+            }
+            final location = await reader.locate(rawKey);
+            if (location == null) throw const DictionaryFailure('resource');
+            final length = location.segments
+                .fold<int>(0, (sum, segment) => sum + segment.$3 - segment.$2);
+            if (length > dictionaryResourceLimit) {
+              throw const DictionaryFailure('resourceSize');
+            }
+            if (length > budget - total) {
+              throw const DictionaryFailure('totalSize');
+            }
+            add(key, await reader.readOneMdd(location));
+            if (count % 1000 == 0) progress.send((resources: count));
+          }
+          progress.send((resources: count));
         } finally {
           await reader.close();
         }

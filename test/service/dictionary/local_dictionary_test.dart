@@ -59,6 +59,7 @@ String mdx(Directory dir,
     bool utf16 = false,
     String encrypted = 'No',
     Map<String, List<int>>? resources,
+    int leadingMiB = 0,
     Map<String, String>? definitions}) {
   final entries = resources?.map((key, _) => MapEntry(key, '')) ??
       definitions ??
@@ -83,14 +84,24 @@ String mdx(Directory dir,
         ...((zip ?? compressed) ? zlib.encode(b) : b)
       ];
   final keys = BytesBuilder(), records = BytesBuilder();
+  // Repeat one compressed block to exercise large decoded offsets cheaply.
+  const mib = 1 << 20;
+  final padding = leadingMiB == 0 ? <int>[] : block(Uint8List(mib));
+  for (var i = 0; i < leadingMiB; i++) {
+    keys.add([...n(i * mib), ...encode('skip_$i.spx\u0000')]);
+  }
   for (final e in entries.entries) {
-    keys.add([...n(records.length), ...encode(e.key), ...encode('\u0000')]);
+    keys.add([
+      ...n(leadingMiB * mib + records.length),
+      ...encode(e.key),
+      ...encode('\u0000')
+    ]);
     records.add(resources?[e.key] ?? [...encode(e.value), ...encode('\u0000')]);
   }
   final keyData = keys.takeBytes(), recordData = records.takeBytes();
   final keyBlock = block(keyData), recordBlock = block(recordData);
   final info = <int>[
-    ...n(entries.length),
+    ...n(entries.length + leadingMiB),
     ...(version < 2
         ? [0, 0]
         : [0, 0, ...encode('\u0000'), 0, 0, ...encode('\u0000')]),
@@ -105,19 +116,21 @@ String mdx(Directory dir,
     ...header,
     ...number(0),
     ...n(1),
-    ...n(entries.length),
+    ...n(entries.length + leadingMiB),
     if (version >= 2) ...n(info.length),
     ...n(keyInfo.length),
     ...n(keyBlock.length),
     if (version >= 2) ...number(0),
     ...keyInfo,
     ...keyBlock,
-    ...n(1),
-    ...n(entries.length),
-    ...n(width * 2),
-    ...n(recordBlock.length),
+    ...n(leadingMiB + 1),
+    ...n(entries.length + leadingMiB),
+    ...n(width * 2 * (leadingMiB + 1)),
+    ...n(padding.length * leadingMiB + recordBlock.length),
+    for (var i = 0; i < leadingMiB; i++) ...[...n(padding.length), ...n(mib)],
     ...n(recordBlock.length),
     ...n(recordData.length),
+    for (var i = 0; i < leadingMiB; i++) ...padding,
     ...recordBlock
   ];
   return (File(p.join(dir.path, resources == null ? 'demo.mdx' : 'demo.mdd'))

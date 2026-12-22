@@ -121,6 +121,21 @@ void main() {
     });
   }
 
+  test('MDD reads media past 1 GiB of decoded data and reports saved resources',
+      () async {
+    final media = mdx(temp, utf16: true, leadingMiB: 1025, resources: {
+      r'\voice.mp3': [1, 2, 3],
+      r'\image.jpg': [4, 5],
+    });
+    final progress = <int>[];
+    await store.importFiles([mdx(temp), media], 'Large MDD',
+        onResourceProgress: progress.add);
+    final id = (await store.list()).single.id;
+    expect(await store.resource(id, 'voice.mp3'), [1, 2, 3]);
+    expect(await store.resource(id, 'image.jpg'), [4, 5]);
+    expect(progress, [0, 2]);
+  });
+
   test('large MDX, MDD and ZIP enforce independent file limits', () async {
     const gib = 1024 * 1024 * 1024;
     void resize(String path, int length) {

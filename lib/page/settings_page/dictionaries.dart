@@ -1,5 +1,6 @@
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/utils/app_motion.dart';
+import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/service/dictionary/local_dictionary.dart';
 import 'package:modu_reader/widgets/dictionary/dictionary_common.dart';
@@ -55,6 +56,7 @@ class _DictionarySettingsState extends State<DictionarySettings> {
   List<LocalDictionary> _items = [];
   bool _loading = true, _busy = false;
   int _count = 0;
+  int? _resourceCount;
   String? _error;
 
   @override
@@ -130,6 +132,7 @@ class _DictionarySettingsState extends State<DictionarySettings> {
       _busy = true;
       _error = null;
       _count = 0;
+      _resourceCount = null;
     });
     try {
       await action();
@@ -158,10 +161,19 @@ class _DictionarySettingsState extends State<DictionarySettings> {
             orElse: () => selection.files.first);
         final name = await _name(p.basenameWithoutExtension(main.name));
         if (name == null) return;
-        await store.importFiles(selection.paths.cast<String>(), name,
-            onProgress: (count) {
-          if (mounted) setState(() => _count = count);
-        });
+        try {
+          await store.importFiles(selection.paths.cast<String>(), name,
+              onProgress: (count) {
+            if (mounted) setState(() => _count = count);
+          }, onResourceProgress: (count) {
+            if (mounted) setState(() => _resourceCount = count);
+          });
+        } catch (e) {
+          final code = e is DictionaryFailure ? e.code : 'unexpected';
+          AnxLog.warning('Dictionary import failed: code=$code, '
+              'entries=$_count, resources=$_resourceCount');
+          rethrow;
+        }
       });
 
   Future<void> _delete(LocalDictionary item) async {
@@ -226,9 +238,14 @@ class _DictionarySettingsState extends State<DictionarySettings> {
             if (_busy) ...[
               const SizedBox(height: 12),
               const EinkStaticIndicator(child: LinearProgressIndicator()),
-              Text(ModuStrings.format(context, '正在处理字典，已导入 {count} 条…',
-                  'Processing dictionary: {count} entries…',
-                  values: {'count': _count}))
+              if (_resourceCount != null)
+                Text(ModuStrings.format(context, '正在导入字典资源，已写入 {count} 项…',
+                    'Importing dictionary resources: {count} saved…',
+                    values: {'count': _resourceCount!}))
+              else
+                Text(ModuStrings.format(context, '正在处理字典，已导入 {count} 条…',
+                    'Processing dictionary: {count} entries…',
+                    values: {'count': _count}))
             ],
             if (_error != null)
               Padding(
