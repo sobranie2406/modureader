@@ -6,7 +6,11 @@ import 'package:modu_reader/enums/ai_reasoning_effort.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
+import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
 import 'package:modu_reader/service/ai/ai_model_service.dart';
+import 'package:modu_reader/service/ai/ai_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
+import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/langchain_ai_config.dart';
 import 'package:modu_reader/service/ai/prompt_generate.dart';
 import 'package:modu_reader/widgets/ai/ai_stream.dart';
@@ -17,6 +21,7 @@ import 'package:modu_reader/widgets/common/anx_segmented_button.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:uuid/uuid.dart';
@@ -38,6 +43,10 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
   late TextEditingController _nameController;
   late TextEditingController _urlController;
   late TextEditingController _modelController;
+  late TextEditingController _inputPriceController;
+  late TextEditingController _outputPriceController;
+  String _priceCurrency = 'CNY';
+  String? _selectedRuleId;
 
   AiProtocol _selectedProtocol = AiProtocol.openai;
   AiReasoningEffort _reasoningEffort = AiReasoningEffort.auto;
@@ -63,6 +72,15 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
     _nameController = TextEditingController(text: provider?.title ?? '');
     _urlController = TextEditingController(text: provider?.url ?? '');
     _modelController = TextEditingController(text: provider?.model ?? '');
+    final pricing = provider?.pricing;
+    _inputPriceController = TextEditingController(
+        text: _formatPriceInput(pricing?.inputPerMillion));
+    _outputPriceController = TextEditingController(
+        text: _formatPriceInput(pricing?.outputPerMillion));
+    _priceCurrency = pricing?.currency ?? 'CNY';
+    final selectedRule = provider?.pricingRuleId?.trim();
+    _selectedRuleId =
+        selectedRule == null || selectedRule.isEmpty ? null : selectedRule;
     _selectedProtocol = provider?.protocol ?? AiProtocol.openai;
     _reasoningEffort = provider?.reasoningEffort ?? AiReasoningEffort.auto;
     final prefs = Prefs();
@@ -81,6 +99,9 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
     _nameController.addListener(() => setState(() => _isModified = true));
     _urlController.addListener(() => setState(() => _isModified = true));
     _modelController.addListener(() => setState(() => _isModified = true));
+    _inputPriceController.addListener(_handlePricingChanged);
+    _outputPriceController.addListener(_handlePricingChanged);
+    AiPricingRegistry.instance.addListener(_handlePricingRegistryChanged);
   }
 
   @override
@@ -88,7 +109,14 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
     _nameController.dispose();
     _urlController.dispose();
     _modelController.dispose();
+    _inputPriceController.dispose();
+    _outputPriceController.dispose();
+    AiPricingRegistry.instance.removeListener(_handlePricingRegistryChanged);
     super.dispose();
+  }
+
+  void _handlePricingRegistryChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -249,6 +277,16 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
             ),
             const SizedBox(height: 16),
 
+            // Model pricing section
+            SettingsSectionTitle(
+                child: Text(
+                    ModuStrings.text(context, '模型价格', 'Model pricing'))),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _buildPricingCard(context),
+            ),
+            const SizedBox(height: 16),
+
             // API Keys Section
             SettingsSectionTitle(
                 child: Row(
@@ -346,9 +384,19 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
     final notifier = ref.read(aiProvidersProvider.notifier);
     if (notifier.getProviderById(provider.id) == null) return;
     final restored = notifier.restoreBuiltinDefaults(provider.id);
+    _inputPriceController.removeListener(_handlePricingChanged);
+    _outputPriceController.removeListener(_handlePricingChanged);
     _nameController.text = restored.title;
     _urlController.text = restored.url;
     _modelController.text = restored.model;
+    _inputPriceController.text =
+        _formatPriceInput(restored.pricing?.inputPerMillion);
+    _outputPriceController.text =
+        _formatPriceInput(restored.pricing?.outputPerMillion);
+    _priceCurrency = restored.pricing?.currency ?? 'CNY';
+    _selectedRuleId = restored.pricingRuleId;
+    _inputPriceController.addListener(_handlePricingChanged);
+    _outputPriceController.addListener(_handlePricingChanged);
     setState(() {
       _selectedProtocol = restored.protocol;
       _reasoningEffort = restored.reasoningEffort;
@@ -554,6 +602,359 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
         ],
       ),
     );
+  }
+
+  Widget _buildPricingCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final custom = _currentPricing;
+    final rule = const AiPricingEngine().resolveRule(
+      providerId: widget.providerId ?? '',
+      protocol: _selectedProtocol.code,
+      model: _modelController.text.trim(),
+      baseUrl: _urlController.text.trim(),
+      preferredRuleId: _selectedRuleId,
+      pluginRules: AiPricingRegistry.instance.pluginRules,
+      customPricing: custom,
+      builtinRules: aiBuiltinPricingRules,
+    );
+    return FilledContainer(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildActiveRuleInfo(context, custom, rule),
+            const SizedBox(height: 4),
+            _buildRuleSelector(context),
+            const SizedBox(height: 12),
+            Text(
+              ModuStrings.text(
+                context,
+                '仅用于估算费用，不影响实际扣费。',
+                'For cost estimates only; actual billing is unaffected.',
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('ai-provider-input-price'),
+                    controller: _inputPriceController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [_priceInputFormatter],
+                    decoration: InputDecoration(
+                      labelText: ModuStrings.text(context, '输入价格', 'Input price'),
+                      helperText:
+                          ModuStrings.text(context, '每百万 Token', 'per 1M tokens'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('ai-provider-output-price'),
+                    controller: _outputPriceController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [_priceInputFormatter],
+                    decoration: InputDecoration(
+                      labelText: ModuStrings.text(context, '输出价格', 'Output price'),
+                      helperText:
+                          ModuStrings.text(context, '每百万 Token', 'per 1M tokens'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              ModuStrings.text(context, '货币', 'Currency'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            AnxSegmentedButton<String>(
+              key: const ValueKey('ai-provider-price-currency'),
+              showSelectedIcon: false,
+              segments: const [
+                SegmentButtonItem(value: 'CNY', label: 'CNY · ¥'),
+                SegmentButtonItem(value: 'USD', label: 'USD · \$'),
+                SegmentButtonItem(value: 'EUR', label: 'EUR · €'),
+              ],
+              selected: {_priceCurrency},
+              onSelectionChanged: (selection) {
+                if (selection.isEmpty) return;
+                setState(() => _priceCurrency = selection.first);
+                _handlePricingChanged();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveRuleInfo(
+    BuildContext context,
+    AiModelPricing? custom,
+    AiPricingRule? rule,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+      height: 1.35,
+    );
+    final children = <Widget>[
+      Text(
+        ModuStrings.text(context, '当前计费规则', 'Active pricing rule'),
+        style: theme.textTheme.titleSmall,
+      ),
+      const SizedBox(height: 4),
+    ];
+    if (custom != null && custom.isConfigured) {
+      children.add(Text(
+        ModuStrings.text(context, '正在使用自定义价格', 'Using custom prices'),
+        style: muted,
+      ));
+    } else if (rule != null) {
+      children.add(Text(
+        '${rule.name} · ${_ruleSourceText(context, rule)}',
+        style: theme.textTheme.bodyMedium,
+      ));
+      children.add(const SizedBox(height: 2));
+      children.add(Text(_pricingRuleSummary(context, rule), style: muted));
+      final extras = <String>[
+        if (rule.contextTiers.isNotEmpty)
+          ModuStrings.text(context, '含上下文阶梯', 'context tiers apply'),
+        if (rule.timeRules.isNotEmpty)
+          ModuStrings.text(context, '含时段计费', 'time windows apply'),
+        if (rule.checkedAt != null)
+          ModuStrings.format(context, '核对于 {date}', 'checked {date}',
+              values: {'date': rule.checkedAt!}),
+      ];
+      if (extras.isNotEmpty) {
+        children.add(const SizedBox(height: 2));
+        children.add(Text(extras.join(' · '), style: muted));
+      }
+    } else {
+      children.add(Text(
+        ModuStrings.text(
+          context,
+          '未匹配到计费规则，可填写自定义价格。',
+          'No matching rule; enter custom prices.',
+        ),
+        style: muted,
+      ));
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    );
+  }
+
+  String _ruleSourceText(BuildContext context, AiPricingRule rule) {
+    final base = switch (rule.source) {
+      AiPricingSource.builtin =>
+        ModuStrings.text(context, '内置规则', 'Built-in rule'),
+      AiPricingSource.plugin =>
+        ModuStrings.text(context, '插件规则', 'Plugin rule'),
+      AiPricingSource.custom =>
+        ModuStrings.text(context, '自定义价格', 'Custom price'),
+    };
+    final label = rule.sourceLabel;
+    return label == null || label.isEmpty ? base : '$base · $label';
+  }
+
+  String _pricingRuleSummary(BuildContext context, AiPricingRule rule) {
+    final symbol = aiCurrencySymbol(rule.currency);
+    String price(double value) => value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toString();
+    final pricing = rule.basePricing;
+    final parts = <String>[
+      ModuStrings.format(context, '输入 {price}', 'input {price}',
+          values: {'price': '${price(pricing.inputPerMillion)} $symbol'}),
+      if (pricing.cacheReadPerMillion != null)
+        ModuStrings.format(context, '缓存读取 {price}', 'cache read {price}',
+            values: {'price': '${price(pricing.cacheReadPerMillion!)} $symbol'}),
+      if (pricing.cacheWriteTtlPerMillion.isNotEmpty)
+        ModuStrings.format(context, '缓存写入 {prices}', 'cache write {prices}',
+            values: {
+              'prices': pricing.cacheWriteTtlPerMillion.entries
+                  .map((entry) =>
+                      '${entry.key} ${price(entry.value)} $symbol')
+                  .join(' / '),
+            })
+      else if (pricing.cacheWritePerMillion != null)
+        ModuStrings.format(context, '缓存写入 {price}', 'cache write {price}',
+            values: {
+              'price': '${price(pricing.cacheWritePerMillion!)} $symbol',
+            }),
+      ModuStrings.format(context, '输出 {price}', 'output {price}',
+          values: {'price': '${price(pricing.outputPerMillion)} $symbol'}),
+    ];
+    return '${parts.join(' · ')} / ${ModuStrings.text(context, '百万 Token', '1M tokens')}';
+  }
+
+  static final TextInputFormatter _priceInputFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+    if (newValue.text.isEmpty ||
+        RegExp(r'^\d{0,6}(\.\d{0,4})?$').hasMatch(newValue.text)) {
+      return newValue;
+    }
+    return oldValue;
+  });
+
+  String _formatPriceInput(double? value) {
+    if (value == null) return '';
+    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+    return value.toString();
+  }
+
+  AiModelPricing? get _currentPricing {
+    final input = double.tryParse(_inputPriceController.text.trim());
+    final output = double.tryParse(_outputPriceController.text.trim());
+    if (input == null && output == null) return null;
+    return AiModelPricing(
+      inputPerMillion: input,
+      outputPerMillion: output,
+      currency: _priceCurrency,
+    );
+  }
+
+  void _handlePricingChanged() {
+    if (_existingProvider() == null) {
+      setState(() => _isModified = true);
+      return;
+    }
+    // Prices are saved like the other model parameters: directly on the
+    // existing provider, without committing unfinished endpoint/key drafts.
+    _saveParameters();
+  }
+
+  Widget _buildRuleSelector(BuildContext context) {
+    final theme = Theme.of(context);
+    final selectedId = _selectedRuleId;
+    final rules = <AiPricingRule>[
+      ...aiBuiltinPricingRules,
+      ...AiPricingRegistry.instance.pluginRules,
+    ];
+    final selectedRule = selectedId == null
+        ? null
+        : rules.where((rule) => rule.id == selectedId).firstOrNull;
+    final label = selectedRule?.name ??
+        ModuStrings.text(context, '自动匹配', 'Auto match');
+    return Row(
+      children: [
+        Text(
+          ModuStrings.text(context, '计费规则', 'Pricing rule'),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('ai-provider-rule-selector'),
+              onPressed: () => _showRulePicker(context),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showRulePicker(BuildContext context) async {
+    final rules = <AiPricingRule>[
+      ...aiBuiltinPricingRules,
+      ...AiPricingRegistry.instance.pluginRules,
+    ];
+    await showDialog<void>(
+      animationStyle: AppMotion.style,
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(ModuStrings.text(context, '选择计费规则', 'Choose pricing rule')),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                key: const ValueKey('ai-rule-option-auto'),
+                title: Text(ModuStrings.text(context, '自动匹配', 'Auto match')),
+                trailing:
+                    _selectedRuleId == null ? const Icon(Icons.check) : null,
+                onTap: () {
+                  setState(() => _selectedRuleId = null);
+                  Navigator.of(dialogContext).pop();
+                  _handleRuleSelectionChanged();
+                },
+              ),
+              const Divider(height: 1),
+              for (final rule in rules)
+                ListTile(
+                  key: ValueKey('ai-rule-option-${rule.id}'),
+                  title: Text(rule.name),
+                  subtitle: Text(
+                    '${_ruleSourceText(context, rule)} · ${_pricingRuleSummary(context, rule)}',
+                  ),
+                  trailing:
+                      _selectedRuleId == rule.id ? const Icon(Icons.check) : null,
+                  onTap: () {
+                    setState(() => _selectedRuleId = rule.id);
+                    Navigator.of(dialogContext).pop();
+                    _handleRuleSelectionChanged();
+                  },
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(ModuStrings.text(context, '取消', 'Cancel')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _handleRuleSelectionChanged() {
+    if (_existingProvider() == null) {
+      setState(() => _isModified = true);
+      return;
+    }
+    _saveParameters();
   }
 
   Widget _buildApiKeyTile(AiApiKey apiKey, int index) {
@@ -832,6 +1233,8 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
           maxTokens: _maxTokens,
           contextTurns: _contextTurns,
           reasoningEffort: _reasoningEffort,
+          pricing: _currentPricing,
+          pricingRuleId: _selectedRuleId,
         ));
   }
 
@@ -882,6 +1285,8 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
       contextTurns: _contextTurns,
       reasoningEffort: _reasoningEffort,
       keyIndex: existing?.keyIndex ?? 0,
+      pricing: _currentPricing,
+      pricingRuleId: _selectedRuleId,
       createdAt: existing?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
     );
