@@ -95,8 +95,8 @@ class TtsPageSource {
     return _current();
   }
 
-  /// Only the playback consumer may load another original page. Prefetch and
-  /// selection-only speech keep using this page's non-mutating/synchronous API.
+  /// Only playback or an explicit Next action advances pages.
+  /// Prefetch stays on the current page.
   Future<String> nextTextContinuous() {
     return _continuation ??= _nextContinuous().whenComplete(() {
       _continuation = null;

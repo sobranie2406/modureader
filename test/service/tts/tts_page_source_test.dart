@@ -416,6 +416,40 @@ void main() {
     expect(originalStops, 1);
   });
 
+  test('notification Next at the last OCR sentence advances once', () async {
+    final backend = PageNavigationBackend();
+    final handler = TtsHandler.forTesting(
+        factory: TtsFactory.forTesting(() => backend),
+        activateSession: () async => true,
+        deactivateSession: () async {},
+        stopReader: () async => fail('must not use the ebook cursor'));
+    var advances = 0;
+    final source = TtsPageSource('末句。', chapter: 'Page 1',
+        onNextPage: (source, current) async {
+      advances++;
+      source.replacePage('次页首句。次页末句。', chapter: 'Page 2');
+      return true;
+    });
+    await handler.init(
+        source.currentText, source.nextTextContinuous, source.previousText,
+        pageSource: source);
+    handler.mediaItem.add(ttsMediaItem(
+        bookId: '1',
+        title: 'Book',
+        author: '',
+        chapter: source.chapter,
+        coverPath: '',
+        state: TtsStateEnum.paused));
+    await handler.play();
+    expect(backend.isPlaying, isTrue);
+    await handler.skipToNext();
+    expect(advances, 1);
+    expect(source.collect(1).single.text, '次页首句。');
+    expect(backend.isPlaying, isTrue);
+    backend.reading.complete();
+    await handler.stop();
+  });
+
   test(
       'notification next/previous stay in page and return without awaiting speech',
       () async {

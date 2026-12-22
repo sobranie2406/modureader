@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:modu_reader/service/tts/tts_page_source.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/widgets/common/app_scroll_behavior.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,7 +37,7 @@ Future<void> open(WidgetTester tester,
     DocumentOcr? ocr,
     bool forceOcr = false,
     DocumentTextStyle initialStyle = const DocumentTextStyle(),
-    Widget Function(String)? narration,
+    Widget Function(TtsPageSource)? narration,
     Future<void> Function()? stopNarration,
     void Function(int, bool)? comparison,
     ValueChanged<String?>? result}) async {
@@ -231,8 +232,8 @@ void main() {
     String? spoken, draft;
     await open(tester,
         saved: saved,
-        narration: (text) {
-          spoken = text;
+        narration: (source) {
+          spoken = source.collect(20).map((s) => s.text).join();
           return const Text('Narration controls');
         },
         result: (value) => draft = value);
@@ -320,8 +321,8 @@ void main() {
     var stops = 0;
     await open(tester,
         extract: (r) async => {'text': 'Recognized page ${r['page']}'},
-        narration: (text) {
-          spoken.add(text);
+        narration: (source) {
+          spoken.add(source.currentText());
           return const Text('Narration controls');
         },
         stopNarration: () async {
@@ -348,6 +349,83 @@ void main() {
     expect(stops, 2);
     expect(find.byType(DocumentRegionSelector), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final batch in [false, true]) {
+    testWidgets(
+        'OCR narration advances only after playback and respects page selection: batch=$batch',
+        (tester) async {
+      final recognized = <int>[];
+      final sources = <TtsPageSource>{};
+      var stops = 0;
+      var rendered = 0;
+      await open(tester, forceOcr: true, store: FakeStore()..ready = true,
+          render: (r) async {
+        rendered = r['page'] as int;
+        return {'dataUrl': fixture.pixel};
+      }, ocr: (_, __, ___) async {
+        recognized.add(rendered);
+        return rendered == 1 ? '' : 'OCR ${rendered + 1}.';
+      }, narration: (source) {
+        sources.add(source);
+        return const Text('Narration controls');
+      }, stopNarration: () async {
+        stops++;
+      });
+      if (batch) {
+        await tap(tester, 'Multiple pages');
+        await tester.enterText(
+            find.byKey(const ValueKey('extraction-page-range')), '1,3');
+      } else {
+        await tap(tester, 'Whole page');
+      }
+      await tap(tester, 'Preview extracted text');
+      await tester.ensureVisible(find.byTooltip('Read aloud'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Read aloud'));
+      await tester.pumpAndSettle();
+      final source = sources.single;
+      expect(source.currentText(), 'OCR 1.');
+      expect(source.collect(10), hasLength(1));
+      expect(recognized, batch ? [0, 2] : [0]);
+      final next = source.nextTextContinuous();
+      await tester.pumpAndSettle();
+      expect(await next, 'OCR 3.');
+      expect(find.text('OCR 3.'), findsOneWidget);
+      expect(recognized, batch ? [0, 2] : [0, 1, 2]);
+      expect(await source.nextTextContinuous(), isEmpty);
+      expect(sources, hasLength(1));
+      expect(stops, 0);
+    });
+  }
+
+  testWidgets('stopping speech during OCR keeps the current preview',
+      (tester) async {
+    final gate = Completer<String>();
+    var runs = 0;
+    late TtsPageSource source;
+    await open(tester,
+        forceOcr: true,
+        store: FakeStore()..ready = true,
+        ocr: (_, __, ___) async => ++runs == 1 ? 'First.' : gate.future,
+        narration: (value) {
+          source = value;
+          return const Text('Narration controls');
+        });
+    await tap(tester, 'Preview extracted text');
+    await tester.ensureVisible(find.byTooltip('Read aloud'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Read aloud'));
+    await tester.pumpAndSettle();
+    final next = source.nextTextContinuous();
+    await tester.pump();
+    expect(runs, 2);
+    source.cancelAdvance();
+    gate.complete('Late result.');
+    await tester.pumpAndSettle();
+    expect(await next, isEmpty);
+    expect(find.text('First.'), findsOneWidget);
+    expect(find.text('1 / 3'), findsOneWidget);
   });
 
   testWidgets('PDF preview without narration keeps text and page navigation',

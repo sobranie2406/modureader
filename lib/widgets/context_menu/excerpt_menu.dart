@@ -508,8 +508,8 @@ class ExcerptMenuState extends State<ExcerptMenu> {
           await audioHandler.stop();
           if (reader?.mounted != true || !source.valid) return;
           source.seekToOffset(anchor.start);
-          await TtsHandler().init(
-              source.currentText, source.nextText, source.previousText,
+          await TtsHandler().init(source.currentText, source.nextTextContinuous,
+              source.previousText,
               pageSource: source);
           if (reader?.mounted == true && source.valid) {
             await audioHandler.play();

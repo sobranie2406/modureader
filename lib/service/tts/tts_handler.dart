@@ -538,7 +538,9 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   Future<void> playNext() async {
     final source = tts.pageSource;
     if (source != null) {
-      if (source.valid) await navigateParagraph(source.nextText, forward: true);
+      if (source.valid) {
+        await navigateParagraph(source.nextTextContinuous, forward: true);
+      }
       return;
     }
     await tts.next();

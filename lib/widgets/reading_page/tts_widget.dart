@@ -22,15 +22,10 @@ import 'package:icons_plus/icons_plus.dart';
 import 'dart:async';
 
 class TtsWidget extends StatefulWidget {
-  const TtsWidget(
-      {super.key,
-      required this.epubPlayerKey,
-      this.extractedText,
-      this.pageSource});
+  const TtsWidget({super.key, required this.epubPlayerKey, this.pageSource});
 
   final GlobalKey<EpubPlayerState> epubPlayerKey;
   // OCR previews must never read from the underlying original-page WebView.
-  final String? extractedText;
   final TtsPageSource? pageSource;
 
   @override
@@ -44,10 +39,7 @@ class _TtsWidgetState extends State<TtsWidget> {
   double stopSeconds = 0;
   Timer? stopTimer;
   String? _startupError;
-  late final TtsPageSource? _pageSource = widget.pageSource ??
-      (widget.extractedText == null
-          ? null
-          : TtsPageSource(widget.extractedText!, chapter: ''));
+  late final TtsPageSource? _pageSource = widget.pageSource;
 
   bool get _unsupportedSystem =>
       Prefs().ttsService == 'system' && !supportsSystemTts();
@@ -107,12 +99,6 @@ class _TtsWidgetState extends State<TtsWidget> {
             'Could not start speech. Reopen the narration panel to retry.'));
       }
     }
-  }
-
-  @override
-  void dispose() {
-    if (widget.pageSource == null) _pageSource?.invalidate();
-    super.dispose();
   }
 
   String _getTtsServiceLabel(BuildContext context) {
@@ -188,8 +174,13 @@ class _TtsWidgetState extends State<TtsWidget> {
                             ? SettingHelpTitle(
                                 title: L10n.of(context).ttsType,
                                 description: _pageSource != null
-                                    ? ModuStrings.text(context, "朗读当前重排页。",
-                                        "Read the current reflowed page aloud.")
+                                    ? _pageSource.onNextPage == null
+                                        ? ModuStrings.text(context, "朗读当前重排页。",
+                                            "Read the current reflowed page aloud.")
+                                        : ModuStrings.text(
+                                            context,
+                                            "读完本页后自动翻页，下一页需要识别时会等待识别完成。",
+                                            "Reading continues on the next page once its text is ready.")
                                     : ModuStrings.text(
                                         context,
                                         "按段落连贯朗读，可用前后按钮跳转。",

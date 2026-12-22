@@ -1728,6 +1728,10 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
                   setState(() => _progress = total > 0 ? n / total : null);
                 }
               });
+        } on ReflowNoText {
+          // Let the speech cursor continue past blank scans without caching them.
+          if (narrationCurrent == null) rethrow;
+          return DocumentReflowPage(page: page, ocr: true, rawText: '');
         } finally {
           _ownsRenderer = false;
         }

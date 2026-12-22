@@ -580,6 +580,28 @@ void main() {
   });
 
   testWidgets(
+      'OCR selection continues across a blank scan to the next readable page',
+      (tester) async {
+    final results = ['首句。末句。', '', '下一页。'].iterator;
+    await open(tester, ocr: true, recognize: () async {
+      results.moveNext();
+      return results.current;
+    });
+    final anchor = store.latest['0']!.anchor(3, 5);
+    final source = key.currentState!.narrationSourceFor(anchor)!;
+    source.seekToOffset(anchor.start);
+    expect(source.currentText(), '末句。');
+    expect(pages, [0]);
+    final next = source.nextTextContinuous();
+    await tester.pumpAndSettle();
+    expect(await next, '下一页。');
+    expect(text(tester), '下一页。');
+    expect(store.latest.containsKey('1'), isFalse);
+    expect(await source.nextTextContinuous(), isEmpty);
+    expect(pages, [0, 1, 2]);
+  });
+
+  testWidgets(
       'stop while next page loads prevents late navigation and can retry',
       (tester) async {
     final gate = Completer<String>();

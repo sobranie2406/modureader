@@ -1914,10 +1914,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         },
         reflowStore: DocumentReflowStore(bookKey),
         brightness: _documentBrightness(),
-        narrationBuilder: player.isPdfDocument
-            ? null
-            : (text) =>
-                TtsWidget(epubPlayerKey: epubPlayerKey, extractedText: text),
+        narrationBuilder: (source) => TtsWidget(
+            key: ValueKey(source),
+            epubPlayerKey: epubPlayerKey,
+            pageSource: source),
         stopNarration: () => audioHandler.stop(),
         initialTextStyle: textStyles.read(bookKey),
         saveTextStyle: (style) => textStyles.save(bookKey, style),
