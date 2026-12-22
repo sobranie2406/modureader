@@ -58,12 +58,13 @@ void main() {
           app(container, AiProviderDetailPage(providerId: providerId)));
       await tester.pumpAndSettle();
       final frames = find.byType(FilledContainer);
-      expect(frames, findsNWidgets(3));
+      // Connection, parameters, model pricing and API keys.
+      expect(frames, findsNWidgets(4));
       Rect surface(int i) => tester.getRect(find
           .descendant(of: frames.at(i), matching: find.byType(Material))
           .first);
       final first = surface(0);
-      for (var i = 1; i < 3; i++) {
+      for (var i = 1; i < 4; i++) {
         expect(surface(i).left, closeTo(first.left, .01));
         expect(surface(i).right, closeTo(first.right, .01));
       }
@@ -112,6 +113,11 @@ void main() {
           maxTokens: 1024,
           contextTurns: 2,
           reasoningEffort: AiReasoningEffort.none,
+          pricing: const AiModelPricing(
+            inputPerMillion: 2,
+            outputPerMillion: 8,
+            currency: 'USD',
+          ),
           apiKeys: custom.apiKeys));
       // Global legacy settings are not factory defaults.
       Prefs().aiTemperature = 0.2;
@@ -127,6 +133,7 @@ void main() {
       expect(restored.maxTokens, 8192);
       expect(restored.contextTurns, 8);
       expect(restored.reasoningEffort, AiReasoningEffort.auto);
+      expect(restored.pricing, isNull);
       expect(restored.apiKeys, isEmpty);
       expect(restored.currentApiKey, isNull);
       expect(restored.keyIndex, 0);

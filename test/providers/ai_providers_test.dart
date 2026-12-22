@@ -96,15 +96,19 @@ void main() {
     expect(providers.map((provider) => provider.id), contains('gemini'));
     expect(
       providers.firstWhere((provider) => provider.id == 'claude').model,
-      'claude-sonnet-4-6',
+      'claude-sonnet-5-5',
     );
     expect(
       providers.firstWhere((provider) => provider.id == 'deepseek').model,
-      'deepseek-v4-flash',
+      'deepseek-flash',
     );
     expect(
       providers.firstWhere((provider) => provider.id == 'openrouter').model,
-      'openai/gpt-4o-mini',
+      'openai/gpt-6.2-sol',
+    );
+    expect(
+      providers.firstWhere((provider) => provider.id == 'openai').model,
+      'gpt-6.2-sol',
     );
     expect(Prefs().selectedAiService, 'claude');
     expect(providers.every((provider) => provider.temperature == 0.4), isTrue);
@@ -139,7 +143,7 @@ void main() {
     expect(aimlapi.title, 'AI/ML API');
     expect(aimlapi.url, 'https://api.aimlapi.com/v1/chat/completions');
     expect(aimlapi.protocol.name, 'openai');
-    expect(aimlapi.model, 'openai/gpt-4o-mini');
+    expect(aimlapi.model, 'openai/gpt-6.2-sol');
     expect(aimlapi.apiKeys, isEmpty);
     expect(providers.first.id, 'deepseek');
     expect(Prefs().selectedAiService, 'deepseek');
