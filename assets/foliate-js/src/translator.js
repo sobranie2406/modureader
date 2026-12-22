@@ -39,6 +39,7 @@ export class Translator {
   #prefetchActive = null
   #prefetched = new Map()
   #pending = new Set()
+  #translating = new Map()
   #running = false
   #destroyed = false
   #textStyle = null
@@ -400,11 +401,39 @@ export class Translator {
     }
   }
 
-  async #translateElement(element, generation, sessionId) {
+  speechSource(doc) {
+    if (this.#translationMode !== TranslationMode.TRANSLATION_ONLY) return null
+    const generation = this.#generation, session = this.#sessionId
+    const active = () => generation === this.#generation && session === this.#sessionId &&
+      this.#translationMode === TranslationMode.TRANSLATION_ONLY && !this.#destroyed
+    return {
+      elements: this.#walkTextNodes(doc.body).filter(el => el.textContent.trim()),
+      active,
+      output: async element => {
+        if (!active()) throw new Error('Translation session changed')
+        await this.#translateElement(element, generation, session, true)
+        const wrapper = this.#translatedElements.get(element)?.wrapper
+        if (!active() || !wrapper) throw new Error('Speech translation unavailable')
+        return wrapper
+      }
+    }
+  }
+
+  #request(text, generation, sessionId) {
+    const job = this.#translating.get(text)
+    if (job?.generation === generation && job.sessionId === sessionId) return job.result
+    const result = translate(text, sessionId, 0).finally(() => {
+      if (this.#translating.get(text)?.result === result) this.#translating.delete(text)
+    })
+    this.#translating.set(text, { generation, sessionId, result })
+    return result
+  }
+
+  async #translateElement(element, generation, sessionId, speech = false) {
     if (this.#translationMode === TranslationMode.OFF) return
     if (this.#translatedElements.has(element)) return
     
-    const text = element.innerText?.trim()
+    const text = (element.innerText ?? element.textContent)?.trim()
     if (!text) return
     
     try {
@@ -415,14 +444,17 @@ export class Translator {
       if (typeof translatedText !== 'string' || !translatedText.trim()) {
         if (generation !== this.#generation || this.#destroyed) return
         this.#prefetchQueue = this.#prefetchQueue.filter(job => job.text !== text)
-        translatedText = await translate(text, sessionId, 0)
+        translatedText = await this.#request(text, generation, sessionId)
       }
       if (this.#destroyed || generation !== this.#generation ||
           this.#translationMode === TranslationMode.OFF || !element.isConnected ||
-          !element.ownerDocument?.defaultView || !this.observedElements.has(element) ||
+          this.#translatedElements.has(element) ||
+          (speech ? sessionId !== this.#sessionId || this.#translationMode !== TranslationMode.TRANSLATION_ONLY
+            : !element.ownerDocument?.defaultView || !this.observedElements.has(element)) ||
           typeof translatedText !== 'string' || !translatedText.trim()) return
 
-      // Mark as translated to prevent re-processing
+      // The visible frame may be created after speech has read a detached chapter.
+      if (this.#translationMode === TranslationMode.TRANSLATION_ONLY) this.#cachePrefetched(text, translatedText)
       this.#translatedElements.set(element, {
         originalText: text,
         translatedText: translatedText
@@ -445,6 +477,7 @@ export class Translator {
     const wrapper = element.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span')
     wrapper.className = 'translated-text'
     wrapper.__moduTranslationOutput = true
+    this.#translatedElements.get(element).wrapper = wrapper
     if (this.#targetLanguage && this.#targetLanguage !== 'auto') wrapper.lang = this.#targetLanguage
     wrapper.setAttribute('data-translation-mark', '1')
     wrapper.style.display = 'block'

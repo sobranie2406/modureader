@@ -29,6 +29,18 @@ export class TtsNavigator {
         this.stop() // invalidate queued speech from the old selection/session
         return this.move(1, { start: true, cfi, preserveReadingPosition })
     }
+    async #waitForTranslation(result, generation) {
+        let cancel
+        const tts = this.getView().tts
+        const stopped = new Promise(resolve => {
+            cancel = () => { tts.cancelPending(); resolve('') }
+        })
+        this.#pendingReads.add(cancel)
+        try {
+            const text = await Promise.race([result, stopped])
+            return generation === this.#generation ? text : ''
+        } finally { this.#pendingReads.delete(cancel) }
+    }
     async #loadDetachedSection(view, index, generation) {
         // Retry only a timed-out text extraction, never advance to a different
         // chapter. Each attempt owns its commit guard: an old extraction must
@@ -115,13 +127,15 @@ export class TtsNavigator {
                 view.ttsRestoring = preserveReadingPosition
                 try {
                     text = range ? view.tts.from(range, { exactStart: true }) : view.tts.start()
+                    if (text?.then) text = await this.#waitForTranslation(text, generation)
                 } finally {
                     view.ttsRestoring = false
                 }
                 if (text?.trim()) return text
             } else if (!section) {
-                const text = paragraph ? view.tts.moveParagraph(direction)
+                let text = paragraph ? view.tts.moveParagraph(direction)
                     : direction > 0 ? view.tts.next(true) : view.tts.prev(true)
+                if (text?.then) text = await this.#waitForTranslation(text, generation)
                 if (text?.trim()) return text
             }
             const sections = view.book.sections
@@ -138,7 +152,8 @@ export class TtsNavigator {
                 }
                 if (!await this.#loadSection(view, index, before, generation)) return ''
                 if (view.tts?.sectionIndex !== index) view.initTTS(false, { force: true })
-                const text = last ? view.tts.end({ paragraph }) : view.tts.start()
+                let text = last ? view.tts.end({ paragraph }) : view.tts.start()
+                if (text?.then) text = await this.#waitForTranslation(text, generation)
                 if (text?.trim()) return text
             }
             return ''

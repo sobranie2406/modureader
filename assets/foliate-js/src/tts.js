@@ -137,8 +137,8 @@ const advancePastQuotes = (text, index) => {
     return end
 }
 
-function* getBlocks(doc, shouldSkipTextNode) {
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+function* getBlocks(doc, shouldSkipTextNode, root) {
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     let startNode = null
     let startOffset = 0
     let currentBlock = null
@@ -257,12 +257,12 @@ function* splitSpeechRange(range, shouldSkipTextNode, maxCharacters) {
     }
 }
 
-function* getSpeechGroups(doc, shouldSkipTextNode, maxCharacters, maxSentences) {
+function* getSpeechGroups(blocks, shouldSkipTextNode, maxCharacters, maxSentences) {
     let group = null
     let block = null
     let length = 0
     let count = 0
-    for (const sentence of getBlocks(doc, shouldSkipTextNode)) {
+    for (const sentence of blocks) {
         for (const part of splitSpeechRange(sentence, shouldSkipTextNode, maxCharacters)) {
             const nextBlock = findBlockAncestor(part.startContainer)
             const size = getRangeText(part, shouldSkipTextNode).length
@@ -393,18 +393,20 @@ export class TTS {
     #partial
     #paragraphEnds = new WeakSet()
     constructor(doc, textWalker, highlight, getCfi,
-        { paragraphMode = false, sentenceMode = false, maxCharacters = speechGroupCharacters } = {}) {
+        { paragraphMode = false, sentenceMode = false, maxCharacters = speechGroupCharacters,
+            root = doc.body, filter = createTextFilter(doc) } = {}) {
         this.doc = doc
         this.highlight = highlight
         this.#getCfi = getCfi
-        const shouldSkipTextNode = createTextFilter(doc)
+        const shouldSkipTextNode = filter
         this.#textFilter = shouldSkipTextNode
         this.paragraphMode = paragraphMode
         const limit = Number.isInteger(maxCharacters) && maxCharacters >= 100 && maxCharacters <= 2000
             ? maxCharacters : speechGroupCharacters
-        const ranges = paragraphMode ? getSpeechGroups(doc, shouldSkipTextNode, limit,
+        const blocks = getBlocks(doc, shouldSkipTextNode, root)
+        const ranges = paragraphMode ? getSpeechGroups(blocks, shouldSkipTextNode, limit,
             sentenceMode ? 1 : speechGroupSentences)
-            : getBlocks(doc, shouldSkipTextNode)
+            : blocks
         const paragraphEnds = this.#paragraphEnds
         function* markEnds() {
             let pending = null
@@ -625,5 +627,82 @@ export class TTS {
             return result
         }
         return null
+    }
+}
+
+
+// A translation can have different sentence boundaries from its source. Build
+// each paragraph's real ranges only after its translated span exists.
+export class TranslatedTTS {
+    #source
+    #create
+    #index = -1
+    #elements
+    #cancelled = false
+    #units = new Map()
+    #current
+    constructor(doc, source, highlight, getCfi, options) {
+        this.doc = doc
+        this.#source = source
+        const filter = createTextFilter(doc)
+        this.#elements = source.elements.filter(el => !filter(el.firstChild))
+        this.#create = root => new TTS(doc, null, highlight, getCfi, { ...options, root, filter })
+    }
+    #unit(index) {
+        let job = this.#units.get(index)
+        if (!job) {
+            job = {}
+            job.ready = this.#source.output(this.#elements[index]).then(root => {
+                job.tts = this.#create(root)
+                return job.tts
+            })
+            this.#units.set(index, job)
+        }
+        return job
+    }
+    cancelPending() { this.#cancelled = true }
+    async #seek(index, step, range, paragraph = false) {
+        for (; this.#elements[index]; index += step) {
+            const job = this.#unit(index)
+            this.#units.delete(index)
+            const unit = await job.ready
+            if (this.#cancelled) return
+            if (!this.#source.active()) throw new Error('Translation session changed')
+            const text = range && this.#elements[index].contains(range.startContainer)
+                ? unit.from(range, { exactStart: true })
+                : step < 0 ? unit.end({ paragraph }) : unit.start()
+            if (!text?.trim()) continue
+            this.#index = index
+            this.#current = unit
+            return text
+        }
+    }
+    start() { return this.#seek(0, 1) }
+    end({ paragraph } = {}) { return this.#seek(this.#elements.length - 1, -1, null, paragraph) }
+    from(range) {
+        const index = this.#elements.findIndex(el => range.comparePoint(el, el.childNodes.length) >= 0)
+        return this.#seek(index, 1, range)
+    }
+    next() { return this.#current?.next(true) ?? this.#seek(this.#index + 1, 1) }
+    prev() { return this.#current?.prev(true) ?? this.#seek(this.#index - 1, -1) }
+    moveParagraph(step) { return this.#seek(this.#index + step, step, null, true) }
+    currentDetail() { return this.#current?.currentDetail() }
+    highlightCfi(cfi) { return this.#current?.highlightCfi(cfi) }
+    progressRange(options) { return this.#current?.progressRange(options) }
+    prepare() { return this.collectDetails(1)[0]?.text }
+    collectDetails(count, options = {}) {
+        if (this.#cancelled || !this.#current || !this.#source.active()) return []
+        const details = this.#current.collectDetails(count, options)
+        // The producer polls during playback. Return the ready prefix now and
+        // warm only the first missing paragraph without moving the cursor.
+        for (let i = this.#index + 1; details.length < count && this.#elements[i]; i++) {
+            const unit = this.#unit(i)
+            if (!unit.tts) {
+                void unit.ready.catch(() => {}) // Navigation surfaces the failure.
+                break
+            }
+            details.push(...unit.tts.collectDetails(count - details.length, { includeCurrent: true }))
+        }
+        return details
     }
 }

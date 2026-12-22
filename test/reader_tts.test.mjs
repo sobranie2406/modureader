@@ -6,7 +6,7 @@ import vm from 'node:vm'
 const requireDOM = createRequire(`${process.env.MODU_JSDOM_ROOT}/package.json`)
 const { JSDOM } = requireDOM('jsdom')
 const load = async name => import(`data:text/javascript;base64,${Buffer.from(await readFile(new URL(`../assets/foliate-js/src/${name}`, import.meta.url))).toString('base64')}`)
-const { TTS } = await load('tts.js')
+const { TTS, TranslatedTTS } = await load('tts.js')
 const { TtsNavigator } = await load('tts-navigation.js')
 function documentFor(html) {
   const dom = new JSDOM(`<body>${html}</body>`)
@@ -392,6 +392,7 @@ const viewSource = await readFile(new URL('../assets/foliate-js/src/view.js', im
 const speechMethods = viewSource.slice(viewSource.indexOf('  oldValue = null'), viewSource.indexOf('  startMediaOverlay()'))
 const SpeechView = vm.runInNewContext(`(class {
   #index = 0;
+  #translator = {speechSource: doc => this.translator?.speechSource(doc)};
   #sectionProgress = { getProgress: (index, fraction) => ({fraction: (index + fraction) / 4}) };
   progressEvents = [];
   chapterEvents = [];
@@ -408,7 +409,7 @@ const SpeechView = vm.runInNewContext(`(class {
     return {index, anchor: doc => { const r = doc.createRange(); r.selectNodeContents(doc.body); return r }}
   }
   ${speechMethods}
-})`, { TTS, textWalker: null, Overlayer: {highlight() {}}, document: {hidden: false}, console })
+})`, { TTS, TranslatedTTS, textWalker: null, Overlayer: {highlight() {}}, document: {hidden: false}, console })
 function backgroundReader(chapters) {
   const docs = chapters.map(documentFor)
   const view = new SpeechView()
@@ -424,6 +425,93 @@ function backgroundReader(chapters) {
   const nav = new TtsNavigator(() => view)
   return {view, nav, get loads() { return loads }}
 }
+const translatorSource = await readFile(new URL('../assets/foliate-js/src/translator.js', import.meta.url), 'utf8')
+function translatedReader(chapters) {
+  const { view, nav } = backgroundReader(chapters)
+  const doc = view.renderer.getContents()[0].doc
+  const window = doc.defaultView, calls = []
+  Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return this.textContent } })
+  window.flutter_inappwebview = { callHandler: (_, text) => new Promise(resolve => calls.push({ text, resolve })) }
+  const Translator = vm.runInNewContext(translatorSource.replace(/export /g, '') + '\nTranslator',
+    { window, document: doc, Node: window.Node, console, IntersectionObserver: class { observe() {} } })
+  const translator = view.translator = new Translator()
+  translator.observeDocument(doc)
+  translator.setTranslationMode('translation-only', 1, 'zh-CN')
+  return { view, nav, doc, calls, translator }
+}
+
+test('translated speech waits for offscreen text, shares visible requests and never queues raw chapters', async () => {
+  const { view, nav, doc, calls, translator } = translatedReader([
+    '<p>One.</p><aside role="doc-footnote">Note.</aside><p>Two.</p>', '<p>Three.</p>',
+  ])
+  view.ttsParagraphMode = true
+  const first = doc.querySelector('p')
+  first.getBoundingClientRect = () => ({ top: 10, bottom: 30, left: 0, right: 100 })
+  const range = doc.createRange()
+  range.selectNodeContents(first)
+  translator.observeVisibleRange(range)
+  const start = nav.start(range)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.map(c => c.text), ['One.'])
+  calls[0].resolve('第一段。')
+  assert.equal(await start, '第一段。')
+  const queue = () => Array.from(view.collectTTSDetails(10, {includeCurrent: true}), d => d.text)
+  assert.deepEqual(queue(), ['第一段。'])
+  assert.deepEqual(queue(), ['第一段。'])
+  assert.deepEqual(calls.map(c => c.text), ['One.', 'Two.'])
+  calls[1].resolve('第二段。两句。')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(queue(), ['第一段。', '第二段。两句。'])
+  assert.equal(await nav.move(1), '第二段。两句。')
+  assert.equal(await nav.move(-1, {paragraph:true}), '第一段。')
+  assert.equal(await nav.move(1), '第二段。两句。')
+  const next = nav.move(1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(calls[2].text, 'Three.')
+  calls[2].resolve('下一章。')
+  assert.equal(await next, '下一章。')
+  assert.equal(view.tts.currentDetail().cfi, '1:下一章。')
+})
+
+test('a failed translation cannot fall through to English, and stop cancels a pending seek', async () => {
+  const { view, nav, calls } = translatedReader(['<p>One.</p><p>Two.</p>'])
+  const start = nav.start()
+  await new Promise(resolve => setImmediate(resolve))
+  calls[0].resolve('一。二。')
+  assert.equal(await start, '一。')
+  assert.equal(await nav.move(1), '二。')
+  const failed = nav.move(1)
+  await new Promise(resolve => setImmediate(resolve))
+  calls[1].resolve(null)
+  await assert.rejects(failed, /translation unavailable/)
+  const retry = nav.move(1)
+  await new Promise(resolve => setImmediate(resolve))
+  nav.stop()
+  assert.equal(await retry, '')
+  calls[2].resolve('迟到的结果。')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(Array.from(view.progressEvents, e => e.cfi), ['0:一。', '0:二。'])
+})
+
+test('restarting inside translated text keeps the selected sentence and the next paragraph', async () => {
+  const { nav, doc, calls, view } = translatedReader(['<p>One.</p><p>Two.</p>'])
+  const waiting = nav.start()
+  await new Promise(resolve => setImmediate(resolve))
+  calls[0].resolve('甲。乙。丙。')
+  assert.equal(await waiting, '甲。')
+  const range = doc.createRange()
+  range.setStart(doc.querySelector('.translated-text').firstChild, 2)
+  range.collapse(true)
+  assert.equal(await nav.start(range), '乙。')
+  assert.equal(view.tts.currentDetail().text, '乙。')
+  assert.equal(await nav.move(1), '丙。')
+  const next = nav.move(1)
+  await new Promise(resolve => setImmediate(resolve))
+  calls[1].resolve('丁。')
+  assert.equal(await next, '丁。')
+  assert.equal(await nav.move(-1), '丙。')
+})
+
 test('foreground narration reports its exact highlight without waiting for a page turn', async () => {
   const {view, nav} = backgroundReader(['<p>第一句。</p><p>第二句。</p>'])
   view.ttsBackground = false
