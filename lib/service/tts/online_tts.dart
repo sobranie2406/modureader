@@ -10,6 +10,7 @@ import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/service/tts/base_tts.dart';
 import 'package:modu_reader/service/tts/deepseek_tts_backend.dart';
+import 'package:modu_reader/service/tts/deepseek_wave.dart';
 import 'package:modu_reader/service/tts/edge_tts_backend.dart';
 import 'package:modu_reader/service/tts/openai_tts_backend.dart';
 import 'package:modu_reader/service/tts/readany_compatible_tts_backend.dart';
@@ -349,6 +350,15 @@ class OnlineTts extends BaseTts {
             AVAudioSessionOptions.mixWithOthers,
         }),
       );
+
+  BytesSource _playbackSource(Uint8List bytes, double playbackRate) {
+    if (AnxPlatform.isAndroid && backend is DeepSeekTtsProvider) {
+      // Keep cached audio unchanged when the reader changes speed or replays.
+      bytes = checkedDeepSeekWave(bytes, androidPlaybackRate: playbackRate) ??
+          bytes;
+    }
+    return BytesSource(bytes, mimeType: ttsAudioMimeType(bytes));
+  }
 
   Future<AudioPlayer> _ensurePlayer({bool preview = false}) async {
     if (_player != null) {
@@ -885,8 +895,6 @@ class OnlineTts extends BaseTts {
         // cursor-advance path below, but never reach the audio player.
         if (!segment.isSilent) {
           _playbackCompleter = Completer<void>();
-          final source = BytesSource(segment.audio!,
-              mimeType: ttsAudioMimeType(segment.audio!));
 
           try {
             if (_playOverride != null) {
@@ -901,7 +909,8 @@ class OnlineTts extends BaseTts {
               await _applyLocalPitch(audioPlayer!);
               final stopTracking = _trackSpeechProgress(audioPlayer, segment);
               try {
-                await audioPlayer.play(source);
+                await audioPlayer
+                    .play(_playbackSource(segment.audio!, playbackRate));
                 // A new source resets MediaEngine's playback rate on Windows.
                 // Re-apply it after play() so the next sentence keeps the
                 // speed shown in the slider.
@@ -1268,7 +1277,7 @@ class OnlineTts extends BaseTts {
     final bytes =
         await backend.speak(content, voice, synthesisRate, _synthesisPitch);
     if (bytes.isNotEmpty) {
-      final source = BytesSource(bytes, mimeType: ttsAudioMimeType(bytes));
+      final source = _playbackSource(bytes, playbackRate);
       if (_usesPlaybackRate) {
         await audioPlayer.setPlaybackRate(playbackRate);
       }

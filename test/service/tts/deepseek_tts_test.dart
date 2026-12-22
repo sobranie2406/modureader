@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/tts/deepseek_tts_backend.dart';
+import 'package:modu_reader/service/tts/deepseek_wave.dart';
 import 'package:modu_reader/service/tts/models/tts_sentence.dart';
 import 'package:modu_reader/service/tts/online_tts.dart';
 import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
@@ -28,7 +30,7 @@ final wave = <int>[
   0x00,
   0x01,
   0x00,
-  0x00,
+  0x80,
   0x3e,
   0x00,
   0x00,
@@ -277,6 +279,65 @@ void main() {
     expect(requests, 2);
     expect(played, [wave, wave]);
     await tts.stop();
+  });
+
+  test(
+      'playback guard follows speed, preserves speech and never pads the cache',
+      () {
+    final original = Uint8List.fromList(wave)..[46] = 127;
+    final snapshot = Uint8List.fromList(original);
+    expect(checkedDeepSeekWave(original), same(original));
+    for (final rate in [0.5, 1.0, 2.0, 4.0]) {
+      final bytes = checkedDeepSeekWave(original, androidPlaybackRate: rate)!;
+      final header = ByteData.sublistView(bytes);
+      expect(bytes.length, original.length + (16000 * 2 * 0.3 * rate).round());
+      expect(header.getUint32(4, Endian.little), bytes.length - 8);
+      expect(header.getUint32(40, Endian.little), bytes.length - 44);
+      expect(bytes.sublist(44, 48), original.sublist(44));
+      expect(bytes.skip(48), everyElement(0));
+      expect(
+          checkedDeepSeekWave(bytes, androidPlaybackRate: rate), same(bytes));
+      expect(original, snapshot);
+    }
+  });
+
+  test(
+      'only missing tail silence is added, including stereo and trailing metadata',
+      () {
+    final metadata = [...ascii.encode('JUNK'), 2, 0, 0, 0, 9, 8];
+    final input =
+        Uint8List.fromList([...wave, ...List.filled(6400, 0), ...metadata])
+          ..[22] = 2
+          ..[32] = 4
+          ..[44] = 80;
+    ByteData.sublistView(input)
+      ..setUint32(28, 64000, Endian.little)
+      ..setUint32(4, input.length - 8, Endian.little)
+      ..setUint32(40, 6404, Endian.little);
+    final output = checkedDeepSeekWave(input, androidPlaybackRate: 1)!;
+    expect(output.length - input.length, 12800);
+    expect(output.sublist(output.length - metadata.length), metadata);
+    expect(output.sublist(44, 48), input.sublist(44, 48));
+    expect(checkedDeepSeekWave(output), same(output));
+    expect(checkedDeepSeekWave(output, androidPlaybackRate: 0.5), same(output));
+  });
+
+  test(
+      'streaming headers get real lengths, corrupt and unsupported formats are not padded',
+      () {
+    final input = Uint8List.fromList(wave)
+      ..fillRange(4, 8, 255)
+      ..fillRange(40, 44, 255)
+      ..[46] = 127;
+    final output = checkedDeepSeekWave(input, androidPlaybackRate: 1)!;
+    expect(ByteData.sublistView(output).getUint32(4, Endian.little),
+        output.length - 8);
+    expect(ByteData.sublistView(output).getUint32(40, Endian.little),
+        output.length - 44);
+    expect(checkedDeepSeekWave(input.sublist(0, 47), androidPlaybackRate: 1),
+        isNull);
+    final other = Uint8List.fromList(wave)..[20] = 6;
+    expect(checkedDeepSeekWave(other, androidPlaybackRate: 1), same(other));
   });
 
   test('a custom endpoint and boolean config survive a save round-trip',
