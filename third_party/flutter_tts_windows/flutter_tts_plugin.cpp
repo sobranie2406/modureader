@@ -348,8 +348,8 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
       // Speak owns its retry/async reply. Never replay pause/stop or a method
       // that has already replied; only backend setup/configuration is retried.
       const bool setup = method == "getVoices" || method == "getLanguages" ||
-          method == "setVoice" || method == "setLanguage" || method == "setVolume" ||
-          method == "setPitch" || method == "setSpeechRate";
+          method == "setVoice" || method == "setLanguage" || method == "clearVoice" ||
+          method == "setVolume" || method == "setPitch" || method == "setSpeechRate";
       if (use_sapi || !setup || speaking || !result) throw;
       SwitchToSapi();
       HandleBackend(call, result);
@@ -426,6 +426,16 @@ struct SpeechState : std::enable_shared_from_this<SpeechState> {
         voices.clear(); for (const auto& locale : languages) voices.emplace_back(locale);
       }
       result->Success(Value(voices)); return;
+    }
+    if (method == "clearVoice") {
+      selected_locale.clear(); selected_name.clear();
+      if (use_sapi) {
+        sapi.ClearVoice(volume, rate);
+        result->Success(Value(1)); return;
+      }
+      EnsureSynth();
+      synth.Voice(SpeechSynthesizer::DefaultVoice());
+      result->Success(Value(1)); return;
     }
     if (method == "setVoice" || method == "setLanguage") {
       std::string locale, name;

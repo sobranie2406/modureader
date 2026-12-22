@@ -6,6 +6,7 @@ import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/service/tts/base_tts.dart';
 import 'package:modu_reader/service/tts/online_tts.dart';
+import 'package:modu_reader/service/tts/system_tts.dart';
 import 'package:modu_reader/service/tts/tts_page_source.dart';
 import 'package:modu_reader/service/tts/tts_factory.dart';
 import 'package:modu_reader/service/tts/tts_media_state.dart';
@@ -123,7 +124,11 @@ class TtsHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
     tts.ttsStateNotifier.addListener(_syncPlaybackState);
     tts.bufferingNotifier.addListener(_syncPlaybackState);
     // Rebind on every backend switch: the factory may have created a new TTS.
-    if (tts is OnlineTts) tts.roleConfigResolver = _resolveRoleConfig;
+    // Both online and system engines consume the same narration/dialogue plan.
+    // Test doubles implementing only the playback surface stay untouched.
+    if (tts is OnlineTts || tts is SystemTts) {
+      tts.roleConfigResolver = _resolveRoleConfig;
+    }
     readingPageKey.currentState?.refreshDocumentReaderActivity();
   }
 
