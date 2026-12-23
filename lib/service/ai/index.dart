@@ -3,15 +3,26 @@ import 'dart:io';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/main.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
+import 'package:modu_reader/service/ai/ai_budget.dart';
+import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/ai/ai_key_rotator.dart';
+import 'package:modu_reader/service/ai/ai_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
+import 'package:modu_reader/service/ai/ai_provider_usage.dart';
+import 'package:modu_reader/service/ai/ai_usage_collector.dart';
+import 'package:modu_reader/service/ai/ai_usage_record.dart';
+import 'package:modu_reader/service/ai/ai_usage_store.dart';
 import 'package:modu_reader/service/ai/langchain_ai_config.dart';
 import 'package:modu_reader/service/ai/langchain_registry.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:langchain_core/chat_models.dart';
 import 'package:langchain_core/prompts.dart';
@@ -51,6 +62,8 @@ Stream<String> aiGenerateStream(
   Set<String>? allowedToolIds,
   WidgetRef? ref,
   CancelableLangchainRunner? requestRunner,
+  AiCallPurpose purpose = AiCallPurpose.chat,
+  AiUsageStore? usageStore,
 }) {
   if (useAgent) {
     assert(ref != null, 'ref must be provided when useAgent is true');
@@ -73,7 +86,9 @@ Stream<String> aiGenerateStream(
               regenerate: regenerate,
               useAgent: useAgent,
               allowedToolIds: allowedToolIds,
-              registry: registry)
+              registry: registry,
+              purpose: purpose,
+              usageStore: usageStore)
           .listen(controller.add, onError: controller.addError, onDone: () {
         // StreamController invokes onCancel even for a normally closed stream.
         // Do not invalidate pending coalesced text or the final history write.
@@ -99,8 +114,27 @@ Stream<String> _generateStream({
   required bool useAgent,
   Set<String>? allowedToolIds,
   required LangchainAiRegistry registry,
+  required AiCallPurpose purpose,
+  AiUsageStore? usageStore,
 }) async* {
   AnxLog.info('aiGenerateStream called identifier: $identifier');
+  final budgetStore = usageStore ?? AiUsageStore.instance;
+  AiBudgetStatus? budget;
+  try {
+    await budgetStore.ensureLoaded();
+    budget = const AiBudgetService().evaluate(store: budgetStore);
+  } catch (_) {
+    // A budget check must never break AI calls.
+  }
+  if (budget != null && budget.blocked) {
+    final message = _budgetBlockedMessage(budget);
+    // Automated consumers must not cache or narrate a warning as an answer.
+    if (purpose == AiCallPurpose.chat || purpose == AiCallPurpose.dictionary) {
+      yield message;
+      return;
+    }
+    throw StateError(message);
+  }
   final sanitizedMessages = _sanitizeMessagesForPrompt(messages);
 
   LangchainAiConfig config;
@@ -139,6 +173,17 @@ Stream<String> _generateStream({
           _providerContextTurns(providerOverride),
         ),
         useAgent: useAgent,
+        callContext: _AiCallContext(
+          providerId: providerOverride.id,
+          providerTitle: providerOverride.title,
+          protocol: providerOverride.protocol,
+          model: providerOverride.model,
+          purpose: purpose,
+          pricing: providerOverride.pricing,
+          url: providerOverride.url,
+          pricingRuleId: providerOverride.pricingRuleId,
+        ),
+        usageStore: usageStore,
       );
     } catch (error, stack) {
       final mapped = _mapError(error);
@@ -195,6 +240,17 @@ Stream<String> _generateStream({
                 _providerContextTurns(provider),
               ),
               useAgent: useAgent,
+              callContext: _AiCallContext(
+                providerId: provider.id,
+                providerTitle: provider.title,
+                protocol: provider.protocol,
+                model: provider.model,
+                purpose: purpose,
+                pricing: provider.pricing,
+                url: provider.url,
+                pricingRuleId: provider.pricingRuleId,
+              ),
+              usageStore: usageStore,
               onFinished: (value) => successful = value,
             );
 
@@ -275,6 +331,17 @@ Stream<String> _generateStream({
                 _providerContextTurns(provider),
               ),
               useAgent: useAgent,
+              callContext: _AiCallContext(
+                providerId: provider.id,
+                providerTitle: provider.title,
+                protocol: provider.protocol,
+                model: provider.model,
+                purpose: purpose,
+                pricing: provider.pricing,
+                url: provider.url,
+                pricingRuleId: provider.pricingRuleId,
+              ),
+              usageStore: usageStore,
               onFinished: (value) => successful = value,
             );
 
@@ -307,12 +374,7 @@ Stream<String> _generateStream({
   final savedConfig = Prefs().getAiConfig(selectedIdentifier);
   if (savedConfig.isEmpty &&
       (overrideConfig == null || overrideConfig.isEmpty)) {
-    final context = navigatorKey.currentContext;
-    if (context != null) {
-      yield L10n.of(context).aiServiceNotConfigured;
-    } else {
-      yield 'AI service not configured';
-    }
+    yield _notConfiguredMessage();
     return;
   }
 
@@ -348,6 +410,19 @@ Stream<String> _generateStream({
       Prefs().aiContextTurns,
     ),
     useAgent: useAgent,
+    callContext: _AiCallContext(
+      providerId: selectedIdentifier,
+      providerTitle: selectedIdentifier,
+      protocol: switch (selectedIdentifier) {
+        'claude' => AiProtocol.claude,
+        'gemini' => AiProtocol.gemini,
+        _ => AiProtocol.openai,
+      },
+      model: config.model,
+      purpose: purpose,
+      pricing: null,
+    ),
+    usageStore: usageStore,
   );
 }
 
@@ -388,10 +463,23 @@ Stream<String> _executeStream({
   required LangchainPipeline pipeline,
   required List<ChatMessage> sanitizedMessages,
   required bool useAgent,
+  required _AiCallContext callContext,
+  AiUsageStore? usageStore,
   void Function(bool successful)? onFinished,
 }) async* {
   var successful = false;
+  var failed = false;
   var modelOwnedByRunner = false;
+  AiUsageSnapshot? usageSnapshot;
+  final requestSnapshots = <AiUsageSnapshot>[];
+  final startedAt = DateTime.now();
+  void collectUsage(AiUsageSnapshot usage) {
+    usageSnapshot = usage;
+  }
+
+  void collectRequestUsage(AiUsageSnapshot usage) {
+    requestSnapshots.add(usage);
+  }
   try {
     if (runner.isCancelled) return;
     late Stream<String> stream;
@@ -414,6 +502,8 @@ Stream<String> _executeStream({
         history: historyMessages,
         input: inputMessage,
         systemMessage: pipeline.systemMessage,
+        onUsage: collectUsage,
+        onRequestUsage: collectRequestUsage,
       );
     } else {
       // Disabling every tool must not disable AI chat itself. Keep the agent
@@ -423,7 +513,12 @@ Stream<String> _executeStream({
         ...sanitizedMessages,
       ];
       final prompt = PromptValue.chat(directMessages);
-      stream = runner.stream(model: model, prompt: prompt);
+      stream = runner.stream(
+        model: model,
+        prompt: prompt,
+        onUsage: collectUsage,
+        onRequestUsage: collectRequestUsage,
+      );
     }
 
     modelOwnedByRunner = true;
@@ -434,6 +529,7 @@ Stream<String> _executeStream({
     }
     successful = !runner.isCancelled;
   } catch (error, stack) {
+    failed = true;
     final mapped = _mapError(error);
     AnxLog.severe('AI error: $mapped\n$stack');
     yield mapped;
@@ -442,7 +538,96 @@ Stream<String> _executeStream({
       if (!modelOwnedByRunner) model.close();
     } catch (_) {}
     onFinished?.call(successful);
+    final snapshot = usageSnapshot;
+    if (snapshot != null && snapshot.requestCount > 0) {
+      const engine = AiPricingEngine();
+      final tracked =
+          pipeline.usageTracker?.requests ?? const <AiTrackedRequest>[];
+      final pluginRules = AiPricingRegistry.instance.pluginRules;
+      final perRequest = requestSnapshots.isNotEmpty
+          ? requestSnapshots
+          : <AiUsageSnapshot>[snapshot];
+      final requests = <AiRequestUsage>[];
+      for (var i = 0; i < perRequest.length; i++) {
+        final requestSnapshot = perRequest[i];
+        final trackedRequest = i < tracked.length ? tracked[i] : null;
+        final breakdown = normalizeAiUsage(
+          usage: requestSnapshot,
+          details: trackedRequest?.details,
+          protocol: callContext.protocol,
+        );
+        final requestTime = trackedRequest?.sentAt ?? startedAt;
+        final rule = engine.resolveRule(
+          providerId: callContext.providerId,
+          protocol: callContext.protocol.code,
+          model: callContext.model,
+          baseUrl: callContext.url,
+          preferredRuleId: callContext.pricingRuleId,
+          pluginRules: pluginRules,
+          customPricing: callContext.pricing,
+          builtinRules: aiBuiltinPricingRules,
+        );
+        final cost = rule == null
+            ? null
+            : engine.price(
+                tokens: breakdown,
+                requestTime: requestTime,
+                rule: rule,
+              );
+        requests.add(AiRequestUsage(
+          tokens: breakdown,
+          promptTokens: requestSnapshot.promptTokens,
+          completionTokens: requestSnapshot.completionTokens,
+          totalTokens: requestSnapshot.totalTokens,
+          promptEstimated: requestSnapshot.promptEstimated,
+          completionEstimated: requestSnapshot.completionEstimated,
+          cost: cost,
+          sentAt: requestTime.millisecondsSinceEpoch,
+        ));
+      }
+      final record = AiUsageRecord.fromRequests(
+        startedAt: startedAt,
+        finishedAt: DateTime.now(),
+        requests: requests,
+        providerId: callContext.providerId,
+        providerTitle: callContext.providerTitle,
+        protocol: callContext.protocol.code,
+        model: callContext.model,
+        purpose: callContext.purpose.code,
+        success: successful && !failed && !runner.isCancelled,
+        cancelled: runner.isCancelled,
+        pricing: callContext.pricing,
+      );
+      try {
+        await (usageStore ?? AiUsageStore.instance).add(record);
+      } catch (error) {
+        AnxLog.warning('Failed to persist AI usage record: $error');
+      }
+      _maybeNotifyBudget(usageStore ?? AiUsageStore.instance);
+    }
   }
+}
+
+class _AiCallContext {
+  const _AiCallContext({
+    required this.providerId,
+    required this.providerTitle,
+    required this.protocol,
+    required this.model,
+    required this.purpose,
+    this.pricing,
+    this.url = '',
+    this.pricingRuleId,
+  });
+
+  final String providerId;
+  final String providerTitle;
+  final AiProtocol protocol;
+  final String model;
+  final AiCallPurpose purpose;
+  final AiModelPricing? pricing;
+  final String url;
+  final String? pricingRuleId;
 }
 
 String _notConfiguredMessage() {
@@ -450,6 +635,49 @@ String _notConfiguredMessage() {
   return context == null
       ? 'AI service not configured'
       : L10n.of(context).aiServiceNotConfigured;
+}
+
+String _budgetBlockedMessage(AiBudgetStatus budget) {
+  final spent = formatAiCost(budget.spent, budget.currency);
+  final limit = formatAiCost(budget.amount, budget.currency);
+  final context = navigatorKey.currentContext;
+  if (context != null) {
+    return ModuStrings.format(
+      context,
+      '本月 AI 费用已达上限（{spent} / {limit}），AI 调用已暂停。',
+      'Monthly AI budget reached ({spent} / {limit}); AI calls are paused.',
+      values: {'spent': spent, 'limit': limit},
+    );
+  }
+  return 'Monthly AI budget reached ($spent / $limit); AI calls are paused.';
+}
+
+void _maybeNotifyBudget(AiUsageStore store) {
+  try {
+    final budget = const AiBudgetService().evaluate(store: store);
+    if (!budget.reachedWarn || budget.blocked) return;
+    if (Prefs().aiBudgetWarnedMonth == budget.monthKey) return;
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    Prefs().aiBudgetWarnedMonth = budget.monthKey;
+    final percent = (budget.ratio * 100).clamp(0, 999).round();
+    messenger.showSnackBar(SnackBar(
+      content: Text(ModuStrings.format(
+        context,
+        '本月 AI 费用已用 {percent}%（{spent} / {limit}）。',
+        'Monthly AI spending reached {percent}% ({spent} / {limit}).',
+        values: {
+          'percent': percent,
+          'spent': formatAiCost(budget.spent, budget.currency),
+          'limit': formatAiCost(budget.amount, budget.currency),
+        },
+      )),
+    ));
+  } catch (_) {
+    // Budget reminders are best-effort and must not affect AI calls.
+  }
 }
 
 String _mapError(Object error) {

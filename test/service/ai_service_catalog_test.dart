@@ -8,9 +8,10 @@ void main() {
         service.identifier: service,
     };
 
-    expect(services['claude']!.defaultModel, 'claude-sonnet-4-6');
-    expect(services['deepseek']!.defaultModel, 'deepseek-v4-flash');
-    expect(services['openrouter']!.defaultModel, 'openai/gpt-4o-mini');
+    expect(services['claude']!.defaultModel, 'claude-sonnet-5-5');
+    expect(services['deepseek']!.defaultModel, 'deepseek-flash');
+    expect(services['gemini']!.defaultModel, 'gemini-4-hydrogen');
+    expect(services['openrouter']!.defaultModel, 'openai/gpt-6.2-sol');
   });
 
   test('includes a dedicated GLM provider preset', () {
@@ -21,7 +22,7 @@ void main() {
     expect(glm.title, '智谱 GLM');
     expect(glm.defaultUrl,
         'https://open.bigmodel.cn/api/paas/v4/chat/completions');
-    expect(glm.defaultModel, 'glm-5.2');
+    expect(glm.defaultModel, 'glm-5.4');
   });
 
   test('includes an AI/ML API preset on the exact API host', () {
@@ -35,7 +36,7 @@ void main() {
     expect(aimlapi.defaultUrl, 'https://api.aimlapi.com/v1/chat/completions');
     expect(Uri.parse(aimlapi.defaultUrl).host, 'api.aimlapi.com');
     expect(aimlapi.defaultApiKey, 'YOUR_API_KEY');
-    expect(aimlapi.defaultModel, 'openai/gpt-4o-mini');
+    expect(aimlapi.defaultModel, 'openai/gpt-6.2-sol');
     // Appended after existing presets: the first entry, which is the
     // fallback selection, stays unchanged.
     expect(services.first.identifier, 'openai');

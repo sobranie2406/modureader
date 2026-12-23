@@ -271,6 +271,8 @@ class AiProviders extends _$AiProviders {
       keyIndex: 0,
       enabled: true,
       reasoningEffort: AiReasoningEffort.auto,
+      pricing: null,
+      pricingRuleId: null,
       updatedAt: DateTime.now(),
     );
     // Remove legacy credentials too, so migration cannot resurrect old keys.

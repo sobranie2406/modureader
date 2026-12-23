@@ -9,6 +9,7 @@ import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/ai/ai_cache.dart';
 import 'package:modu_reader/service/ai/ai_key_rotator.dart';
 import 'package:modu_reader/service/ai/index.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
@@ -346,7 +347,9 @@ class AiRolePreprocessor {
       ];
       String? last;
       await for (final emission in aiGenerateStream(messages,
-          identifier: providerId, requestRunner: request)) {
+          identifier: providerId,
+          requestRunner: request,
+          purpose: AiCallPurpose.ttsRolePreprocess)) {
         last = emission;
       }
       if (last == null) return null;

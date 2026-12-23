@@ -1,5 +1,6 @@
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/service/ai/prompt_generate.dart';
@@ -72,6 +73,7 @@ class AiStreamState extends ConsumerState<AiStream> {
       useAgent: widget.useAgent,
       ref: ref,
       requestRunner: runner,
+      purpose: AiCallPurpose.connectionTest,
     );
     return widget.outputFilter == null
         ? result

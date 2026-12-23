@@ -165,6 +165,9 @@ class PluginInstallPreviewPage extends StatelessWidget {
         manifest.contributions.whereType<ScriptActionContribution>().toList();
     final bookActions =
         manifest.contributions.whereType<BookActionContribution>().toList();
+    final pricingRules = manifest.contributions
+        .whereType<AiPricingContribution>()
+        .fold<int>(0, (sum, contribution) => sum + contribution.rules.length);
     return [
       if (prompts > 0)
         _valueTile(context, ModuStrings.text(context, 'AI 提示词', 'AI prompts'),
@@ -209,6 +212,11 @@ class PluginInstallPreviewPage extends StatelessWidget {
                 .resolve(Localizations.localeOf(context).toLanguageTag()),
             ModuStrings.text(
                 context, '在书籍长按操作菜单中使用', 'Use from the book actions menu')),
+      if (pricingRules > 0)
+        _valueTile(
+            context,
+            ModuStrings.text(context, 'AI 计费规则', 'AI pricing rules'),
+            '$pricingRules'),
       if (manifest.settings.isNotEmpty)
         _valueTile(
             context,
@@ -223,6 +231,7 @@ class PluginInstallPreviewPage extends StatelessWidget {
           actions == 0 &&
           scripts.isEmpty &&
           bookActions.isEmpty &&
+          pricingRules == 0 &&
           skipped == 0)
         _notice(
             context,

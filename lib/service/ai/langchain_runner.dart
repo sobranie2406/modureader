@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
+import 'package:modu_reader/service/ai/ai_usage_collector.dart';
 import 'package:langchain/langchain.dart';
 
 class CancelableLangchainRunner {
@@ -20,6 +21,8 @@ class CancelableLangchainRunner {
   Stream<String> stream({
     required BaseChatModel model,
     required PromptValue prompt,
+    void Function(AiUsageSnapshot usage)? onUsage,
+    void Function(AiUsageSnapshot usage)? onRequestUsage,
   }) {
     String thinkBuffer = '';
     String answerBuffer = '';
@@ -27,9 +30,33 @@ class CancelableLangchainRunner {
     bool answerPhaseStarted = false;
     StreamSubscription<ChatResult>? subscription;
     Future<void>? cleanup;
+    final usage = AiUsageCollector();
+    final promptMessages = prompt.toChatMessages();
+    final outputBuffer = StringBuffer();
+    var requestStarted = false;
+    var usageReported = false;
+
+    void reportUsage() {
+      if (usageReported) return;
+      AiUsageSnapshot? requestSnapshot;
+      if (requestStarted) {
+        requestSnapshot = usage.finishRequest(
+          messages: promptMessages,
+          outputText: outputBuffer.toString(),
+        );
+        requestStarted = false;
+      }
+      usageReported = true;
+      final snapshot = usage.snapshot();
+      if (snapshot.requestCount > 0) {
+        if (requestSnapshot != null) onRequestUsage?.call(requestSnapshot);
+        onUsage?.call(snapshot);
+      }
+    }
 
     late StreamController<String> controller;
     Future<void> stop() => cleanup ??= () async {
+          reportUsage();
           _cancellations.remove(stop);
           await subscription?.cancel();
           await _closeModel(model);
@@ -42,11 +69,27 @@ class CancelableLangchainRunner {
           unawaited(stop());
           return;
         }
-        final source = model.stream(prompt);
+        usage.beginRequest();
+        requestStarted = true;
+        late final Stream<ChatResult> source;
+        try {
+          source = model.stream(prompt);
+        } catch (error, stackTrace) {
+          reportUsage();
+          if (!controller.isClosed) {
+            controller.addError(error, stackTrace);
+            unawaited(controller.close());
+          }
+          return;
+        }
         subscription = source.listen(
           (event) {
+            usage.observe(event.usage);
             final rawChunk = event.output.content;
             final reasoningChunk = event.output.reasoningContent;
+            outputBuffer
+              ..write(rawChunk)
+              ..write(reasoningChunk);
             if (rawChunk.isEmpty && reasoningChunk.isEmpty) {
               return;
             }
@@ -88,11 +131,15 @@ class CancelableLangchainRunner {
             }
           },
           onError: (Object error, StackTrace stackTrace) {
+            reportUsage();
             if (!controller.isClosed) {
               controller.addError(error, stackTrace);
             }
           },
-          onDone: stop,
+          onDone: () {
+            reportUsage();
+            stop();
+          },
           cancelOnError: false,
         );
       },
@@ -109,14 +156,45 @@ class CancelableLangchainRunner {
     required String input,
     ChatMessage? systemMessage,
     int maxIterations = 120,
+    void Function(AiUsageSnapshot usage)? onUsage,
+    void Function(AiUsageSnapshot usage)? onRequestUsage,
   }) {
     StreamSubscription<ChatResult>? subscription;
     Completer<void>? pendingIteration;
     var cancelled = false;
     Future<void>? cleanup;
     late StreamController<String> controller;
+    final usage = AiUsageCollector();
+    var usageReported = false;
+    var requestStarted = false;
+    List<ChatMessage> currentPromptMessages = const [];
+    List<ToolSpec> currentToolSpecs = const [];
+    String currentOutputText = '';
+
+    void finishCurrentRequest() {
+      if (!requestStarted) return;
+      requestStarted = false;
+      final requestSnapshot = usage.finishRequest(
+        messages: currentPromptMessages,
+        tools: currentToolSpecs,
+        outputText: currentOutputText,
+      );
+      if (requestSnapshot != null) onRequestUsage?.call(requestSnapshot);
+    }
+
+    void reportUsage() {
+      if (usageReported) return;
+      finishCurrentRequest();
+      usageReported = true;
+      final snapshot = usage.snapshot();
+      if (snapshot.requestCount > 0) {
+        onUsage?.call(snapshot);
+      }
+    }
+
     Future<void> stop() => cleanup ??= () async {
           cancelled = true;
+          reportUsage();
           _cancellations.remove(stop);
           if (pendingIteration?.isCompleted == false) {
             pendingIteration!.complete();
@@ -216,17 +294,25 @@ class CancelableLangchainRunner {
           final prompt = PromptValue.chat(promptMessages);
           final options = model.defaultOptions.copyWith(tools: toolSpecs);
 
+          usage.beginRequest();
+          requestStarted = true;
+          currentPromptMessages = promptMessages;
+          currentToolSpecs = toolSpecs;
+          currentOutputText = '';
+
           ChatResult? aggregated;
           final completer = Completer<void>();
           pendingIteration = completer;
           subscription = model.stream(prompt, options: options).listen(
             (chunk) {
+              usage.observe(chunk.usage);
               final normalizedChunk = _normalizeThinkChunk(chunk);
 
               aggregated = aggregated == null
                   ? normalizedChunk
                   : aggregated!.concat(normalizedChunk);
               final output = aggregated!.output;
+              currentOutputText = _outputTextOfAgentMessage(output);
               final reasoningChunk = normalizedChunk.output.reasoningContent;
 
               if (reasoningChunk.isNotEmpty) {
@@ -260,7 +346,14 @@ class CancelableLangchainRunner {
             cancelOnError: true,
           );
 
-          await completer.future;
+          try {
+            await completer.future;
+          } finally {
+            if (aggregated != null) {
+              currentOutputText = _outputTextOfAgentMessage(aggregated!.output);
+            }
+            finishCurrentRequest();
+          }
           if (cancelled) break;
 
           if (aggregated == null) {
@@ -384,6 +477,17 @@ class CancelableLangchainRunner {
       return text;
     }
     return _cleanThinkChunk(text);
+  }
+
+  String _outputTextOfAgentMessage(AIChatMessage message) {
+    final buffer = StringBuffer(message.content)
+      ..write(message.reasoningContent);
+    for (final call in message.toolCalls) {
+      buffer
+        ..write(call.name)
+        ..write(call.argumentsRaw);
+    }
+    return buffer.toString();
   }
 
   String _composeAgentPayload({

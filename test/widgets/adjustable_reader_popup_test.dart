@@ -302,6 +302,7 @@ void main() {
             find.descendant(of: switchFinder, matching: find.byType(Switch));
         expect(tester.widget<Switch>(toggle).value, false);
         await tester.ensureVisible(toggle);
+        await tester.pumpAndSettle();
         await tester.tap(toggle);
         await tester.pumpAndSettle();
         expect(Prefs().adjustableReaderPopups, true);

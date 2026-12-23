@@ -28,7 +28,7 @@ List<AiServiceOption> buildDefaultAiServices() {
             defaultUrl:
                 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
             defaultApiKey: 'YOUR_API_KEY',
-            defaultModel: 'qwen-long',
+            defaultModel: 'qwen4-max',
           )
         : AiServiceOption(
             identifier: 'openai',
@@ -36,7 +36,7 @@ List<AiServiceOption> buildDefaultAiServices() {
             logo: 'assets/images/providers/openai.png',
             defaultUrl: 'https://api.openai.com/v1/chat/completions',
             defaultApiKey: 'YOUR_API_KEY',
-            defaultModel: 'gpt-4o-mini',
+            defaultModel: 'gpt-6.2-sol',
           ),
     AiServiceOption(
       identifier: 'claude',
@@ -44,7 +44,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/claude.png',
       defaultUrl: 'https://api.anthropic.com/v1/messages',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'claude-sonnet-4-6',
+      defaultModel: 'claude-sonnet-5-5',
     ),
     AiServiceOption(
       identifier: 'gemini',
@@ -52,7 +52,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/gemini.png',
       defaultUrl: 'https://generativelanguage.googleapis.com',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'gemini-2.5-flash',
+      defaultModel: 'gemini-4-hydrogen',
     ),
     AiServiceOption(
       identifier: 'deepseek',
@@ -60,7 +60,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/deepseek.png',
       defaultUrl: 'https://api.deepseek.com/v1/chat/completions',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'deepseek-v4-flash',
+      defaultModel: 'deepseek-flash',
     ),
     AiServiceOption(
       identifier: 'glm',
@@ -68,7 +68,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/glm.png',
       defaultUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'glm-5.2',
+      defaultModel: 'glm-5.4',
     ),
     AiServiceOption(
       identifier: 'openrouter',
@@ -76,7 +76,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/openrouter.png',
       defaultUrl: 'https://openrouter.ai/api/v1/chat/completions',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'openai/gpt-4o-mini',
+      defaultModel: 'openai/gpt-6.2-sol',
     ),
     AiServiceOption(
       identifier: 'aimlapi',
@@ -84,7 +84,7 @@ List<AiServiceOption> buildDefaultAiServices() {
       logo: 'assets/images/providers/aimlapi.png',
       defaultUrl: 'https://api.aimlapi.com/v1/chat/completions',
       defaultApiKey: 'YOUR_API_KEY',
-      defaultModel: 'openai/gpt-4o-mini',
+      defaultModel: 'openai/gpt-6.2-sol',
     ),
   ];
 }
