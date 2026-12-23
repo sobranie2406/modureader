@@ -4,6 +4,7 @@ import 'package:modu_reader/providers/tts_providers.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
+import 'package:modu_reader/service/tts/models/tts_voice.dart';
 import 'package:modu_reader/widgets/settings/tts_role_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,9 +19,9 @@ void main() {
     await L10n.delegate.load(const Locale('en'));
   });
 
-  Widget app(String locale, {int? bookId}) {
+  Widget app(String locale, {int? bookId, List<TtsVoice> voices = const []}) {
     final container = ProviderContainer(overrides: [
-      ttsVoicesProvider.overrideWith((ref) async => const []),
+      ttsVoicesProvider.overrideWith((ref) async => voices),
     ]);
     addTearDown(container.dispose);
     return UncontrolledProviderScope(
@@ -38,7 +39,7 @@ void main() {
   }
 
   for (final locale in ['zh', 'en']) {
-    testWidgets('$locale: the system engine keeps the switch off',
+    testWidgets('$locale: the system engine can enable multi-speaker narration',
         (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
@@ -51,8 +52,20 @@ void main() {
       await tester.ensureVisible(toggle);
       expect(toggle, findsOneWidget);
       expect(tester.takeException(), isNull);
-      // Voices are only offered once an online service can switch voices.
-      expect(find.byKey(const ValueKey('tts-role-dialogue')), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(Prefs().ttsRoleConfig.enabled, isTrue);
+      // System TTS exposes the same voice/rate/AI preprocessing controls.
+      for (final key in [
+        'tts-role-narration',
+        'tts-role-dialogue',
+        'tts-role-narration-rate',
+        'tts-role-dialogue-rate',
+        'tts-role-ai-preprocess',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
     });
   }
 
@@ -74,8 +87,149 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the switch follows a service change without leaving the page',
+  testWidgets(
+      'saved system role voices show readable names before opening a picker',
       (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const voices = [
+      TtsVoice(
+        shortName: 'system:["Microsoft Yaoyao","zh-cn"]',
+        name: 'Microsoft Yaoyao',
+        locale: 'zh-CN',
+      ),
+      TtsVoice(
+        shortName: 'system:["Microsoft Kangkang","zh-cn"]',
+        name: 'Microsoft Kangkang',
+        locale: 'zh-CN',
+      ),
+    ];
+    Prefs().ttsService = 'system';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(
+      enabled: true,
+      narrationVoice: 'system:["Microsoft Yaoyao","zh-cn"]',
+      dialogueVoice: 'system:["Microsoft Kangkang","zh-cn"]',
+    ));
+    await tester.pumpWidget(app('zh', voices: voices));
+    await tester.pumpAndSettle();
+
+    // The picker was never opened: names come from the preloaded list.
+    expect(find.text('Microsoft Yaoyao'), findsOneWidget);
+    expect(find.text('Microsoft Kangkang'), findsOneWidget);
+    expect(find.textContaining('system:'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'saved system role voices stay readable when the voice list is empty',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Prefs().ttsService = 'system';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(
+      enabled: true,
+      narrationVoice: 'system:["Microsoft Yaoyao","zh-cn"]',
+      dialogueVoice: 'system:["Microsoft Kangkang","zh-cn"]',
+    ));
+    await tester.pumpWidget(app('zh'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Microsoft Yaoyao'), findsOneWidget);
+    expect(find.text('Microsoft Kangkang'), findsOneWidget);
+    expect(find.textContaining('system:'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'enabling the role switch resolves saved system voices without a picker',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const voices = [
+      TtsVoice(
+        shortName: 'system:["Microsoft Yaoyao","zh-cn"]',
+        name: 'Microsoft Yaoyao',
+        locale: 'zh-CN',
+      ),
+      TtsVoice(
+        shortName: 'system:["Microsoft Kangkang","zh-cn"]',
+        name: 'Microsoft Kangkang',
+        locale: 'zh-CN',
+      ),
+    ];
+    Prefs().ttsService = 'system';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(
+      enabled: false,
+      narrationVoice: 'system:["Microsoft Yaoyao","zh-cn"]',
+      dialogueVoice: 'system:["Microsoft Kangkang","zh-cn"]',
+    ));
+    await tester.pumpWidget(app('zh', voices: voices));
+    await tester.pumpAndSettle();
+    // Disabled: the tiles are hidden and no name lookup is needed.
+    expect(find.byKey(const ValueKey('tts-role-narration')), findsNothing);
+
+    final toggle = find.byKey(const ValueKey('tts-role-enabled'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(Prefs().ttsRoleConfig.enabled, isTrue);
+    expect(find.text('Microsoft Yaoyao'), findsOneWidget);
+    expect(find.text('Microsoft Kangkang'), findsOneWidget);
+    expect(find.textContaining('system:'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the system engine can pick installed narration and dialogue voices',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const voices = [
+      TtsVoice(
+        shortName: 'system:["Microsoft Yaoyao","zh-cn"]',
+        name: 'Microsoft Yaoyao',
+        locale: 'zh-CN',
+      ),
+      TtsVoice(
+        shortName: 'system:["Microsoft Kangkang","zh-cn"]',
+        name: 'Microsoft Kangkang',
+        locale: 'zh-CN',
+      ),
+    ];
+    Prefs().ttsService = 'system';
+    await Prefs().saveTtsRoleConfig(const TtsRoleConfig(enabled: true));
+    await tester.pumpWidget(app('zh', voices: voices));
+    await tester.pumpAndSettle();
+
+    final narration = find.byKey(const ValueKey('tts-role-narration'));
+    await tester.ensureVisible(narration);
+    await tester.tap(narration);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Microsoft Yaoyao'));
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.narrationVoice, voices[0].shortName);
+
+    final dialogue = find.byKey(const ValueKey('tts-role-dialogue'));
+    await tester.ensureVisible(dialogue);
+    await tester.tap(dialogue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Microsoft Kangkang'));
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.dialogueVoice, voices[1].shortName);
+    expect(find.text('Microsoft Yaoyao'), findsWidgets);
+    expect(find.text('Microsoft Kangkang'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each service owns its role switch state', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -86,15 +240,18 @@ void main() {
 
     final toggle = find.byKey(const ValueKey('tts-role-enabled'));
     await tester.ensureVisible(toggle);
-    // Disabled engine: tapping must not enable the feature.
-    await tester.tap(toggle, warnIfMissed: false);
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(Prefs().ttsRoleConfig.enabled, isFalse);
+    expect(Prefs().ttsRoleConfig.enabled, isTrue);
 
-    // Switching to an online engine must re-enable it right away.
+    // Switching to an online engine must show that engine's own config.
     Prefs().ttsService = 'edge';
     await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.enabled, isFalse);
     await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(Prefs().ttsRoleConfig.enabled, isTrue);
+    Prefs().ttsService = 'system';
     await tester.pumpAndSettle();
     expect(Prefs().ttsRoleConfig.enabled, isTrue);
     expect(tester.takeException(), isNull);

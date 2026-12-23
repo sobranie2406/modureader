@@ -34,6 +34,14 @@ class SapiSpeech {
 
   void SetVolume(double value) { winrt::check_hresult(voice_->SetVolume(static_cast<USHORT>(std::lround(value * 100)))); }
   void SetRate(double value) { winrt::check_hresult(voice_->SetRate(static_cast<LONG>(modu_tts::SapiRate(value)))); }
+  // Recreate the voice so SAPI picks the system default voice token again,
+  // keeping the current volume and reader rate for the next utterance.
+  void ClearVoice(double volume, double rate) {
+    voice_.Reset();
+    paused_ = false;
+    stream_ = 0;
+    Ensure(volume, rate);
+  }
   void Pause() { if (!paused_) { winrt::check_hresult(voice_->Pause()); paused_ = true; } }
   void Resume() { if (paused_) { winrt::check_hresult(voice_->Resume()); paused_ = false; } }
 

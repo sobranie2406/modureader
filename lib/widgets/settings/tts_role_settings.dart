@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
@@ -5,6 +7,7 @@ import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/providers/tts_providers.dart';
 import 'package:modu_reader/service/tts/models/tts_voice.dart';
+import 'package:modu_reader/service/tts/system_voice_identity.dart';
 import 'package:modu_reader/service/tts/tts_handler.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
@@ -15,10 +18,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Narration/dialogue voices, plus an optional per-book override.
 ///
-/// Splitting a passage into two voices doubles the number of synthesis
-/// requests for dialogue-heavy books, so the switch is off by default and the
-/// whole section stays hidden for the system engine, which cannot reliably
-/// switch voices per sentence on every platform.
+/// Splitting a passage into two voices can increase the number of synthesis
+/// requests for dialogue-heavy books, so the switch is off by default. The
+/// same section serves online and system engines: for the system engine the
+/// voices come from the installed system voices and are switched per run.
 class TtsRoleSettingsSection extends ConsumerStatefulWidget {
   const TtsRoleSettingsSection({super.key, this.bookId});
 
@@ -36,6 +39,11 @@ class _TtsRoleSettingsSectionState
   List<TtsVoice>? _voices;
   String? _voicesService;
   bool _loadingVoices = false;
+
+  /// Service for which the section already tried to load voice names on its
+  /// own. Prevents a failing voice provider from being retried on every
+  /// rebuild; opening a picker still retries on demand.
+  String? _autoLoadService;
   late final TextEditingController _maxCharsController =
       TextEditingController(text: '${_config.aiPreprocessMaxChars}');
 
@@ -59,8 +67,6 @@ class _TtsRoleSettingsSectionState
     _maxCharsController.dispose();
     super.dispose();
   }
-
-  bool get _systemEngine => Prefs().ttsService == 'system';
 
   int? get _bookId => widget.bookId ?? TtsHandler().playingBookId;
 
@@ -91,9 +97,40 @@ class _TtsRoleSettingsSectionState
   String _voiceName(String shortName) {
     if (shortName.isEmpty) return '';
     for (final voice in _voices ?? const <TtsVoice>[]) {
-      if (voice.shortName == shortName) return voice.name;
+      if (voice.shortName == shortName && voice.name.isNotEmpty) {
+        return voice.name;
+      }
     }
-    return shortName;
+    // The voice list is loaded on demand; before that happens (or when it
+    // cannot be loaded) a saved system voice would otherwise show its encoded
+    // ID, e.g. `system:["Microsoft Yaoyao","zh-cn"]`.
+    return systemVoiceDisplayName(shortName) ?? shortName;
+  }
+
+  /// Starts loading the provider's voice list when a saved role voice is on
+  /// screen, so tiles show friendly names without opening a picker first.
+  void _autoLoadVoiceNames(bool enabled, TtsRoleConfig config) {
+    if (!enabled) return;
+    var hasSavedVoice =
+        config.narrationVoice.isNotEmpty || config.dialogueVoice.isNotEmpty;
+    if (!hasSavedVoice) {
+      final bookId = _bookId;
+      hasSavedVoice =
+          bookId != null && !Prefs().ttsRoleBookOverride(bookId).isEmpty;
+    }
+    if (!hasSavedVoice) return;
+    final service = Prefs().ttsService;
+    if (_loadingVoices ||
+        _autoLoadService == service ||
+        (_voices != null && _voicesService == service)) {
+      return;
+    }
+    _autoLoadService = service;
+    // Deferred out of build: _loadVoices updates state.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || Prefs().ttsService != service) return;
+      unawaited(_loadVoices());
+    });
   }
 
   Future<void> _save(TtsRoleConfig config) async {
@@ -409,7 +446,8 @@ class _TtsRoleSettingsSectionState
 
   Widget _buildBody(BuildContext context) {
     final config = _config;
-    final enabled = config.enabled && !_systemEngine;
+    final enabled = config.enabled;
+    _autoLoadVoiceNames(enabled, config);
     final dialogueValue = config.dialogueVoice.isEmpty
         ? ModuStrings.text(context, '跟随旁白', 'Follow narration')
         : _voiceName(config.dialogueVoice);
@@ -429,13 +467,10 @@ class _TtsRoleSettingsSectionState
                 leading: const Icon(Icons.record_voice_over_outlined),
                 title: Text(ModuStrings.text(
                     context, '旁白与对话分音色', 'Separate narration and dialogue')),
-                description: Text(_systemEngine
-                    ? ModuStrings.text(context, '请先选择在线朗读服务。',
-                        'Choose an online speech service first.')
-                    : ModuStrings.text(context, "引号内使用对话音色，其余使用旁白音色。",
-                        "Use the dialogue voice inside quotation marks and the narrator voice elsewhere.")),
+                description: Text(ModuStrings.text(context,
+                    "引号内使用对话音色，其余使用旁白音色。",
+                    "Use the dialogue voice inside quotation marks and the narrator voice elsewhere.")),
                 initialValue: enabled,
-                enabled: !_systemEngine,
                 onToggle: (value) async {
                   await _save(config.copyWith(enabled: value));
                 },
