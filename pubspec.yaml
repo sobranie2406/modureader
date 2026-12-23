@@ -2,7 +2,7 @@ name: modu_reader
 description: "Modu: an open-source AI reader derived from Anx Reader and ReadAny."
 publish_to: 'none'
 
-version: 1.3.16+10207
+version: 1.3.17-beta.5+10212
 
 environment:
   sdk: '>=3.5.2 <4.0.0'
