@@ -15,3 +15,6 @@ test/fixtures/plugins/web-clipper-1.1.0/THIRD_PARTY_NOTICES.md -whitespace
 
 test/fixtures/plugins/web-clipper-1.1.1/extract.js -whitespace linguist-generated=true
 test/fixtures/plugins/web-clipper-1.1.1/THIRD_PARTY_NOTICES.md -whitespace
+
+# Patch context must preserve the pinned WebView sources verbatim.
+linux/wpe-rendering.patch text eol=lf -whitespace

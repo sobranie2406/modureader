@@ -1,4 +1,5 @@
 """Open synthetic EPUB and PDF books in the AppImage and check the visible page."""
+import argparse
 from contextlib import contextmanager
 import hashlib
 import os
@@ -88,7 +89,10 @@ def framebuffer_details(framebuffer):
 def visible_marker(framebuffer, color):
     if not framebuffer.exists():
         return False
-    frame = framebuffer.read_bytes()
+    return marker_in_frame(framebuffer.read_bytes(), color)
+
+
+def marker_in_frame(frame, color):
     if len(frame) < XWD_HEADER.size:
         return False
     header = XWD_HEADER.unpack_from(frame)
@@ -158,14 +162,30 @@ def launch(appimage, args, log, env):
                 process.wait()
 
 
-def verify(appimage, work, framebuffer):
+def verify(appimage, work, framebuffer, rendering="software"):
     env = os.environ | {
         'APPIMAGE_EXTRACT_AND_RUN': '1',
         'GDK_BACKEND': 'x11',
         'GSETTINGS_BACKEND': 'memory',
-        'LIBGL_ALWAYS_SOFTWARE': '1',
         'HOME': str(work),
     }
+    env.pop('MODU_VERIFY_DMABUF', None)
+    env.pop('LIBGL_ALWAYS_SOFTWARE', None)
+    env.pop('FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL', None)
+    if rendering == 'software':
+        env['LIBGL_ALWAYS_SOFTWARE'] = '1'
+    elif rendering == 'pixel':
+        env['FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL'] = '1'
+    elif rendering == 'dmabuf':
+        env['MODU_VERIFY_DMABUF'] = '1'
+
+    def rendered(color):
+        if framebuffer is None:
+            # On an actual X11 desktop, read the root window in memory without writing a screenshot.
+            frame = subprocess.check_output(['xwd', '-root', '-silent'])
+            return marker_in_frame(frame, color)
+        return visible_marker(framebuffer, color)
+
     for name in ('CACHE', 'CONFIG', 'DATA', 'RUNTIME'):
         directory = work / name.lower()
         directory.mkdir(mode=0o700)
@@ -183,19 +203,34 @@ def verify(appimage, work, framebuffer):
             'v': '1', 'md5': digest, 'title': '', 'author': '',
             'created': '2026-01-01T00:00:00Z', 'cfi': 'epubcfi(/6/2)',
         })
-        with launch(appimage, [link], work / (path.name + '.log'), env) as process:
-            wait_for_app(process, lambda: visible_marker(framebuffer, marker),
-                         f'{path.suffix[1:].upper()} page rendering',
-                         lambda: framebuffer_details(framebuffer))
+        log = work / (path.name + '.log')
+        with launch(appimage, [link], log, env) as process:
+            wait_for_app(process, lambda: rendered(marker),
+                         f'{path.suffix[1:].upper()} page rendering ({rendering})',
+                         (lambda: framebuffer_details(framebuffer)) if framebuffer else None)
+            if rendering == 'dmabuf':
+                output = log.read_text(errors='replace')
+                if ('Modu WebView: DMA-BUF bound on Flutter display' not in output or
+                        'DMA-BUF import or binding failed' in output):
+                    raise RuntimeError(f'{path.name} did not stay on the DMA-BUF path')
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('appimage', type=Path)
+    capture = parser.add_mutually_exclusive_group(required=True)
+    capture.add_argument('framebuffer', nargs='?', type=Path, help='Xvfb_screen0 file')
+    capture.add_argument('--live-x11', action='store_true',
+                         help='Read the screen with xwd on an isolated X11 desktop')
+    parser.add_argument('--rendering', choices=['software', 'auto', 'pixel', 'dmabuf'],
+                        default='software', help='dmabuf requires successful EGL texture binding')
+    args = parser.parse_args()
     if sys.platform != 'linux' or os.geteuid() == 0:
         raise RuntimeError('Run this smoke test on Linux as a regular user inside an X11 session')
     with tempfile.TemporaryDirectory(prefix='modu-appimage-test-') as tmp:
         work = Path(tmp)
         try:
-            verify(Path(sys.argv[1]).resolve(strict=True), work, Path(sys.argv[2]))
+            verify(args.appimage.resolve(strict=True), work, args.framebuffer, args.rendering)
         except Exception:
             for log in sorted(work.rglob('*.log')):
                 print(f'\n--- {log.name} ---\n{log.read_text(errors="replace")[-12_000:]}',

@@ -488,9 +488,12 @@ jobs:
               cd /home/smoke
               install -m 755 /packages/*.AppImage ./Modu.AppImage
               framebuffer_dir=$(runuser -u smoke -- mktemp -d)
-              runuser -u smoke -- dbus-run-session -- xvfb-run -a \
-                -s "-screen 0 1280x800x24 -noreset -fbdir $framebuffer_dir" \
-                python3 /verify_linux_appimage.py ./Modu.AppImage "$framebuffer_dir/Xvfb_screen0"
+              # Xvfb has no physical GPU. Cover default selection and explicit pixel delivery.
+              for mode in software auto pixel; do
+                runuser -u smoke -- dbus-run-session -- xvfb-run -a \
+                  -s "-screen 0 1280x800x24 -noreset -fbdir $framebuffer_dir" \
+                  python3 /verify_linux_appimage.py ./Modu.AppImage "$framebuffer_dir/Xvfb_screen0" --rendering "$mode"
+              done
             '
 
   android:

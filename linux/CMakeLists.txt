@@ -114,6 +114,8 @@ set(ONNXRUNTIME_LIBRARY "${MODU_ORT_LINK_DIR}/libonnxruntime.so.1" CACHE FILEPAT
 set(ONNXRUNTIME_INCLUDE_DIR "${modu_ort_SOURCE_DIR}/build/native/include" CACHE PATH "ONNX Runtime headers" FORCE)
 include(flutter/generated_plugins.cmake)
 if(TARGET flutter_inappwebview_linux_plugin)
+  include(wpe_rendering.cmake)
+  modu_fix_wpe_rendering(flutter_inappwebview_linux_plugin)
   # The plugin references a newer optional API absent in Debian's WPE 2.48.
   target_compile_options(flutter_inappwebview_linux_plugin PRIVATE
     "-include" "${CMAKE_CURRENT_SOURCE_DIR}/wpe_compat.h")
