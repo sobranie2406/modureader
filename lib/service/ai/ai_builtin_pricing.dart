@@ -73,16 +73,29 @@ const List<AiTimeRule> _deepseekPeakRules = [
   ),
 ];
 
-/// Bailian's DeepSeek V4.1 Flash is billed by its own daily peak window:
-/// 08:00-22:00 Beijing time (14 hours, no holiday exceptions). The base table
-/// is the off-peak price (22:00-08:00).
-const List<AiTimeRule> _bailianFlashPeakRules = [
+/// Bailian's DeepSeek peak window. Since 2026-12-18 Bailian aligned its
+/// busy hours with the original provider: Beijing working days 09:00-12:00
+/// and 14:00-18:00. Every other hour (weekends, make-up working weekends,
+/// public holidays and the rest of the day) is off-peak. Prices did not
+/// change with the adjustment.
+const List<AiTimeRule> _bailianPeakRules = [
   AiTimeRule(
-    name: 'Bailian peak 08:00-22:00',
+    name: 'Bailian peak 09:00-12:00',
     utcOffsetMinutes: 480,
-    startMinute: 480,
-    endMinute: 1320,
+    daysOfWeek: {1, 2, 3, 4, 5},
+    startMinute: 540,
+    endMinute: 720,
     multiplier: 2.0,
+    holidays: _cnHolidays2027,
+  ),
+  AiTimeRule(
+    name: 'Bailian peak 14:00-18:00',
+    utcOffsetMinutes: 480,
+    daysOfWeek: {1, 2, 3, 4, 5},
+    startMinute: 840,
+    endMinute: 1080,
+    multiplier: 2.0,
+    holidays: _cnHolidays2027,
   ),
 ];
 
@@ -137,9 +150,6 @@ const List<AiPricingRule> aiBuiltinPricingRules = [
         'output CNY per million), excluding 2027 mainland China public holidays.',
   ),
 
-  // Alibaba Cloud Bailian hosts the same DeepSeek model ids with different
-  // prices and time windows. Host-scoped rules win over the model-only rules
-  // above because the channel is more specific.
   AiPricingRule(
     id: 'builtin:bailian-deepseek-v4.1-flash',
     name: 'Bailian DeepSeek V4.1 Flash',
@@ -153,15 +163,15 @@ const List<AiPricingRule> aiBuiltinPricingRules = [
       cacheReadPerMillion: 0.02,
       outputPerMillion: 4.0,
     ),
-    timeRules: _bailianFlashPeakRules,
+    timeRules: _bailianPeakRules,
     sourceUrl: _qwenPricing,
-    checkedAt: '2026-12-22',
+    checkedAt: '2026-12-23',
     notes:
-        'Bailian Beijing price: off-peak (Beijing 22:00-08:00) input 1, cache '
-        'hit 0.02, output 4 CNY per million; peak (Beijing 08:00-22:00 every '
-        'day, including holidays) is 2x: 2 / 0.04 / 8. The 08:00-22:00 daily '
-        'window differs from the DeepSeek official weekday 09:00-12:00 and '
-        '14:00-18:00 schedule.',
+        'Bailian Beijing price: off-peak input 1, cache hit 0.02, output 4 CNY '
+        'per million; peak is 2x: 2 / 0.04 / 8. Since 2026-12-18 Bailian '
+        'charges the peak rate only on Beijing working days 09:00-12:00 and '
+        '14:00-18:00 (excluding 2027 mainland China public holidays); '
+        'weekends, make-up working weekends and all other hours are off-peak.',
   ),
   AiPricingRule(
     id: 'builtin:bailian-deepseek-v4-pro',
@@ -178,12 +188,13 @@ const List<AiPricingRule> aiBuiltinPricingRules = [
     ),
     timeRules: _deepseekPeakRules,
     sourceUrl: _qwenPricing,
-    checkedAt: '2026-12-22',
+    checkedAt: '2026-12-23',
     notes:
         'Bailian Beijing price: off-peak input 4.5, cache hit 0.45, output 13.5 '
         'CNY per million; peak (Beijing weekdays 09:00-12:00 and 14:00-18:00, '
         'excluding 2027 mainland China public holidays) is 2x: 9 / 0.9 / 27. '
-        'The cache-hit price is 3x the official DeepSeek API cache-hit price.',
+        'Weekends and make-up working weekends are off-peak. The cache-hit '
+        'price is 3x the official DeepSeek API cache-hit price.',
   ),
 
   // Anthropic Claude (USD; output price includes thinking tokens).

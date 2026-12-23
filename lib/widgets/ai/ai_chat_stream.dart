@@ -18,6 +18,7 @@ import 'package:modu_reader/enums/hint_key.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
+import 'package:modu_reader/widgets/ai/ai_budget_progress_bar.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
@@ -1604,6 +1605,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
               final compact = viewport.maxHeight < 240;
               return Column(
                 children: [
+                  if (!compact) const AiBudgetProgressBar(),
                   Expanded(
                     child: LayoutBuilder(
                         builder: (context, constraints) => Column(

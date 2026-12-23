@@ -243,11 +243,13 @@ Notes:
 - **Alibaba Cloud Bailian** rules are scoped to the endpoint hosts
   `dashscope.aliyuncs.com` and `dashscope-intl.aliyuncs.com`, so they win over
   the model-only DeepSeek rules when the provider URL points at Bailian.
-  Bailian DeepSeek V4.1 Flash is billed off-peak (Beijing 22:00–08:00) at
-  1 / 0.02 / 4 CNY and has a **daily** peak 08:00–22:00 (no holiday exception)
-  at 2× (2 / 0.04 / 8). Bailian DeepSeek V4 Pro is 4.5 / 0.45 / 13.5 off-peak
-  and 2× at weekday peaks (Beijing 09:00–12:00, 14:00–18:00, excluding 2027
-  holidays); its cache-hit price is 3× DeepSeek's official cache-hit price.
+  Since 2026-12-18 Bailian aligned its peak window with the original
+  provider: the busy rate applies on Beijing working days 09:00–12:00 and
+  14:00–18:00 only; weekends, make-up working weekends, public holidays and
+  all other hours are off-peak. Prices did not change. Bailian DeepSeek V4.1
+  Flash is 1 / 0.02 / 4 CNY off-peak and 2 / 0.04 / 8 at peak; Bailian DeepSeek
+  V4 Pro is 4.5 / 0.45 / 13.5 off-peak and 9 / 0.9 / 27 at peak; its cache-hit
+  price is 3× DeepSeek's official cache-hit price.
 - **Claude Haiku 5.5** uses a `wholeRequest` tier with threshold 100,001:
   prompts over 100,000 input tokens are billed for the whole request at 5×
   the short rate.
@@ -347,10 +349,9 @@ used for the old-style detail lines.
 - Only cache **token** prices are modelled. Batch discounts, service tiers,
   per-hour cache storage fees, taxes, exchange rates and provider-credit
   currencies (for example OpenRouter credits) are not modelled.
-- Built-in time rules cover DeepSeek's 2027 peak schedule and the Bailian
-  DeepSeek rules above; holiday calendars for 2026 and later years are not
-  included, and Bailian's V4.1 Flash daily peak window has no holiday
-  exceptions.
+- Built-in time rules cover DeepSeek's 2027 peak schedule and the aligned
+  Bailian DeepSeek window above; holiday calendars for 2026 and later years
+  are not included.
 - The monthly budget is a local client-side guard: it only sees calls made
   through `aiGenerateStream` in this app, counts only the selected currency and
   priced calls, may be exceeded slightly by concurrent in-flight requests, and

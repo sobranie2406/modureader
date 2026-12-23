@@ -314,8 +314,7 @@ void main() {
       expect(at(DateTime.utc(2026, 12, 22, 7)).total, closeTo(10.04, 1e-9));
     });
 
-    test('Bailian DeepSeek Flash uses its own daily 08:00-22:00 peak window',
-        () {
+    test('Bailian DeepSeek Flash uses the aligned weekday peak window', () {
       final rule = _builtin('builtin:bailian-deepseek-v4.1-flash');
       AiRequestCost at(DateTime utc) => engine.price(
             tokens: _tokens(
@@ -323,7 +322,7 @@ void main() {
             requestTime: utc,
             rule: rule,
           )!;
-      // Beijing 10:00 on a weekday: Bailian's daily peak, 2x.
+      // Beijing 10:00 on a weekday: Bailian's peak window, 2x.
       var cost = at(DateTime.utc(2026, 12, 22, 2));
       expect(cost.total, closeTo(2 + 0.04 + 8, 1e-9));
       expect(cost.multiplier, 2.0);
@@ -331,9 +330,13 @@ void main() {
       cost = at(DateTime.utc(2026, 12, 22, 15));
       expect(cost.total, closeTo(1 + 0.02 + 4, 1e-9));
       expect(cost.timeLabel, isNull);
-      // Weekends and holidays have no exception in the Bailian Flash window.
-      expect(at(DateTime.utc(2026, 12, 26, 2)).total, closeTo(10.04, 1e-9));
-      expect(at(DateTime.utc(2027, 10, 1, 2)).total, closeTo(10.04, 1e-9));
+      // Beijing 13:00 (lunch) is off-peak since 2026-12-18.
+      expect(at(DateTime.utc(2026, 12, 22, 5)).total, closeTo(5.02, 1e-9));
+      // Weekends and public holidays are off-peak.
+      expect(at(DateTime.utc(2026, 12, 26, 2)).total, closeTo(5.02, 1e-9));
+      expect(at(DateTime.utc(2027, 10, 1, 2)).total, closeTo(5.02, 1e-9));
+      // The afternoon window is still busy.
+      expect(at(DateTime.utc(2026, 12, 22, 7)).total, closeTo(10.04, 1e-9));
     });
 
     test('Bailian DeepSeek V4 Pro bills cache hits at its own rate', () {
