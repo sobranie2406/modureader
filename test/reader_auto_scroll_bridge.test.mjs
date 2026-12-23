@@ -24,15 +24,18 @@ test('switching e-ink mode stops the old driver before layout changes', () => {
   const events = [];
   const context = { window: {}, style: { eInkMode: false, fontSize: 20 },
     console: { log() {} },
+    footnoteBackdrop: { hidden: true },
+    closeFootnote: () => events.push('close'),
     autoScroll: { stop: reason => events.push(`stop:${reason}`), refresh: () => events.push('refresh') },
     setStyle: () => events.push('layout'), changeCodeHighlightTheme() {} };
   runInNewContext(source, context);
   context.window.changeStyle({ eInkMode: true });
   assert.deepEqual(events, ['stop:mode', 'layout', 'refresh']);
   events.length = 0;
+  context.footnoteBackdrop.hidden = false;
   context.window.changeStyle({ fontSize: 24 });
   assert.deepEqual(events, ['layout', 'refresh']);
   events.length = 0;
   context.window.changeStyle({ eInkMode: false });
-  assert.deepEqual(events, ['stop:mode', 'layout', 'refresh']);
+  assert.deepEqual(events, ['stop:mode', 'close', 'layout', 'refresh']);
 });
