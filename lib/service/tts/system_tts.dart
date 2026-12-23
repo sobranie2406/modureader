@@ -13,7 +13,8 @@ import 'package:modu_reader/service/tts/system_voice_identity.dart';
 import 'package:modu_reader/service/tts/system_tts_support.dart';
 import 'package:modu_reader/service/tts/tts_role_plan.dart';
 import 'package:modu_reader/utils/log/common.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, visibleForTesting, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -53,11 +54,6 @@ class SystemTts extends BaseTts {
   Future<Map<String, TtsSpeakerRole>?> Function(
       TtsRoleConfig config, String paragraph)? aiRoleOverride;
 
-  /// Test seam: replaces the reader look-ahead used to label upcoming text.
-  @visibleForTesting
-  Future<List<TtsSentence>> Function(int count, bool includeCurrent)?
-      collectOverride;
-
   static const double _minRate = 0.1;
   static const double _maxRate = 4.0;
 
@@ -67,10 +63,7 @@ class SystemTts extends BaseTts {
   final Map<String, TtsSpeakerRole> _aiRoles = {};
   final List<String> _aiContext = [];
 
-  /// Canonical id of the voice last selected through setVoice. Null means the
-  /// native engine still speaks with its own untouched default.
-  String? _appliedVoice;
-  String? _defaultVoiceId;
+  bool _hasExplicitVoice = false;
   int _generation = 0;
   Future<void>? _running;
   Future<dynamic>? _pendingAdvance;
@@ -256,123 +249,66 @@ class SystemTts extends BaseTts {
     }
   }
 
-  /// Apply the voice by shortName. Returns whether a matching installed voice
-  /// was selected on this device.
-  Future<bool> _applyVoice(String? voiceShortName) async {
-    if (voiceShortName == null || voiceShortName.isEmpty) {
-      return false;
-    }
-
+  Future<List> _installedVoices() async {
     try {
-      // Get all voices to find the matching one
       final voices = await flutterTts.getVoices;
-      if (voices is List) {
-        final map = findSystemVoice(voices, voiceShortName);
-        if (map != null) {
-          // flutter_tts setVoice expects a Map with 'name' and 'locale'
-          final selected = await flutterTts.setVoice({
-            'name': map['name'],
-            'locale': map['locale'],
-          });
-          if (selected == 0) return false;
-          _appliedVoice = systemVoiceId(map);
-          if (Prefs().getTtsVoiceModel('system') == voiceShortName &&
-              voiceShortName != systemVoiceId(map)) {
-            Prefs().setTtsVoiceModel('system', systemVoiceId(map));
-          }
-          return true;
-        }
-      }
-    } catch (e) {
-      // Fallback: try to set voice directly (some platforms support this)
-      // Ignore errors if voice not found
-    }
-    return false;
-  }
-
-  /// Applies one run's resolved voice. An empty voice keeps the native default;
-  /// a voice that is not installed falls back to the selected voice and then
-  /// to the platform default instead of silently carrying the previous role's
-  /// voice into this run.
-  Future<void> _applyRunVoice(TtsSentence run) async {
-    final selected = Prefs().getTtsVoiceModel('system');
-    var voice = (run.voice ?? '').trim();
-    if (voice.isEmpty) voice = selected;
-    if (voice.isNotEmpty) {
-      if (await _applyVoice(voice)) return;
-      if (selected.isNotEmpty &&
-          selected != voice &&
-          await _applyVoice(selected)) {
-        return;
-      }
-    }
-    await _restoreDefaultVoice();
-  }
-
-  /// Returns to the engine default after a role voice was explicitly selected.
-  /// Android/iOS and the bundled Windows adapter implement clearVoice; for a
-  /// platform that does not (macOS in the pinned flutter_tts), a concrete
-  /// installed default-language voice is resolved once and reused.
-  Future<void> _restoreDefaultVoice() async {
-    if (_appliedVoice == null || _appliedVoice!.isEmpty) return;
-    final concrete = _defaultVoiceId;
-    if (concrete != null &&
-        concrete.isNotEmpty &&
-        await _applyVoice(concrete)) {
-      return;
-    }
-    try {
-      await flutterTts.clearVoice();
-      _appliedVoice = '';
-      return;
+      if (voices is List) return voices;
     } catch (_) {
-      // Fall through to a concrete voice when clearVoice is unavailable.
+      // A transient lookup failure should not interrupt narration.
     }
-    final fallback = await _concreteDefaultVoice();
-    if (fallback == null) return;
+    return const [];
+  }
+
+  Future<bool> _applyVoice(String id, List voices) async {
+    if (id.isEmpty) return false;
+    final voice = findSystemVoice(voices, id);
+    if (voice == null) return false;
     try {
       final selected = await flutterTts.setVoice({
-        'name': fallback['name'],
-        'locale': fallback['locale'],
+        'name': voice['name'],
+        'locale': voice['locale'],
       });
-      if (selected != 0) {
-        _defaultVoiceId = systemVoiceId(fallback);
-        _appliedVoice = _defaultVoiceId;
+      if (selected == 0) return false;
+      _hasExplicitVoice = true;
+      final canonical = systemVoiceId(voice);
+      if (id != canonical && Prefs().getTtsVoiceModel('system') == id) {
+        Prefs().setTtsVoiceModel('system', canonical);
       }
+      return true;
     } catch (_) {
-      // Leave the previous voice in place if even the default cannot be set.
+      return false;
     }
   }
 
-  Future<Map<dynamic, dynamic>?> _concreteDefaultVoice() async {
-    try {
-      final voices = await flutterTts.getVoices;
-      if (voices is List) {
-        final maps = voices.whereType<Map>().toList();
-        if (maps.isEmpty) return null;
-        final locale = (Prefs().locale ??
-                WidgetsBinding.instance.platformDispatcher.locale)
-            .toLanguageTag()
-            .toLowerCase();
-        final language = locale.split('-').first;
-        for (final voice in maps) {
-          final tag = (voice['locale']?.toString() ?? '')
-              .replaceAll('_', '-')
-              .toLowerCase();
-          if (tag == locale) return voice;
+  Future<void> _applyRunVoice(
+      String voice, String selected, List voices) async {
+    if (await _applyVoice(voice, voices)) return;
+    if (selected != voice && await _applyVoice(selected, voices)) return;
+    if (!_hasExplicitVoice) return;
+
+    // Both Apple plugins remember the last voice's language. setLanguage
+    // resets both fields, whereas iOS clearVoice only clears the voice.
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      final locale = WidgetsBinding.instance.platformDispatcher.locale;
+      final language = locale.languageCode;
+      final region = locale.countryCode;
+      for (final tag in [if (region != null) '$language-$region', language]) {
+        try {
+          if (await flutterTts.setLanguage(tag) == 1) {
+            _hasExplicitVoice = false;
+            return;
+          }
+        } catch (_) {
+          // The installed language may only match the shorter tag.
         }
-        for (final voice in maps) {
-          final tag = (voice['locale']?.toString() ?? '')
-              .replaceAll('_', '-')
-              .toLowerCase();
-          if (tag == language || tag.startsWith('$language-')) return voice;
-        }
-        return maps.first;
       }
-    } catch (_) {
-      // No usable voice list: keep whatever the native engine selected.
     }
-    return null;
+    try {
+      if (await flutterTts.clearVoice() == 1) _hasExplicitVoice = false;
+    } catch (_) {
+      // Keep speaking if this platform cannot restore its default voice.
+    }
   }
 
   void _cancelRoleRequest() {
@@ -392,7 +328,8 @@ class SystemTts extends BaseTts {
     await flutterTts.setVolume(volume);
     await flutterTts.setSpeechRate(rate ?? this.rate);
     await flutterTts.setPitch(pitch);
-    await _applyVoice(voiceShortName);
+    await _applyRunVoice(voiceShortName, '',
+        voiceShortName.isEmpty ? const [] : await _installedVoices());
     await setAwaitOptions();
     await _speakNative(content);
   }
@@ -426,13 +363,20 @@ class SystemTts extends BaseTts {
         final paragraph = _currentVoiceText!;
         final runs = await _planRuns(paragraph, generation);
         if (!active()) return;
+        // Query once per passage, so a newly installed voice is picked up
+        // without repeating a platform round trip at every quote.
+        final selected = Prefs().getTtsVoiceModel('system');
+        final voices = selected.isNotEmpty ||
+                runs.any((run) => run.voice?.isNotEmpty == true)
+            ? await _installedVoices()
+            : const [];
         var searchFrom = 0;
         for (final run in runs) {
           if (!active()) return;
           final found = paragraph.indexOf(run.text, searchFrom);
           final runOffset = found >= 0 ? found : searchFrom;
           if (found >= 0) searchFrom = found + run.text.length;
-          await _applyRunSettings(run);
+          await _applyRunSettings(run, selected, voices);
           if (!active()) return;
           final result = await _speakNative(run.text,
               progressText: paragraph, progressOffset: runOffset);
@@ -467,17 +411,19 @@ class SystemTts extends BaseTts {
   }
 
   /// Applies the per-role voice and effective speed right before one utterance.
-  Future<void> _applyRunSettings(TtsSentence run) async {
+  Future<void> _applyRunSettings(
+      TtsSentence run, String selected, List voices) async {
     final config = roleConfig;
     var effectiveRate = rate;
     if (config.enabled && run.role != null) {
-      effectiveRate =
-          (rate * config.rateFor(run.role!)).clamp(_minRate, _maxRate).toDouble();
+      effectiveRate = (rate * config.rateFor(run.role!))
+          .clamp(_minRate, _maxRate)
+          .toDouble();
     }
     await flutterTts.setVolume(volume);
     await flutterTts.setSpeechRate(effectiveRate);
     await flutterTts.setPitch(pitch);
-    await _applyRunVoice(run);
+    await _applyRunVoice((run.voice ?? '').trim(), selected, voices);
   }
 
   /// Splits one reader passage into narration/dialogue runs for this backend.
@@ -525,9 +471,8 @@ class SystemTts extends BaseTts {
     final request = CancelableLangchainRunner();
     _roleRequest = request;
     try {
-      final collected = collectOverride != null
-          ? await collectOverride!(6, true)
-          : await reader.ttsCollectDetails(count: 6, includeCurrent: true);
+      final collected =
+          await reader.ttsCollectDetails(count: 6, includeCurrent: true);
       if (generation != _generation || request.isCancelled) return null;
       final collectedTexts = collected
           .map((sentence) => sentence.text)
@@ -547,15 +492,16 @@ class SystemTts extends BaseTts {
         preprocessProviderId: config.aiPreprocessProviderId,
       )
           .preprocess(
-            bookKey: reader.book.id.toString(),
-            chapterKey: reader.chapterHref,
-            chapterText: joined,
-            request: request,
-          )
+        bookKey: reader.book.id.toString(),
+        chapterKey: reader.chapterHref,
+        chapterText: joined,
+        request: request,
+      )
           .timeout(const Duration(seconds: 15), onTimeout: () {
         unawaited(request.cancel().catchError((Object _) {}));
         return null;
       });
+      if (generation != _generation || request.isCancelled) return null;
       if (roles != null) {
         // Replace the labels with this freshly labelled window. Keeping very
         // old labels around could answer a repeated sentence from a previous

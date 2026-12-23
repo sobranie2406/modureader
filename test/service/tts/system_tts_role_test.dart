@@ -1,3 +1,5 @@
+import 'dart:ui' show Locale;
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/tts_role_config.dart';
 import 'package:modu_reader/service/tts/ai_role_preprocess.dart';
@@ -6,6 +8,7 @@ import 'package:modu_reader/service/tts/system_tts.dart';
 import 'package:modu_reader/service/tts/system_voice_identity.dart';
 import 'package:modu_reader/service/tts/tts_factory.dart';
 import 'package:modu_reader/service/tts/tts_handler.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,8 +18,16 @@ void main() {
   final calls = <MethodCall>[];
   late SystemTts tts;
 
-  const narrator = {'name': 'Narrator Voice', 'locale': 'zh-CN', 'gender': 'female'};
-  const dialogue = {'name': 'Dialogue Voice', 'locale': 'zh-CN', 'gender': 'male'};
+  const narrator = {
+    'name': 'Narrator Voice',
+    'locale': 'zh-CN',
+    'gender': 'female'
+  };
+  const dialogue = {
+    'name': 'Dialogue Voice',
+    'locale': 'zh-CN',
+    'gender': 'male'
+  };
   const narratorArgs = {'name': 'Narrator Voice', 'locale': 'zh-CN'};
   const dialogueArgs = {'name': 'Dialogue Voice', 'locale': 'zh-CN'};
   final narratorId = systemVoiceId(narrator);
@@ -58,7 +69,8 @@ void main() {
         .setMockMethodCallHandler(const MethodChannel('flutter_tts'), null);
   });
 
-  test('narration and dialogue use their system voices and speeds, advancing once',
+  test(
+      'narration and dialogue use their system voices and speeds, advancing once',
       () async {
     Prefs().ttsRate = 1.5;
     var advances = 0;
@@ -79,6 +91,7 @@ void main() {
 
     expect(spokenTexts(), ['他说：', '“走吧。”']);
     expect(appliedVoices(), [narratorArgs, dialogueArgs]);
+    expect(methods().where((method) => method == 'getVoices'), hasLength(1));
     expect(rates(), [closeTo(1.2, 0.0001), closeTo(1.8, 0.0001)]);
     // Two role runs still consume one reader paragraph.
     expect(advances, 1);
@@ -86,7 +99,8 @@ void main() {
     expect(tts.ttsStateNotifier.value, TtsStateEnum.stopped);
   });
 
-  test('a disabled configuration still speaks one untouched paragraph', () async {
+  test('a disabled configuration still speaks one untouched paragraph',
+      () async {
     Prefs().ttsRate = 1.0;
     tts.roleConfigResolver = () => TtsRoleConfig.disabled;
     await tts.init(() async => '他说：“走吧。”', () async => '', () async => '');
@@ -116,7 +130,8 @@ void main() {
     await tts.speak().timeout(const Duration(seconds: 5));
 
     expect(spokenTexts(), ['他说：', '“走吧。”', '然后起身。']);
-    expect(rates(), [closeTo(1.0, 0.0001), closeTo(1.5, 0.0001), closeTo(1.0, 0.0001)]);
+    expect(rates(),
+        [closeTo(1.0, 0.0001), closeTo(1.5, 0.0001), closeTo(1.0, 0.0001)]);
     expect(appliedVoices(), [narratorArgs, narratorArgs, narratorArgs]);
   });
 
@@ -167,7 +182,8 @@ void main() {
     expect(tts.playbackError, isNull);
   });
 
-  test('AI preprocessing is skipped while the roles have nothing distinct to do',
+  test(
+      'AI preprocessing is skipped while the roles have nothing distinct to do',
       () async {
     Prefs().ttsRate = 1.0;
     var looks = 0;
@@ -190,15 +206,43 @@ void main() {
     expect(spokenTexts(), ['甲句。乙句。']);
   });
 
-  test('an inherited narration voice returns to the native default between runs',
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+    test('restores the device language after foreign dialogue on $platform',
+        () async {
+      debugDefaultTargetPlatformOverride = platform;
+      final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
+      dispatcher.localeTestValue = const Locale.fromSubtags(
+          languageCode: 'en', scriptCode: 'Latn', countryCode: 'US');
+      addTearDown(() {
+        dispatcher.clearLocaleTestValue();
+        debugDefaultTargetPlatformOverride = null;
+      });
+      tts.roleConfigResolver =
+          () => TtsRoleConfig(enabled: true, dialogueVoice: dialogueId);
+      await tts.init(() async => 'She said “走吧。” and left.', () async => '',
+          () async => '');
+      tts.updateTtsState(TtsStateEnum.playing);
+      await tts.speak();
+
+      expect(spokenTexts(), ['She said', '“走吧。”', 'and left.']);
+      expect(calls.singleWhere((c) => c.method == 'setLanguage').arguments,
+          'en-US');
+      expect(methods().indexOf('setLanguage'),
+          greaterThan(methods().indexOf('setVoice')));
+      expect(methods().indexOf('setLanguage'),
+          lessThan(methods().lastIndexOf('speak')));
+    });
+  }
+
+  test(
+      'an inherited narration voice returns to the native default between runs',
       () async {
     Prefs().ttsRate = 1.0;
     tts.roleConfigResolver = () => TtsRoleConfig(
           enabled: true,
           dialogueVoice: dialogueId,
         );
-    await tts.init(
-        () async => '他说：“走吧。”然后起身。', () async => '', () async => '');
+    await tts.init(() async => '他说：“走吧。”然后起身。', () async => '', () async => '');
     tts.updateTtsState(TtsStateEnum.playing);
 
     await tts.speak().timeout(const Duration(seconds: 5));
