@@ -16,6 +16,7 @@ import 'package:langchain_google/langchain_google.dart';
 import 'package:langchain_openai/langchain_openai.dart';
 
 import 'langchain_ai_config.dart';
+import 'openai_responses_client.dart';
 
 /// Factory responsible for building chat models based on user preferences.
 class LangchainAiRegistry {
@@ -100,9 +101,37 @@ class LangchainAiRegistry {
   }
 
   BaseChatModel _buildOpenAi(LangchainAiConfig config) {
+    final baseUrl = config.baseUrl ?? 'https://api.openai.com/v1';
+    // Do not reroute OpenAI-compatible providers based on a model alias.
+    if (Uri.tryParse(baseUrl)?.host == 'api.openai.com' &&
+        RegExp(r'^gpt-6(?:\.\d+)?-(?:sol|astra)(?:-\d{4}-\d{2}-\d{2})?$')
+            .hasMatch(config.model.trim().toLowerCase())) {
+      final effort = switch (config.reasoningEffort) {
+        AiReasoningEffort.auto => null,
+        AiReasoningEffort.low => ChatOpenAIResponsesReasoningEffort.low,
+        AiReasoningEffort.medium => ChatOpenAIResponsesReasoningEffort.medium,
+        AiReasoningEffort.high => ChatOpenAIResponsesReasoningEffort.high,
+        AiReasoningEffort.none => throw UnsupportedError(
+            '此模型不支持关闭推理，请在 AI 供应商设置中选择「自动」或其他推理强度。'
+            ' / This model requires reasoning. Choose Auto or a reasoning effort.'),
+      };
+      return ModuOpenAiResponses(
+        apiKey: config.apiKey,
+        baseUrl: baseUrl,
+        headers: config.headers,
+        transport:
+            OpenAiResponsesClient(clientFactory?.call() ?? http.Client()),
+        defaultOptions: ChatOpenAIResponsesOptions(
+          model: config.model.trim(),
+          reasoningEffort: effort,
+          maxOutputTokens: config.maxOutputTokens ?? config.maxTokens,
+          store: false,
+        ),
+      );
+    }
     return ChatOpenAI(
       apiKey: config.apiKey.isEmpty ? null : config.apiKey,
-      baseUrl: config.baseUrl ?? 'https://api.openai.com/v1',
+      baseUrl: baseUrl,
       headers: config.headers.isEmpty ? null : config.headers,
       defaultOptions: config.toOpenAIOptions(),
       client: _client(config, AiProtocol.openai),
