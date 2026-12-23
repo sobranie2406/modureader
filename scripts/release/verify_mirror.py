@@ -65,6 +65,10 @@ def metadata(url):
 
 def installers(release, tag):
     expected = installer_names(tag, include_harmony=True)
+    # Standalone APKs are mirrored, but never offered by the standard app.
+    if tag == 'v1.3.17':
+        expected.update(f'Modu-EInk-{tag[1:]}-android-{abi}.apk'
+                        for abi in ('armeabi-v7a', 'arm64-v8a'))
     assets = release['assets']
     if (release['tag_name'] != tag or release['draft'] is not False or release['prerelease'] is not False
             or len(assets) != len(expected) or {a['name'] for a in assets} != expected):
