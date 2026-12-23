@@ -229,15 +229,16 @@ class AiUsageResponseParser {
   int? _reasoning;
 
   static int? _asInt(Object? value) {
-    if (value is num) return value.toInt();
+    if (value is num && value.isFinite) return value.toInt();
     if (value is String) return int.tryParse(value.trim());
     return null;
   }
 
   void addBytes(List<int> bytes) {
+    final previousLength = _pendingBytes.length;
     _pendingBytes.addAll(bytes);
     var lineStart = 0;
-    for (var i = 0; i < _pendingBytes.length; i++) {
+    for (var i = previousLength; i < _pendingBytes.length; i++) {
       if (_pendingBytes[i] != 0x0A) continue;
       final line = utf8
           .decode(_pendingBytes.sublist(lineStart, i), allowMalformed: true)

@@ -69,6 +69,7 @@ void main() {
     await tester.pumpWidget(_app(AiBudgetProgressBar(store: store)));
     await tester.pumpAndSettle();
 
+    expect(store.isLoaded, isTrue);
     expect(find.textContaining('¥8.50 / ¥10.00'), findsOneWidget);
     var bar = tester.widget<LinearProgressIndicator>(
         find.byKey(const ValueKey('ai-budget-progress')));

@@ -96,19 +96,19 @@ void main() {
     expect(providers.map((provider) => provider.id), contains('gemini'));
     expect(
       providers.firstWhere((provider) => provider.id == 'claude').model,
-      'claude-sonnet-5-5',
+      'claude-sonnet-4-6',
     );
     expect(
       providers.firstWhere((provider) => provider.id == 'deepseek').model,
-      'deepseek-flash',
+      'deepseek-v4-flash',
     );
     expect(
       providers.firstWhere((provider) => provider.id == 'openrouter').model,
-      'openai/gpt-6.2-sol',
+      'openai/gpt-4o-mini',
     );
     expect(
       providers.firstWhere((provider) => provider.id == 'openai').model,
-      'gpt-6.2-sol',
+      'gpt-4o-mini',
     );
     expect(Prefs().selectedAiService, 'claude');
     expect(providers.every((provider) => provider.temperature == 0.4), isTrue);

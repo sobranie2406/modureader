@@ -28,6 +28,7 @@ class _AiBudgetProgressBarState extends State<AiBudgetProgressBar> {
     super.initState();
     _store = widget.store ?? AiUsageStore.instance;
     _listenable = Listenable.merge([_store, Prefs()]);
+    if (Prefs().aiBudgetEnabled) _store.ensureLoaded();
   }
 
   @override

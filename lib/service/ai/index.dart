@@ -119,15 +119,21 @@ Stream<String> _generateStream({
 }) async* {
   AnxLog.info('aiGenerateStream called identifier: $identifier');
   final budgetStore = usageStore ?? AiUsageStore.instance;
+  AiBudgetStatus? budget;
   try {
     await budgetStore.ensureLoaded();
-    final budget = const AiBudgetService().evaluate(store: budgetStore);
-    if (budget.blocked) {
-      yield _budgetBlockedMessage(budget);
-      return;
-    }
+    budget = const AiBudgetService().evaluate(store: budgetStore);
   } catch (_) {
     // A budget check must never break AI calls.
+  }
+  if (budget != null && budget.blocked) {
+    final message = _budgetBlockedMessage(budget);
+    // Automated consumers must not cache or narrate a warning as an answer.
+    if (purpose == AiCallPurpose.chat || purpose == AiCallPurpose.dictionary) {
+      yield message;
+      return;
+    }
+    throw StateError(message);
   }
   final sanitizedMessages = _sanitizeMessagesForPrompt(messages);
 

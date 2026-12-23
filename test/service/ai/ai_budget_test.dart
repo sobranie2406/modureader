@@ -5,6 +5,7 @@ import 'package:langchain_core/chat_models.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/service/ai/ai_budget.dart';
+import 'package:modu_reader/service/ai/ai_call_purpose.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/ai_usage_store.dart';
 import 'package:modu_reader/service/ai/index.dart';
@@ -102,7 +103,10 @@ void main() {
       Prefs().aiBudgetAmount = 10;
       Prefs().aiBudgetCurrency = 'CNY';
       await store.add(_record(
-          id: 'old', time: DateTime(2026, 12, 31, 23), cost: 9, currency: 'CNY'));
+          id: 'old',
+          time: DateTime(2026, 12, 31, 23),
+          cost: 9,
+          currency: 'CNY'));
       await store.add(_record(id: 'usd', time: now, cost: 9, currency: 'USD'));
       await store.add(_record(id: 'unpriced', time: now));
       await store.add(_record(id: 'cny', time: now, cost: 1, currency: 'CNY'));
@@ -147,16 +151,40 @@ void main() {
           chunks.add(text);
         }
         return chunks.join();
-      }, () => MockClient((_) async {
-        requests++;
-        return http.Response('unexpected', 500);
-      }));
+      },
+          () => MockClient((_) async {
+                requests++;
+                return http.Response('unexpected', 500);
+              }));
       expect(requests, 0);
       expect(
         visible.contains('Monthly AI budget reached') ||
             visible.contains('本月 AI 费用已达上限'),
         isTrue,
       );
+    });
+
+    test('automated calls never receive budget warnings as content', () async {
+      Prefs().aiBudgetEnabled = true;
+      Prefs().aiBudgetAmount = 0.5;
+      Prefs().aiBudgetCurrency = 'CNY';
+      Prefs().aiBudgetEnforce = true;
+      await store.add(
+          _record(id: 'spent', time: DateTime.now(), cost: 1, currency: 'CNY'));
+      for (final purpose in [
+        AiCallPurpose.translation,
+        AiCallPurpose.classicalTranslation,
+        AiCallPurpose.ttsRolePreprocess,
+        AiCallPurpose.plugin,
+        AiCallPurpose.connectionTest,
+      ]) {
+        await expectLater(
+          aiGenerateStream([ChatMessage.humanText('example')],
+              purpose: purpose, providerOverride: provider, usageStore: store),
+          emitsInOrder([emitsError(isA<StateError>()), emitsDone]),
+        );
+      }
+      expect(store.records, hasLength(1));
     });
 
     test('does not block when the limit only warns', () async {
@@ -174,10 +202,11 @@ void main() {
           providerOverride: provider,
           usageStore: store,
         ).drain<void>();
-      }, () => MockClient((_) async {
-        requests++;
-        return http.Response('server error', 500);
-      }));
+      },
+          () => MockClient((_) async {
+                requests++;
+                return http.Response('server error', 500);
+              }));
       expect(requests, greaterThan(0));
     });
   });

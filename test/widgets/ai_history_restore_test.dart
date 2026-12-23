@@ -7,6 +7,7 @@ import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
+import 'package:modu_reader/service/ai/ai_usage_store.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:modu_reader/widgets/ai/ai_chat_stream.dart';
@@ -64,6 +65,8 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       await tester.runAsync(() async {
+        // Keep the disk queue in the real I/O zone and isolate each test directory.
+        await AiUsageStore.instance.reload();
         await container.read(aiChatProvider(scope).future);
         await container.read(aiHistoryProvider.notifier).refresh();
       });

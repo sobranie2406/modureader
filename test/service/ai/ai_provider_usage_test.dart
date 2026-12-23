@@ -17,6 +17,14 @@ AiUsageResponseParser _parser(AiProtocol protocol, List<String> parts) {
 
 void main() {
   group('AiUsageResponseParser', () {
+    test('malformed counts do not interrupt the response stream', () {
+      final parser = _parser(AiProtocol.openai, [
+        'data: {"usage":{"cached_tokens":1e999}}\n',
+        'data: {"usage":{"cached_tokens":3}}\n',
+      ]);
+      expect(parser.finish()?.cachedInputTokens, 3);
+    });
+
     test('parses OpenAI SSE usage split across chunks', () {
       final sse = 'data: ${jsonEncode({
             'id': 'x',
@@ -165,7 +173,11 @@ void main() {
       final body = jsonEncode({
         'id': 'x',
         'choices': [
-          {'index': 0, 'message': {'content': 'hi'}, 'finish_reason': 'stop'}
+          {
+            'index': 0,
+            'message': {'content': 'hi'},
+            'finish_reason': 'stop'
+          }
         ],
         'usage': {
           'prompt_tokens': 1000,
@@ -228,8 +240,7 @@ void main() {
       expect(normalized.totalTokens, 1500);
     });
 
-    test('uses the generic cache-write total when no TTL breakdown exists',
-        () {
+    test('uses the generic cache-write total when no TTL breakdown exists', () {
       final normalized = normalizeAiUsage(
         usage: usage,
         details: const AiProviderUsageDetails(
@@ -260,8 +271,8 @@ void main() {
         protocol: AiProtocol.openai,
         tracker: tracker,
       );
-      final response = await client.send(
-          http.Request('POST', Uri.parse('https://example.test/v1/chat/completions')));
+      final response = await client.send(http.Request(
+          'POST', Uri.parse('https://example.test/v1/chat/completions')));
       final received = await response.stream.bytesToString();
       expect(received, body);
       expect(tracker.requests, hasLength(1));
