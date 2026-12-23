@@ -59,7 +59,18 @@ void main() {
     expect(refreshes, 0);
   });
 
-  test('automatic refresh is off by default', () {
+  test('text counts screens across chapter boundaries and PDF ignores panels', () {
+    int? key(int chapter, int page, {bool document = false}) => einkPageKey({
+      'currentChapter': chapter,
+      'chapterCurrentPage': page,
+      'pdfRegion': {'page': 2, 'panel': page},
+    }, document: document);
+    expect(key(1, 1), isNot(key(1, 2)));
+    expect(key(1, 1), isNot(key(2, 1)));
+    expect(key(1, 1, document: true), key(1, 2, document: true));
+    expect(einkPageKey({}, document: false), isNull);
+  });
+  test('inactive scheduler never refreshes', () {
     fakeAsync((time) {
       var calls = 0;
       final scheduler = EinkPageRefreshScheduler(() async {

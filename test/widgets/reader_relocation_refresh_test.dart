@@ -10,6 +10,7 @@ import 'package:modu_reader/page/book_player/epub_player.dart';
 import 'package:modu_reader/service/book_player/book_player_server.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +83,77 @@ void main() {
     await Server().stop();
     documentPath = previousPath;
     await root.delete(recursive: true);
+  });
+
+  testWidgets('E-Ink text EPUB coalesces turns, counts new chapters and respects Off',
+      (tester) async {
+    const channel = MethodChannel('com.modu.reader/eink_refresh');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'refresh') calls++;
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Prefs().eInkMode = true;
+    final controller = _Controller();
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+      navigatorKey: navigatorKey,
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: _Player(book: Book.mock()..filePath = 'test.epub', updateParent: () {}),
+    )));
+    await tester.pumpAndSettle();
+    final state = tester.state<_PlayerState>(find.byType(_Player));
+    await state.setHandler(controller);
+    state.setDocumentReaderActive(true);
+    Future<void> relocate(int chapter, int page, {bool action = true}) async {
+      controller.handlers['onRelocated']!([
+        {
+          'cfi': 'ch-$chapter-page-$page',
+          'percentage': page / 100,
+          'chapterTitle': 'Chapter $chapter',
+          'chapterHref': '$chapter.xhtml',
+          'chapterCurrentPage': page,
+          'chapterTotalPages': 12,
+          'currentChapter': chapter,
+          'totalChapters': 5,
+          'bookCurrentPage': page - 1,
+          'bookTotalPages': 100,
+          'writingMode': 'horizontal-tb',
+          'bookmark': {'exists': false},
+          'readingAction': action,
+        }
+      ]);
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    await relocate(1, 1, action: false);
+    await relocate(1, 2, action: false);
+    for (var page = 3; page <= 11; page++) {
+      await relocate(1, page);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 0);
+    await relocate(2, 11);
+    await relocate(2, 12);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(calls, 0);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(calls, 1);
+    await Prefs().setEInkRefreshPages(0);
+    for (var page = 1; page <= 12; page++) {
+      await relocate(3, page);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 1);
+    expect(await state.refreshEinkScreen(), isTrue);
+    expect(calls, 2);
+    Prefs().eInkMode = false;
+    expect(await state.refreshEinkScreen(), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   testWidgets(

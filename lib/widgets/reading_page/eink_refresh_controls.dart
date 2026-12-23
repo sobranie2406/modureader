@@ -4,7 +4,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:flutter/material.dart';
 import 'document_panel_widgets.dart';
 
-/// Compact Hanvon-style refresh group; only mounted in E-Ink document menus.
+/// Shared by text and original-page reading menus in E-Ink mode.
 class EinkRefreshControls extends StatefulWidget {
   const EinkRefreshControls(
       {super.key, required this.supported, required this.refresh});
@@ -75,36 +75,18 @@ class _EinkRefreshControlsState extends State<EinkRefreshControls> {
                 ModuStrings.text(context, '每几页自动全刷', 'Full refresh interval'),
             description: ModuStrings.text(
                 context,
-                '0 为关闭，1–100 页；按原页计数，分格不重复计数',
-                '0 is off; 1–100 original pages. Panels are not counted separately.'),
+                '文字按翻屏计数，扫描书按原页计数。连续翻页停止后刷新。',
+                'Counts text screens or original document pages. Waits for rapid turns to stop.'),
           ),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            IconButton(
-                tooltip: '-10',
-                icon: const Icon(Icons.keyboard_double_arrow_left),
-                onPressed: enabled && pages > 0
-                    ? () => _setInterval(pages - 10)
-                    : null),
-            IconButton(
-                tooltip: '-1',
-                icon: const Icon(Icons.chevron_left),
-                onPressed: enabled && pages > 0
-                    ? () => _setInterval(pages - 1)
-                    : null),
-            Text(
-                pages == 0 ? ModuStrings.text(context, '关闭', 'Off') : '$pages'),
-            IconButton(
-                tooltip: '+1',
-                icon: const Icon(Icons.chevron_right),
-                onPressed: enabled && pages < 100
-                    ? () => _setInterval(pages + 1)
-                    : null),
-            IconButton(
-                tooltip: '+10',
-                icon: const Icon(Icons.keyboard_double_arrow_right),
-                onPressed: enabled && pages < 100
-                    ? () => _setInterval(pages + 10)
-                    : null),
+          Wrap(spacing: 6, children: [
+            for (final value in {0, 5, 10, 20, 30, pages})
+              ChoiceChip(
+                label: Text(value == 0
+                    ? ModuStrings.text(context, '关闭', 'Off')
+                    : '$value'),
+                selected: pages == value,
+                onSelected: enabled ? (_) => _setInterval(value) : null,
+              ),
           ]),
         ] else
           Text(

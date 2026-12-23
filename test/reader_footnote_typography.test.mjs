@@ -71,3 +71,20 @@ test('resized notes repair zero and undersized fixed line boxes without changing
   assert.equal(sourceBodyFontSize(doc.querySelector('#normal')), 30, 'nested notes keep the reading baseline');
   dom.window.close();
 });
+
+test('ink note overrides publisher effects and leaves regular notes unchanged', () => {
+  for (const ink of [false, true]) {
+    const dom = new JSDOM('<body><a style="background:red;color:orange!important;opacity:.4;filter:blur(2px)">1</a></body>');
+    const doc = dom.window.document;
+    applyFootnoteTypography(doc, 18, ink);
+    const link = doc.querySelector('a').style;
+    assert.equal(link.color, ink ? 'black' : 'orange');
+    assert.equal(link.opacity, ink ? '1' : '0.4');
+    assert.equal(link.filter, ink ? 'none' : 'blur(2px)');
+    if (ink) {
+      assert.equal(doc.documentElement.style.background, 'white');
+      assert.match(link.textDecoration, /underline/);
+    }
+    dom.window.close();
+  }
+});

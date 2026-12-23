@@ -50,7 +50,7 @@ export function sourceBodyFontSize(reference) {
   return null;
 }
 
-export function applyFootnoteTypography(doc, sourceFontSize) {
+export function applyFootnoteTypography(doc, sourceFontSize, eink = false) {
   if (!doc?.body || !positive(sourceFontSize)) return;
   doc.__footnoteSourceFontSize = sourceFontSize;
   const size = sourceFontSize * .8;
@@ -62,6 +62,16 @@ export function applyFootnoteTypography(doc, sourceFontSize) {
     if (node.closest('svg, math, img, canvas, video, script, style')) continue;
     const relative = node.closest('rt, rp') ? .6 : node.closest('sup, sub') ? .75 : 1;
     node.style.setProperty('font-size', `${size * relative}px`, 'important');
+    if (eink) {
+      const set = (key, value) => node.style.setProperty(key, value, 'important');
+      set('color', 'black');
+      set('-webkit-text-fill-color', 'black');
+      set('background', node === doc.documentElement ? 'white' : 'transparent');
+      set('opacity', '1');
+      for (const key of ['filter', 'box-shadow', 'text-shadow', 'animation', 'transition'])
+        set(key, 'none');
+      if (node.matches('a, sup')) set('text-decoration', 'underline solid black');
+    }
     containers.push(node);
   }
   // Footnote views skip page line fitting. A publisher's fixed line box may

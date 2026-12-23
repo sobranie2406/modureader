@@ -501,7 +501,7 @@ const annotationLayerBuilderCSS = `
 }
 `
 
-const renderPage = async (page, getImageBlob, frameOnly = false) => {
+const renderPage = async (page, getImageBlob, frameOnly = false, compact = false) => {
 
     const naturalPdfSize = page.getViewport({ scale: 1 })
     const naturalPdfRatio = naturalPdfSize.width / naturalPdfSize.height
@@ -510,7 +510,7 @@ const renderPage = async (page, getImageBlob, frameOnly = false) => {
 
     const requestedScale = getImageBlob ? 600 / naturalPdfSize.width
         : Math.min(4, Math.max(0.25, (devicePixelRatio || 1) * pdfToAppResolutionRatio))
-    const scale = boundedRenderScale(naturalPdfSize.width, naturalPdfSize.height, requestedScale)
+    const scale = boundedRenderScale(naturalPdfSize.width, naturalPdfSize.height, requestedScale, compact ? 2 * 1024 * 1024 : undefined)
     const viewport = page.getViewport({ scale })
 
     let blob
@@ -631,7 +631,7 @@ const openArkPdf = async source => {
     return { promise: Promise.race([task.promise, failed]), ranged: true }
 }
 
-export const makePDF = async (file, { metadataOnly = false, readerPlatform } = {}) => {
+export const makePDF = async (file, { metadataOnly = false, readerPlatform, compact = false } = {}) => {
     const source = typeof file === 'string'
         ? { url: file, disableStream: true, disableAutoFetch: true, rangeChunkSize: 256 * 1024 }
         : { data: new Uint8Array(await file.arrayBuffer()) }
@@ -677,7 +677,7 @@ export const makePDF = async (file, { metadataOnly = false, readerPlatform } = {
     }))
     book.toc = outline?.length ? outline.map(makeTOCItem) : book.indexToc
 
-    const cache = new PageResourceCache()
+    const cache = new PageResourceCache(compact ? {maxEntries: 3, maxBytes: 8 * 1024 * 1024} : undefined)
     const pendingPages = new Map()
     let resourceGeneration = 0
     const loadPage = async (i, frameOnly = false) => {
@@ -687,7 +687,7 @@ export const makePDF = async (file, { metadataOnly = false, readerPlatform } = {
         if (pendingPages.has(key)) return pendingPages.get(key)
         const generation = resourceGeneration
         const pending = (async () => {
-            const resource = await renderPage(await pdf.getPage(i + 1), false, frameOnly)
+            const resource = await renderPage(await pdf.getPage(i + 1), false, frameOnly, compact)
             if (generation !== resourceGeneration) {
                 resource.urls.forEach(url => URL.revokeObjectURL(url))
                 throw new Error('PDF reader closed during rendering')

@@ -1,3 +1,4 @@
+import 'eink_refresh_controls.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/auto_scroll_tile.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
@@ -187,6 +188,7 @@ class StyleWidgetState extends State<StyleWidget> {
   }
 
   Widget _textBookStyle(BuildContext context) {
+    final player = widget.epubPlayerKey?.currentState;
     return ReaderSettingsScrollView(
         child: Column(
       key: ValueKey((_bookKey, _stylePrefs.usesBookReadingStyle)),
@@ -195,6 +197,17 @@ class StyleWidgetState extends State<StyleWidget> {
         widgetTitle(L10n.of(context).readingPageStyle,
             _document ? null : ReadingSettings.theme,
             onSettings: _document ? widget.onDocumentSettings : null),
+        if (player != null && !_document)
+          ListenableBuilder(
+            listenable: Prefs(),
+            builder: (context, _) => Prefs().eInkMode
+                ? ReaderMenuGroup(
+                    padding: const EdgeInsets.all(12),
+                    child: EinkRefreshControls(
+                        supported: player.einkRefresh.supported,
+                        refresh: player.refreshEinkScreen))
+                : const SizedBox.shrink(),
+          ),
         if (_bookKey != null)
           SwitchListTile.adaptive(
             key: const ValueKey('reader-style-only-this-book'),

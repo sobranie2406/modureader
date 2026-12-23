@@ -32,7 +32,20 @@ class EinkRefresh {
   }
 }
 
-/// Count original-page transitions, not panels, scroll events or repagination.
+/// One screen for reflowable text, one original page for fixed documents.
+int? einkPageKey(Map<String, dynamic> location, {required bool document}) {
+  final chapter = location['currentChapter'];
+  if (document) {
+    final region = location['pdfRegion'];
+    if (region is Map && region['page'] is int) return region['page'] as int;
+    return chapter is int ? chapter - 1 : null;
+  }
+  final page = location['chapterCurrentPage'];
+  if (chapter is! int || page is! int || chapter < 1 || page < 0) return null;
+  return (chapter << 32) | page;
+}
+
+/// Count page transitions, not panels, scroll events or repagination.
 /// Wait for rapid navigation to settle before requesting a hardware refresh.
 class EinkPageRefreshScheduler {
   EinkPageRefreshScheduler(this.refresh,

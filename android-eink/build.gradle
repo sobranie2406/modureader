@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+    id 'org.jetbrains.kotlin.android' version '2.3.20' apply false
+}
+
+def inkAssets = layout.buildDirectory.dir('generated/inkAssets')
+def readerAssets = tasks.register('readerAssets', Sync) {
+    from('../assets/foliate-js') {
+        include 'index.html', 'dist/*.js', 'dist/*.txt'
+        filesMatching('index.html') {
+            filter { line -> line.replace('./reader-bootstrap.js', './ink.js') }
+        }
+    }
+    into inkAssets
+}
+def inkSource = layout.buildDirectory.dir('generated/inkSource')
+def refreshSource = tasks.register('refreshSource', Sync) {
+    from('../android/app/src/main/kotlin/com/modu/reader/EinkRefresh.kt')
+    into inkSource
+}
+tasks.named('preBuild').configure { dependsOn readerAssets, refreshSource }
+
+android {
+    namespace = 'com.modu.ink'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.modu.reader.ink'
+        minSdk = 24
+        targetSdk = 35
+        versionName = '1.3.17-ink.beta.1'
+        versionCode = 1
+    }
+    splits {
+        abi {
+            enable = true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk = false
+        }
+    }
+    sourceSets.main {
+        assets.srcDir inkAssets.get().asFile
+        kotlin.srcDir inkSource.get().asFile
+    }
+    signingConfigs {
+        if (System.getenv('MODU_ANDROID_KEYSTORE')) {
+            release {
+                storeFile = file(System.getenv('MODU_ANDROID_KEYSTORE'))
+                keyAlias = System.getenv('MODU_ANDROID_KEY_ALIAS')
+                keyPassword = System.getenv('MODU_ANDROID_KEY_PASSWORD')
+                storePassword = System.getenv('MODU_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}
+
+dependencies {
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.24.3'
+}

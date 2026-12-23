@@ -587,8 +587,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
             mounted &&
             _documentReaderActive &&
             Prefs().eInkMode &&
-            Prefs().eInkRefreshPages > 0 &&
-            supportsDocumentImages);
+            Prefs().eInkRefreshPages > 0);
   });
 
   void _configureEinkPreferences() {
@@ -604,26 +603,22 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     _einkPageRefresh.configure(
         active: mounted &&
             _documentReaderActive &&
-            Prefs().eInkMode &&
-            supportsDocumentImages,
+            Prefs().eInkMode,
         interval: Prefs().eInkRefreshPages);
   }
 
   Future<bool> refreshEinkScreen() async {
-    if (!mounted || !Prefs().eInkMode || !supportsDocumentImages) return false;
+    if (!mounted || !Prefs().eInkMode) return false;
     final success = await einkRefresh.refresh(
         canRefresh: () =>
-            mounted && Prefs().eInkMode && supportsDocumentImages);
+            mounted && Prefs().eInkMode);
     if (success) _einkPageRefresh.reset();
     return success;
   }
 
   void _observeEinkPage(Map<String, dynamic> location) {
-    if (!supportsDocumentImages) return;
-    final region = location['pdfRegion'];
-    final raw = region is Map ? region['page'] : null;
-    final chapter = location['currentChapter'];
-    final page = raw is int ? raw : (chapter is int ? chapter - 1 : -1);
+    final page = einkPageKey(location, document: supportsDocumentImages);
+    if (page == null) return;
     _configureEinkPreferences();
     _einkPageRefresh.observe(page,
         readingAction: location['readingAction'] == true);

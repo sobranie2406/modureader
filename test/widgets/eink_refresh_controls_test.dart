@@ -34,13 +34,14 @@ void main() {
     await tester.tap(find.text('Refresh now'));
     await tester.pumpAndSettle();
     expect(calls, 1);
-    await tester.tap(find.byTooltip('+10'));
-    await tester.pumpAndSettle();
     expect(Prefs().eInkRefreshPages, 10);
-    await tester.tap(find.byTooltip('-1'));
+    await tester.tap(find.text('20'));
     await tester.pumpAndSettle();
-    expect(Prefs().eInkRefreshPages, 9);
-    await tester.tap(find.byTooltip('-10'));
+    expect(Prefs().eInkRefreshPages, 20);
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    expect(Prefs().eInkRefreshPages, 5);
+    await tester.tap(find.text(ModuStrings.label(const Locale('en'), '关闭', 'Off')));
     await tester.pumpAndSettle();
     expect(Prefs().eInkRefreshPages, 0);
     await Prefs().setEInkRefreshPages(200);
@@ -58,7 +59,7 @@ void main() {
         }));
     await tester.pumpAndSettle();
     expect(find.textContaining('No supported E-Ink'), findsOneWidget);
-    expect(find.byTooltip('+1'), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
     await tester.tap(find.text('Refresh now'));
     expect(calls, 0);
   });

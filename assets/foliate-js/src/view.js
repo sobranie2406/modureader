@@ -899,7 +899,7 @@ export class View extends HTMLElement {
       if (!content) return
       const range = anchor(content.doc)
       const obj = this.#getOverlayer(index)
-      if (obj) {
+      if (obj && !this.disableSpeechHighlight) {
         obj.overlayer.remove(this.oldValue)
         obj.overlayer.add(cfi, range, Overlayer.highlight, { color: '#39c5bc83' })
         this.oldValue = cfi

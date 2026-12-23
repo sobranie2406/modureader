@@ -1659,7 +1659,7 @@ class Prefs extends ChangeNotifier {
   }
 
   int get eInkRefreshPages =>
-      (prefs.getInt('eInkRefreshPages') ?? 0).clamp(0, 100);
+      (prefs.getInt('eInkRefreshPages') ?? 10).clamp(0, 100);
 
   Future<void> setEInkRefreshPages(int value) async {
     if (!await prefs.setInt('eInkRefreshPages', value.clamp(0, 100))) {

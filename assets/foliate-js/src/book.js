@@ -366,7 +366,7 @@ const loadBook = async file => {
   if (typeof file === 'string') {
     isPdf = true
     const { makePDF } = await import('./pdf.js')
-    book = await makePDF(file, { metadataOnly: importing, readerPlatform: style?.readerPlatform })
+    book = await makePDF(file, { metadataOnly: importing, readerPlatform: style?.readerPlatform, compact: style?.inkLite === true })
   }
   else if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file)
@@ -545,7 +545,8 @@ const getCSS = ({ fontSize,
     }
 
     a:link {
-        color:rgb(167, 96, 52) !important;
+        color: ${eInkMode === true ? '#000' : 'rgb(167, 96, 52)'} !important;
+        ${eInkMode === true ? 'text-decoration: underline solid black !important;' : ''}
     }
     
     img[data-modu-inline-image] {
@@ -891,9 +892,9 @@ const replaceFootnote = (view, sourceFontSize) => {
     html { font-size: ${noteSizePx}px !important; }
   `
   renderer.setStyles(css + footnoteLayoutCSS)
-  // set background color of dialog
-  // if #rrggbbaa, replace aa to ee
-  footnoteDialog.style.backgroundColor = style.backgroundColor.slice(0, 7) + '33'
+  footnoteDialog.classList.toggle('eink', style.eInkMode === true)
+  footnoteDialog.style.backgroundColor = style.eInkMode === true
+    ? '#fff' : style.backgroundColor.slice(0, 7) + '33'
 }
 
 class Reader {
@@ -922,7 +923,7 @@ class Reader {
     this.#footnoteHandler.addEventListener('render', e => {
       const { doc, sourceFontSize, sourceElement } = e.detail
       applyFootnoteTypography(doc, sourceFontSize > 0
-        ? sourceFontSize : footnoteFontSize(style.fontSize) * 16 / .8)
+        ? sourceFontSize : footnoteFontSize(style.fontSize) * 16 / .8, style.eInkMode === true)
       footnoteSizing?.destroy()
       footnoteSizing = attachFootnoteSizing(footnoteDialog, doc, {
         desktop: style.desktopPageInput === true,
@@ -936,6 +937,7 @@ class Reader {
     this.view = await getView(file, cfi)
 
     if (importing) return
+    this.view.disableSpeechHighlight = style?.inkLite === true
 
     this.view.addEventListener('chapter-state', ({ detail }) => {
       void callFlutter('onReaderChapterState', detail).catch(() => {})
@@ -2199,6 +2201,7 @@ window.changeStyle = (newStyle) => {
   style = { ...style, ...newStyle }
   console.log('changeStyle', JSON.stringify(style))
   if ((oldStyle?.eInkMode === true) !== (style.eInkMode === true)) autoScroll.stop('mode')
+  if (oldStyle.eInkMode !== style.eInkMode && !footnoteBackdrop.hidden) closeFootnote()
   setStyle(oldStyle)
   autoScroll.refresh()
   
