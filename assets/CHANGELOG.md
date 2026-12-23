@@ -6,6 +6,20 @@ Latest stable: **1.3.16+10207**. Updated 2026-12-16.
 
 Older sections retain their original version scope; they are not current acceptance reports.
 
+## 1.3.17-beta.5
+
+### 简体中文
+
+#### Fix · 修复
+
+- **Linux 阅读黑屏** 修复部分设备开启硬件渲染后，打开 EPUB 或 PDF 时阅读区全黑的问题。硬件图像传输失败时自动改用像素传输。感谢 [@go1em](https://github.com/go1em) 的反馈。 [Issue #139](https://github.com/sobranie2406/modureader/issues/139)
+
+### English
+
+#### Fix · Fixes
+
+- **Black pages on Linux** Fixed a black reading area when opening EPUBs or PDFs with hardware rendering on some devices. If DMA-BUF import or binding fails, the reader falls back to pixel upload. Thanks to [@go1em](https://github.com/go1em) for reporting this. [Issue #139](https://github.com/sobranie2406/modureader/issues/139)
+
 ## 1.3.16
 
 ### 简体中文
