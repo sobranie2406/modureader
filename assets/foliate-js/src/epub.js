@@ -1,3 +1,4 @@
+import { usableToc, detectTocLanguage, buildHeadingToc, tocAnchor } from './epub-toc.js'
 import * as CFI from './epubcfi.js'
 import { sanitizeBookDocument } from './script_policy.js'
 import { createKindleFontResolver } from './epub-kindle-fonts.js'
@@ -249,7 +250,7 @@ const parseNCX = (doc, resolve = f => f) => {
         const $label = $(el, 'navLabel')
         const $content = $(el, 'content')
         const label = getElementText($label)
-        const href = resolveHref($content.getAttribute('src'))
+        const href = resolveHref($content?.getAttribute('src'))
         if (el.localName === 'navPoint') {
             const els = $$(el, 'navPoint')
             return { label, href, subitems: els.length ? els.map(parseItem) : null }
@@ -918,6 +919,7 @@ class Loader {
 }
 
 const getHTMLFragment = (doc, id) => doc.getElementById(id)
+    ?? tocAnchor(doc, id)
     ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
 
 const getPageSpread = properties => {
@@ -957,7 +959,7 @@ export class EPUB {
 ${doc.querySelector('parsererror').innerText}`)
         return doc
     }
-    async init() {
+    async init({ importing = false, inspect = false, mode, language } = {}) {
         const $container = await this.#loadXML('META-INF/container.xml')
         if (!$container) throw new Error('Failed to load container file')
 
@@ -1016,21 +1018,22 @@ ${doc.querySelector('parsererror').innerText}`)
             }
         }).filter(s => s)
 
+        const paths = new Set(this.sections.map(section => section.id))
         const { navPath, ncxPath } = this.resources
         if (navPath) try {
             const resolve = url => resolveURL(url, navPath)
             const nav = parseNav(await this.#loadXML(navPath), resolve)
-            this.toc = nav.toc
+            this.toc = usableToc(nav.toc, paths)
             this.pageList = nav.pageList
             this.landmarks = nav.landmarks
         } catch (e) {
             console.warn(e)
         }
-        if (!this.toc && ncxPath) try {
+        if (!this.toc?.length && ncxPath) try {
             const resolve = url => resolveURL(url, ncxPath)
             const ncx = parseNCX(await this.#loadXML(ncxPath), resolve)
-            this.toc = ncx.toc
-            this.pageList = ncx.pageList
+            this.toc = usableToc(ncx.toc, paths)
+            this.pageList ??= ncx.pageList
         } catch (e) {
             console.warn(e)
         }
@@ -1099,6 +1102,14 @@ ${doc.querySelector('parsererror').innerText}`)
                 else this.metadata[key] = [value]
             }))
 
+        const forced = mode === 'zh' || mode === 'en'
+        if (importing) {
+            if (inspect) this.metadata.epubTocLanguage = await detectTocLanguage(this)
+        } else if (forced || (!this.toc?.length && mode !== 'original' && this.rendition.layout !== 'pre-paginated')) {
+            const lang = forced ? mode : language ?? await detectTocLanguage(this)
+            const generated = await buildHeadingToc(this.sections, lang)
+            if (generated.length) this.toc = generated
+        }
         return this
     }
     async loadDocument(item) {
@@ -1123,8 +1134,7 @@ ${doc.querySelector('parsererror').innerText}`)
         return href?.split('#') ?? []
     }
     getTOCFragment(doc, id) {
-        return doc.getElementById(id)
-            ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
+        return getHTMLFragment(doc, id)
     }
     isExternal(uri) {
         return isExternal(uri)

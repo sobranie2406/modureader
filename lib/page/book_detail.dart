@@ -1,3 +1,6 @@
+import 'package:modu_reader/service/book_player/epub_toc_settings.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/service/book_source_format.dart';
 import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -903,6 +906,10 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                     ),
                   ),
                   centerTitle: true,
+                  actions: [
+                    if (BookSourceFormat(Prefs().prefs).format(_book) == 'EPUB')
+                      EpubTocMenu(book: _book),
+                  ],
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
@@ -987,6 +994,57 @@ class _BookDetailState extends ConsumerState<BookDetail> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class EpubTocMenu extends StatelessWidget {
+  const EpubTocMenu({super.key, required this.book});
+  final Book book;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = EpubTocSettings(Prefs().prefs, customCssBookKey(book));
+    String label(String zh, String en) => ModuStrings.text(context, zh, en);
+    final title = label('目录识别', 'Table of contents');
+    return PopupMenuButton<String>(
+      tooltip: title,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Center(child: Text(title, style: Theme.of(context).textTheme.labelLarge)),
+      ),
+      itemBuilder: (context) {
+        final automatic = switch (settings.detected) {
+          'en' => label('自动识别（英文）', 'Automatic (English)'),
+          'zh' => label('自动识别（中文）', 'Automatic (Chinese)'),
+          _ => label('自动识别', 'Automatic'),
+        };
+        final labels = {
+          'auto': automatic,
+          'original': label('仅用书内目录', 'Embedded contents only'),
+          'zh': label('按中文章节重建', 'Rebuild from Chinese headings'),
+          'en': label('按英文章节重建', 'Rebuild from English headings'),
+        };
+        return [
+          PopupMenuItem<String>(enabled: false, child: Text(title)),
+          for (final option in labels.entries)
+            CheckedPopupMenuItem<String>(
+              value: option.key,
+              checked: option.key == settings.mode,
+              child: Text(option.value),
+            ),
+        ];
+      },
+      onSelected: (value) async {
+        final saved = await settings.select(value);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(saved
+              ? label(
+                  '目录设置将在下次打开本书时生效', 'Reopen this book to apply the change.')
+              : label('目录设置保存失败', 'Could not save the setting.')),
+        ));
+      },
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:modu_reader/service/book_player/epub_toc_settings.dart';
+import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/widgets/bookshelf/book_import_picker.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/service/book_import_source.dart';
@@ -655,6 +657,7 @@ Future<void> saveBook(
   String? sourceMd5,
   String? sourceFormat,
   Object? documentReadingMode,
+  Object? epubTocLanguage,
   String? linkedPath,
   String? sourceName,
   FolderImportCollections? collections,
@@ -765,6 +768,8 @@ Future<void> saveBook(
     }
   }
   try {
+    await EpubTocSettings(Prefs().prefs, customCssBookKey(book))
+        .rememberLanguage(epubTocLanguage);
     await DocumentReadingModeStore(Prefs().prefs)
         .save(book, documentReadingMode);
   } catch (_) {
@@ -862,6 +867,8 @@ Future<void> getBookMetadata(
       // Only attach local evidence; never import a duplicate or enqueue indexing.
       await DocumentReadingModeStore(Prefs().prefs)
           .save(book!, metadata['documentReadingMode']);
+      await EpubTocSettings(Prefs().prefs, customCssBookKey(book))
+          .rememberLanguage(metadata['epubTocLanguage']);
       return;
     }
     if (coverOnly) {
@@ -900,6 +907,7 @@ Future<void> getBookMetadata(
         sourceName: sourceName,
         collections: collections,
         collectionName: collectionName,
+        epubTocLanguage: metadata['epubTocLanguage'],
         documentReadingMode: metadata['documentReadingMode']);
     ref?.read(bookListProvider.notifier).refresh();
   } finally {

@@ -21,14 +21,17 @@ class TocItem {
   factory TocItem.fromJson(Map<String, dynamic> json) {
     return TocItem(
       id: json['id'].toString(),
-      href: json['href'],
-      label: json['label'],
-      startPage: json['startPage'] ?? 0,
+      href: json['href']?.toString() ?? '',
+      label: json['label']?.toString() ?? '',
+      startPage: (json['startPage'] as num?)?.toInt() ?? 0,
       startPercentage: (json['startPercentage'] ?? 0.0).toDouble(),
       level: json['level'] ?? 0,
       subitems: json['subitems'] == null
           ? []
-          : (json['subitems'] as List).map((i) => TocItem.fromJson(i)).toList(),
+          : (json['subitems'] as List)
+              .whereType<Map>()
+              .map((i) => TocItem.fromJson(Map<String, dynamic>.from(i)))
+              .toList(),
     );
   }
 }

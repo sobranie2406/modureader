@@ -2931,8 +2931,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     controller.addJavaScriptHandler(
         handlerName: 'onSetToc',
         callback: (args) {
-          List<dynamic> t = args[0];
-          final toc = t.map((i) => TocItem.fromJson(i)).toList();
+          if (!mounted || args.isEmpty || args.first is! List) return;
+          final reading = ref.read(currentReadingProvider);
+          if (!reading.isReading || reading.book?.id != book.id) return;
+          final toc = (args.first as List)
+              .whereType<Map>()
+              .map((item) => TocItem.fromJson(Map<String, dynamic>.from(item)))
+              .toList();
           ref.read(bookTocProvider.notifier).setToc(toc);
         });
     controller.addJavaScriptHandler(

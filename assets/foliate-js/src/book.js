@@ -362,6 +362,12 @@ const isFBZ = ({ name, type }) =>
   || name.endsWith('.fb2.zip') || name.endsWith('.fbz')
 
 const loadBook = async file => {
+  const epubOptions = {
+    importing,
+    inspect: importing && urlParams.get('inspectDocumentOnImport') === 'true',
+    mode: readingRules?.epubTocMode,
+    language: readingRules?.epubTocLanguage,
+  }
   let book
   if (typeof file === 'string') {
     isPdf = true
@@ -371,7 +377,7 @@ const loadBook = async file => {
   else if (file.isDirectory) {
     const loader = await makeDirectoryLoader(file)
     const { EPUB } = await import('./epub.js')
-    book = await new EPUB(loader).init()
+    book = await new EPUB(loader).init(epubOptions)
   }
   else if (!file.size) throw new Error('File not found')
   else if (await isZip(file)) {
@@ -386,7 +392,7 @@ const loadBook = async file => {
       const blob = await loader.loadBlob((entry ?? entries[0]).filename)
       book = await makeFB2(blob)
     } else {
-      book = await new EPUB(loader).init()
+      book = await new EPUB(loader).init(epubOptions)
     }
   }
   else if (await isPDF(file)) {
@@ -1740,7 +1746,7 @@ class Reader {
 
   get toc() {
     const sectionFractions = this.view.getSectionFractions()
-    const currentHref = this.view.lastLocation?.tocItem?.href.split('#')[0] ?? 'Not Found'
+    const currentHref = this.view.lastLocation?.tocItem?.href?.split('#')[0] ?? 'Not Found'
     let currentChapterIndex = sectionFractions.findIndex(s => s.href === currentHref)
     if (currentChapterIndex === -1) {
       currentChapterIndex = 0;
