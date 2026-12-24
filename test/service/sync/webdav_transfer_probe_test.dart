@@ -1,11 +1,41 @@
 import 'dart:io';
 import 'dart:convert';
 
+import 'package:modu_reader/service/sync/sync_preflight.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('automatic DAV probe recovers when the server closes before headers',
+      () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final methods = <String>[];
+    server.listen((request) async {
+      await request.drain<void>();
+      methods.add(request.method);
+      if (methods.length == 1) {
+        (await request.response.detachSocket(writeHeaders: false)).destroy();
+        return;
+      }
+      await request.response.close();
+    });
+    final client = WebdavClient(
+        url: 'http://127.0.0.1:${server.port}/dav/Koofr',
+        username: 'test',
+        password: 'test');
+    final delays = <Duration>[];
+    final ok = await SyncPreflight(delay: (d) async => delays.add(d)).run(
+        automatic: true,
+        enabled: () => true,
+        networkReady: () async => true,
+        probe: client.ping);
+    expect(ok, isTrue);
+    expect(methods, ['OPTIONS', 'OPTIONS']);
+    expect(delays, [const Duration(seconds: 2)]);
+  });
+
   for (final auth in ['Basic', 'Digest', 'anonymous']) {
     test('$auth transfer probes preserve authentication and explicit ping',
         () async {

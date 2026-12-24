@@ -5,6 +5,7 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:dio/dio.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:modu_reader/service/sync/ai_settings_sync.dart';
+import 'package:modu_reader/service/sync/local_book_download.dart';
 import 'package:modu_reader/service/sync/sync_preflight.dart';
 import 'package:modu_reader/service/sync/webdav_request_policy.dart';
 
@@ -12,11 +13,25 @@ String bookDownloadSummary(L10n l10n,
         {required int success, required int failed}) =>
     l10n.webdavBatchDownloadFinishedReport(failed, success);
 
-String bookIntegrityFailureMessage({required bool chinese}) => chinese
-    ? '下载文件校验失败。若此书由 TXT 或 Markdown 导入，请先在保留本地书籍的设备上升级并同步，再重试。请勿删除原书或释放其本地文件。'
-    : 'Book integrity check failed. For books imported from TXT or Markdown, '
-        'update and sync a device that still has the local book, then retry. '
-        'Do not delete or release that local copy.';
+String bookIntegrityFailureMessage({
+  required bool chinese,
+  BookDownloadFailure reason = BookDownloadFailure.checksum,
+}) {
+  switch (reason) {
+    case BookDownloadFailure.empty:
+      return chinese
+          ? '下载的书籍为空，请检查云端文件大小后重试。请勿删除原书。'
+          : 'The download was empty. Check the cloud file size and retry. Keep the original book.';
+    case BookDownloadFailure.html:
+      return chinese
+          ? '下载内容疑似网页，请检查同步地址和登录权限后重试。请勿删除原书。'
+          : 'The download looks like a web page. Check the sync address and sign-in permissions. Keep the original book.';
+    case BookDownloadFailure.checksum:
+      return chinese
+          ? '下载文件与书架记录的校验值不符。请在保留本地书籍的设备上核对原书并同步后重试。请勿删除或释放原书。'
+          : 'The download does not match the library checksum. Verify and sync the original on the source device, then retry. Do not delete or release that copy.';
+  }
+}
 
 enum SyncFailureCode {
   disabled,
@@ -39,10 +54,15 @@ String syncFailureDiagnostic(Object error) {
   if (error is PlatformException && error.code.startsWith('icloud_')) {
     return error.code;
   }
-  if (error is! DatabaseException) {
-    final status = error is DioException ? error.response?.statusCode : null;
-    return '${error.runtimeType}, HTTP $status';
+  if (error is DioException) {
+    final status = error.response?.statusCode;
+    return 'DioException, type=${error.type.name}, '
+        '${status == null ? 'cause=${error.error.runtimeType}' : 'HTTP $status'}';
   }
+  if (error is BookFileIntegrityException) {
+    return 'BookFileIntegrityException, reason=${error.reason.name}';
+  }
+  if (error is! DatabaseException) return error.runtimeType.toString();
   final reason = error.isOpenFailedError()
       ? 'open_failed'
       : error.isNoSuchTableError()

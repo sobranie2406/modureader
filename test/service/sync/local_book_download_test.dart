@@ -13,6 +13,27 @@ void main() {
   });
   tearDown(() => root.delete(recursive: true));
 
+  test('failed downloads explain the mismatch and preserve the local copy',
+      () async {
+    final target = await File('${root.path}/book.epub').writeAsString('old');
+    final expected = md5.convert([1, 2, 3]).toString();
+    for (final entry in {
+      '': BookDownloadFailure.empty,
+      '  <!DOCTYPE html><html>Login</html>': BookDownloadFailure.html,
+      'bad': BookDownloadFailure.checksum,
+    }.entries) {
+      await expectLater(
+          downloads.ensure(target, expectedMd5: expected,
+              download: (temp) async {
+            await temp.writeAsString(entry.key);
+          }),
+          throwsA(isA<BookFileIntegrityException>()
+              .having((e) => e.reason, 'reason', entry.value)));
+      expect(await target.readAsString(), 'old');
+      expect(root.listSync().whereType<Directory>(), isEmpty);
+    }
+  });
+
   test('replacement downloads once; reopening and syncing reuse local bytes',
       () async {
     await File('${root.path}/old.epub').writeAsString('old');

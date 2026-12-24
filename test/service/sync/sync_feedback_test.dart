@@ -58,6 +58,21 @@ void main() {
     expect(bookIntegrityFailureMessage(chinese: true), contains('请勿删除'));
     expect(bookIntegrityFailureMessage(chinese: false), contains('then retry'));
   });
+  test('closed connection diagnostics omit URLs, headers and exception text',
+      () {
+    final e = DioException(
+        requestOptions: RequestOptions(path: 'https://private.example/book'),
+        error: const HttpException('private data'));
+    final diagnostic = syncFailureDiagnostic(e);
+    expect(diagnostic, contains('HttpException'));
+    expect(diagnostic, isNot(contains('private')));
+    expect(diagnostic, isNot(contains('HTTP null')));
+    expect(
+        isTemporarySyncError(DioException(
+            requestOptions: RequestOptions(), error: const FormatException())),
+        isFalse);
+  });
+
   const secret = 'private-book-and-api-key';
   DioException httpError(int status) {
     final request = RequestOptions(

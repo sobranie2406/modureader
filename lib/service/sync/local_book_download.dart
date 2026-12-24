@@ -1,8 +1,12 @@
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 
+enum BookDownloadFailure { empty, html, checksum }
+
 class BookFileIntegrityException extends FormatException {
-  const BookFileIntegrityException()
+  final BookDownloadFailure reason;
+
+  const BookFileIntegrityException(this.reason)
       : super('Downloaded book checksum or size is invalid');
 }
 
@@ -37,6 +41,20 @@ class LocalBookDownload {
         expected.toLowerCase();
   }
 
+  Future<BookDownloadFailure> _failure(File file) async {
+    if (!await file.exists() || await file.length() == 0) {
+      return BookDownloadFailure.empty;
+    }
+    // Only inspect failed transfers. A valid HTML book must still open.
+    final start = await file
+        .openRead(0, 512)
+        .fold<List<int>>([], (bytes, chunk) => bytes..addAll(chunk));
+    final prefix = String.fromCharCodes(start).trimLeft().toLowerCase();
+    return prefix.startsWith('<!doctype html') || prefix.startsWith('<html')
+        ? BookDownloadFailure.html
+        : BookDownloadFailure.checksum;
+  }
+
   Future<void> _receive(File target, String? expected,
       Future<void> Function(File) download) async {
     if (await _valid(target, expected)) return;
@@ -46,7 +64,7 @@ class LocalBookDownload {
       final temporary = File('${staging.path}/book');
       await download(temporary);
       if (!await _valid(temporary, expected)) {
-        throw const BookFileIntegrityException();
+        throw BookFileIntegrityException(await _failure(temporary));
       }
       await temporary.rename(target.path);
     } finally {

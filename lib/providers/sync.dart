@@ -1357,9 +1357,10 @@ class Sync extends _$Sync {
       rethrow;
     } catch (e) {
       AnxToast.show(e is BookFileIntegrityException
-          ? bookIntegrityFailureMessage(chinese: _chineseFeedback)
+          ? bookIntegrityFailureMessage(
+              chinese: _chineseFeedback, reason: e.reason)
           : L10n.of(navigatorKey.currentContext!).bookSyncStatusDownloadFailed);
-      AnxLog.severe('Failed to download book\n$e');
+      AnxLog.severe('Failed to download book: ${syncFailureDiagnostic(e)}');
       rethrow;
     }
   }
