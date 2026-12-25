@@ -154,7 +154,8 @@ void main() {
       ValueChanged<bool>? onComparisonChanged,
       Future<void> Function(String, String, bool)? query,
       Future<void> Function(String)? draft,
-      Future<void> Function(DocumentReflowAnchor, String)? bookmark,
+      Future<void> Function(DocumentReflowAnchor, String, double, bool)?
+          bookmark,
       double textScale = 1,
       DocumentTextStyle initialStyle = const DocumentTextStyle(),
       bool settle = true}) async {
@@ -1546,13 +1547,17 @@ void main() {
       (tester) async {
     final queried = <String>[], drafts = <String>[];
     DocumentReflowAnchor? saved;
+    final bookmarkActions = <(double, bool)>[];
     await open(tester,
         query: (text, context, translation) async {
           queried.add('$translation:$text');
           expect(context, contains(text));
         },
         draft: (text) async => drafts.add(text),
-        bookmark: (anchor, text) async => saved = anchor);
+        bookmark: (anchor, text, percentage, edit) async {
+          saved = anchor;
+          bookmarkActions.add((percentage, edit));
+        });
     Future<void> choose(String label) async {
       await tester.tap(find.byTooltip('More reading tools'));
       await tester.pumpAndSettle();
@@ -1567,6 +1572,10 @@ void main() {
     await choose('Add bookmark');
     expect(saved!.page, 0);
     expect(saved!.matches(store.revisions.values.single), true);
+    final cfi = saved!.encode();
+    await key.currentState!.readerAction('editBookmark');
+    expect(saved!.encode(), cfi);
+    expect(bookmarkActions, [(0.0, false), (0.0, true)]);
     expect(pages, [0], reason: 'Actions never navigate the hidden PDF');
   });
 

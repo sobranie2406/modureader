@@ -10,23 +10,26 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
 
 final searchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
-/// Which sources the shelf search queries. All three default to on. Notes
-/// always cover excerpts, comments and chapter names; "settings" searches the
-/// in-app settings labels (e.g. 关联微信读书 via "微信" or "关联").
+/// Default notes include bookmarks. The bookmark chip narrows the search
+/// to just those rows, without changing per-book note searches.
 class SearchScope {
   const SearchScope(
-      {this.books = true, this.notes = true, this.settings = true});
+      {this.books = true,
+      this.notes = true,
+      this.settings = true,
+      this.bookmarksOnly = false});
 
   final bool books;
   final bool notes;
   final bool settings;
+  final bool bookmarksOnly;
 
   bool get isEmpty => !books && !notes && !settings;
 
   SearchScope copyWith({bool? books, bool? notes, bool? settings}) =>
       SearchScope(
         books: books ?? this.books,
-        notes: notes ?? this.notes,
+        notes: notes ?? (this.notes && !bookmarksOnly),
         settings: settings ?? this.settings,
       );
 }
@@ -40,9 +43,10 @@ final searchResultProvider = FutureProvider.autoDispose
   if (trimmed.isEmpty) return SearchResultData.empty;
 
   // Settings are local. Toggling that filter must not rerun the library query.
-  final (books, notes) = bookId == null
-      ? ref.watch(searchScopeProvider.select((s) => (s.books, s.notes)))
-      : (false, true);
+  final (books, notes, bookmarksOnly) = bookId == null
+      ? ref.watch(searchScopeProvider
+          .select((s) => (s.books, s.notes, s.bookmarksOnly)))
+      : (false, true, false);
   if (!books && !notes) return SearchResultData.empty;
 
   ref.watch(privateLibraryRevisionProvider);
@@ -52,6 +56,7 @@ final searchResultProvider = FutureProvider.autoDispose
     bookId: bookId,
     includeBooks: books,
     includeNotes: notes,
+    bookmarksOnly: bookmarksOnly,
   );
   final noteGroups = result.noteGroups
       .map(

@@ -1,4 +1,13 @@
 import 'dart:io';
+import 'package:modu_reader/main.dart' show navigatorKey;
+import 'package:flutter/material.dart';
+import 'package:modu_reader/page/search/search_page.dart';
+import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/providers/bookmark.dart';
+import 'package:modu_reader/models/bookmark.dart';
+import 'package:modu_reader/providers/search.dart';
+import 'package:modu_reader/widgets/reading_page/widgets/bookmark.dart';
+import 'package:modu_reader/widgets/book_notes/book_notes_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -89,6 +98,157 @@ void main() {
     PathProviderPlatform.instance = oldPaths;
     documentPath = oldDocumentPath;
     await root.delete(recursive: true);
+  });
+
+  test(
+      'bookmark search excludes locked books and preserves a co-located highlight',
+      () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final now = DateTime.now();
+    final draft = BookmarkModel(
+        bookId: 1,
+        content: 'Matching bookmark',
+        cfi: 'epubcfi(/6/2)',
+        chapter: 'Chapter',
+        percentage: .25,
+        createTime: now,
+        updateTime: now);
+    await container.read(bookmarkProvider(1).future);
+    final provider = container.read(bookmarkProvider(1).notifier);
+    final saved = await provider.addBookmark(draft);
+    saved.readerNote = 'Matching comment';
+    saved.color = 'FF0000';
+    await bookNoteDao.updateBookNoteById(saved);
+    final duplicate = await provider.addBookmark(draft);
+    expect(duplicate.id, saved.id);
+    expect(duplicate.readerNote, saved.readerNote);
+    expect(duplicate.bookmarkPercentage, .25);
+    await container
+        .read(bookmarkProvider(2).notifier)
+        .addBookmark(draft.copyWith(bookId: 2));
+    final result = await const SearchRepository()
+        .search('Matching', includeBooks: false, bookmarksOnly: true);
+    expect(result.noteGroups.single.notes.single.id, saved.id);
+    expect(result.noteGroups.single.notes.single.color, 'FF0000');
+    final mark =
+        (await bookNoteDao.selectBookNoteByCfiAndBookId(saved.cfi, 1)).single;
+    expect(mark.type, 'highlight');
+    expect(await bookNoteDao.deletePlainMark(1, mark.id!, mark.cfi), isTrue);
+    expect((await bookNoteDao.selectBookNotesByBookId(1)).single.id, saved.id);
+    mark.id = null;
+    await bookNoteDao.save(mark);
+    await provider.removeBookmark(cfi: saved.cfi);
+    expect((await bookNoteDao.selectBookNotesByBookId(1)).single.type,
+        'highlight');
+  });
+
+  testWidgets('PDF add, edit, filter, navigate and search by bookmark comment',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    late Book book;
+    late int id;
+    await t.runAsync(() async {
+      final db = await DBHelper().database;
+      await db.update('tb_books', {'file_path': 'file/sample.pdf'},
+          where: 'id=1');
+      book = await bookDao.selectBookById(1);
+      final now = DateTime.now();
+      final note = await c.read(bookmarkProvider(1).notifier).addBookmark(
+          BookmarkModel(
+              bookId: 1,
+              content: '第 25 页',
+              chapter: '地貌',
+              cfi: 'epubcfi(/6/50)',
+              percentage: .25,
+              createTime: now,
+              updateTime: now));
+      id = note.id!;
+      await c.read(bookmarkProvider(1).future);
+    });
+    Widget app(Widget home) => UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+            navigatorKey: navigatorKey,
+            locale: const Locale('zh'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: home));
+    Future<void> waitFor(Finder target) async {
+      for (int i = 0; i < 60 && target.evaluate().isEmpty; i++) {
+        await t.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        });
+        await t.pump(const Duration(milliseconds: 60));
+      }
+      expect(target, findsOneWidget);
+      await t.pumpAndSettle();
+    }
+
+    String? jumped;
+    await t.pumpWidget(app(Scaffold(
+        body: Consumer(
+            builder: (context, ref, _) => Column(children: [
+                  TextButton(
+                      onPressed: () => BookNotesList.bookmarkSaved(context, ref,
+                          book, c.read(bookmarkProvider(1)).requireValue.single,
+                          edit: false),
+                      child: const Text('add')),
+                  Expanded(
+                      child: BookmarkWidget(
+                          book: book, onNavigate: (value) => jumped = value)),
+                ])))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('add'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('编辑'));
+    await t.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await t.enterText(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        '古代地理勘误');
+    await t.tap(find.byTooltip('红色').last);
+    await t.tap(find.text('保存'));
+    await waitFor(find.descendant(
+        of: find.byType(BookmarkItem), matching: find.text('古代地理勘误')));
+    expect(find.text('25.00%'), findsOneWidget);
+    expect(c.read(bookmarkProvider(1)).requireValue.single.color, 'FF0000');
+    await t.ensureVisible(find.byTooltip('蓝色'));
+    await t.tap(find.byTooltip('蓝色'));
+    await t.pump();
+    expect(find.byType(BookmarkItem), findsNothing);
+    await t.ensureVisible(find.byTooltip('红色'));
+    await t.tap(find.byTooltip('红色'));
+    for (final term in ['无匹配', '地貌', '25', '地理勘误']) {
+      await t.enterText(find.byType(TextField), term);
+      await t.pump();
+      expect(find.byType(BookmarkItem),
+          term == '无匹配' ? findsNothing : findsOneWidget);
+    }
+    await t.tap(find.text('古代地理勘误'));
+    expect(jumped, 'epubcfi(/6/50)');
+    await t.pumpWidget(app(const SearchPage()));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('search-scope-bookmarks')));
+    await t.pump();
+    await t.enterText(find.byType(TextField), '地理勘误');
+    await t.pump(const Duration(milliseconds: 330));
+    await waitFor(find.text('古代地理勘误'));
+    expect(
+        c
+            .read(searchResultProvider(null))
+            .requireValue
+            .noteGroups
+            .single
+            .notes
+            .single
+            .id,
+        id);
+    await t.pumpWidget(const SizedBox.shrink());
   });
 
   test('plugin-wide queries exclude private data even when unlocked', () async {

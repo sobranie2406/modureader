@@ -37,7 +37,9 @@ import 'package:modu_reader/models/ai_quick_prompt_chip.dart';
 import 'package:modu_reader/models/book.dart';
 import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
-import 'package:modu_reader/models/book_note.dart';
+import 'package:modu_reader/models/bookmark.dart';
+import 'package:modu_reader/providers/bookmark.dart';
+import 'package:modu_reader/widgets/book_notes/book_notes_list.dart';
 import 'package:modu_reader/models/unified_query.dart';
 import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/page/book_detail.dart';
@@ -535,17 +537,22 @@ class ReadingPageState extends ConsumerState<ReadingPage>
               sendImmediate: false,
               forcePopup: true)
           : null,
-      onBookmark: (anchor, text) async {
+      onBookmark: (anchor, text, percentage, edit) async {
         final now = DateTime.now();
-        await bookNoteDao.save(BookNote(
-            bookId: player.book.id,
-            content: text,
-            cfi: anchor.encode(),
-            chapter: reflowReader?.chapter ?? '',
-            type: 'bookmark',
-            color: '000000',
-            createTime: now,
-            updateTime: now));
+        final bookmark = await ref
+            .read(bookmarkProvider(player.book.id).notifier)
+            .addBookmark(BookmarkModel(
+                bookId: player.book.id,
+                content: text,
+                cfi: anchor.encode(),
+                chapter: reflowReader?.chapter ?? '',
+                percentage: percentage,
+                createTime: now,
+                updateTime: now));
+        if (mounted) {
+          BookNotesList.bookmarkSaved(context, ref, player.book, bookmark,
+              edit: edit);
+        }
       },
       readerActions: [
         IconButton(
@@ -2374,14 +2381,16 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     // Route changes (including dialogs), AI panels and settings must release
     // native keys; none of these depend on the WebView's Flutter focus node.
     _updatePageKeys();
-    void bookmarkAction() {
+    void bookmarkAction({bool edit = false}) {
       if (isReflowActive) {
-        unawaited(reflowReader?.readerAction('bookmark'));
-      } else if (_bookmarkExists.value) {
-        epubPlayerKey.currentState
-            ?.removeAnnotation(epubPlayerKey.currentState!.bookmarkCfi);
+        unawaited(
+            reflowReader?.readerAction(edit ? 'editBookmark' : 'bookmark'));
+      } else if (!edit && _bookmarkExists.value) {
+        epubPlayerKey.currentState?.removeAnnotation(
+            epubPlayerKey.currentState!.bookmarkCfi,
+            bookmark: true);
       } else {
-        epubPlayerKey.currentState?.addBookmarkHere();
+        epubPlayerKey.currentState?.addBookmarkHere(edit: edit);
       }
     }
 
@@ -2555,6 +2564,8 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                                 tooltip: L10n.of(context)
                                                     .readingPageBookmark,
                                                 onPressed: bookmarkAction,
+                                                onLongPress: () =>
+                                                    bookmarkAction(edit: true),
                                                 icon: !isReflowActive &&
                                                         bookmarkExists
                                                     ? const Icon(Icons.bookmark)

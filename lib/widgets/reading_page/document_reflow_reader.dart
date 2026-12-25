@@ -141,7 +141,8 @@ class DocumentReflowReader extends StatefulWidget {
   final bool readerMenuVisible;
   final Future<void> Function(String, String, bool)? onQuery;
   final Future<void> Function(String)? onAiDraft;
-  final Future<void> Function(DocumentReflowAnchor, String)? onBookmark;
+  final Future<void> Function(DocumentReflowAnchor, String, double, bool)?
+      onBookmark;
   final VoidCallback? onExtract;
   final Widget? brightness;
   final List<Widget> readerActions;
@@ -1579,6 +1580,7 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
         case 'ai':
           await widget.onAiDraft?.call(text);
         case 'bookmark':
+        case 'editBookmark':
           final selection = _showTranslation
               ? const TextSelection(baseOffset: 0, extentOffset: 0)
               : _controller.selection;
@@ -1588,8 +1590,11 @@ class DocumentReflowReaderState extends State<DocumentReflowReader> {
           final end = selection.isValid && !selection.isCollapsed
               ? selection.end
               : (start + 120).clamp(0, page.text.length);
-          await widget.onBookmark
-              ?.call(page.anchor(start, end), page.text.substring(start, end));
+          await widget.onBookmark?.call(
+              page.anchor(start, end),
+              page.text.substring(start, end),
+              _total > 1 ? page.page / (_total - 1) : 0,
+              action == 'editBookmark');
           await refreshNotes();
       }
     } catch (_) {

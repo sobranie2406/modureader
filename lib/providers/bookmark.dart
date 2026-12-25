@@ -1,94 +1,57 @@
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/models/bookmark.dart';
 import 'package:modu_reader/page/reading_page.dart';
-import 'package:modu_reader/utils/log/common.dart';
+import 'package:modu_reader/models/book_note.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:sqflite/sqflite.dart';
 
 part 'bookmark.g.dart';
 
 @Riverpod(keepAlive: true)
 class Bookmark extends _$Bookmark {
   @override
-  Future<List<BookmarkModel>> build(int bookId) async {
+  Future<List<BookNote>> build(int bookId) async {
     final db = await DBHelper().database;
-    final List<Map<String, dynamic>> maps = await db.query('tb_notes',
+    final maps = await db.query('tb_notes',
         where: 'type = ? AND book_id = ?', whereArgs: ['bookmark', bookId]);
-
-    return List.generate(maps.length, (i) {
-      return BookmarkModel(
-        id: maps[i]['id'],
-        bookId: maps[i]['book_id'],
-        content: maps[i]['content'],
-        cfi: maps[i]['cfi'],
-        percentage: double.tryParse(maps[i]['color']) ?? 0.0,
-        chapter: maps[i]['chapter'],
-        createTime: DateTime.parse(maps[i]['create_time']),
-        updateTime: DateTime.parse(maps[i]['update_time']),
-      );
-    });
+    return maps.map(BookNote.fromDb).toList()
+      ..sort((a, b) =>
+          (a.bookmarkPercentage ?? 0).compareTo(b.bookmarkPercentage ?? 0));
   }
 
   void refreshBookmarks() {
     ref.invalidateSelf();
   }
 
-  Future<BookmarkModel> addBookmark(BookmarkModel bookmark) async {
+  Future<BookNote> addBookmark(BookmarkModel bookmark) async {
     final db = await DBHelper().database;
-
-    final List<Map<String, dynamic>> maps = await db.query('tb_notes',
-        where: 'cfi = ? AND book_id = ?', whereArgs: [bookmark.cfi, bookId]);
-    if (maps.isEmpty) {
-      int id = await db.insert(
-        'tb_notes',
-        bookmark.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-
-      bookmark = bookmark.copyWith(id: id);
-      List<BookmarkModel> newState = [
-        ...state.valueOrNull ?? [],
-        bookmark,
-      ];
-
-      newState.sort((a, b) => a.percentage.compareTo(b.percentage));
-      state = AsyncData(newState);
-    }
-
-    return bookmark;
+    final saved = await db.transaction((txn) async {
+      final existing = await txn.query('tb_notes',
+          where: 'type = ? AND book_id = ? AND cfi = ?',
+          whereArgs: ['bookmark', bookId, bookmark.cfi],
+          limit: 1);
+      if (existing.isNotEmpty) return BookNote.fromDb(existing.first);
+      final values = bookmark.toMap();
+      values['id'] = await txn.insert('tb_notes', values);
+      return BookNote.fromDb(values);
+    });
+    ref.invalidateSelf();
+    return saved;
   }
 
-  void removeBookmark({int? id, String? cfi}) {
-    assert(id != null || cfi != null, 'Either id or cfi must be provided');
-    assert(!(id != null && cfi != null),
-        'Only one of id or cfi should be provided');
-
-    try {
-      if (id == null) {
-        final bookmark = state.valueOrNull?.firstWhere((b) => b.cfi == cfi);
-        id = bookmark?.id;
-      }
-
-      if (cfi == null) {
-        final bookmark = state.valueOrNull?.firstWhere((b) => b.id == id);
-        cfi = bookmark?.cfi;
-      }
-
-      final db = DBHelper().database;
-      db.then((Database database) {
-        database.delete(
-          'tb_notes',
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-      });
-
-      var newState = state.valueOrNull?.where((b) => b.id != id).toList() ?? [];
-      state = AsyncData(newState);
-      final key = epubPlayerKey.currentState;
-      key?.removeAnnotation(cfi!);
-    } catch (e) {
-      AnxLog.info('Bookmark already removed: $e');
+  Future<void> removeBookmark({int? id, String? cfi}) async {
+    assert((id == null) != (cfi == null));
+    final db = await DBHelper().database;
+    final removed = await db.delete('tb_notes',
+        where:
+            "book_id = ? AND type = 'bookmark' AND ${id == null ? 'cfi' : 'id'} = ?",
+        whereArgs: [bookId, id ?? cfi]);
+    if (removed == 0) return;
+    final value =
+        cfi ?? state.valueOrNull?.where((b) => b.id == id).firstOrNull?.cfi;
+    ref.invalidateSelf();
+    // A CFI-only removal already came from the renderer.
+    if (id != null && value != null) {
+      await epubPlayerKey.currentState?.removeAnnotation(value, bookmark: true);
     }
   }
 }

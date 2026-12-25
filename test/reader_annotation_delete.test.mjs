@@ -14,7 +14,7 @@ const Reader = runInNewContext(`(class {
   #hideBookmarkIcon() {this.hidden++}
   handleBookmark(remove) {this.bookmarkActions.push(remove)}
   ${chunk('  addAnnotation(annotation) {', '\n  #checkCurrentPageBookmark()')}
-  ${chunk('  async removeAnnotation(cfi) {', '\n  installDesktopInput(doc)')}
+  ${chunk('  async removeAnnotation(cfi, bookmark = false) {', '\n  installDesktopInput(doc)')}
 })`)
 
 const cfi = 'epubcfi(/6/4!/4/2,/1:0,/1:12)'
@@ -59,7 +59,7 @@ for (const type of ['highlight', 'underline']) {
     await reader.addAnnotation(neighbor)
     await reader.addAnnotation(bookmark)
     await reader.removeAnnotation(cfi)
-    assert.deepEqual([...reader.annotationsByValue.keys()], [other, bookmark.value])
+    assert.deepEqual([...reader.annotationsByValue.keys()], [other, 'bookmark:' + bookmark.value])
     assert.deepEqual(Array.from(reader.annotations.get(1), a => a.value), [other, bookmark.value])
     assert.equal(reader.hidden, 0)
     assert.equal(reader.bookmarkActions.length, 0)
@@ -100,7 +100,7 @@ test('overlay failure retains its registry so deletion can be retried', async ()
 test('bookmark removal still updates its icon and native bookmark action', async () => {
   const reader = new Reader()
   await reader.addAnnotation(mark('bookmark'))
-  await reader.removeAnnotation(cfi)
+  await reader.removeAnnotation(cfi, true)
   assert.equal(reader.hidden, 1)
   assert.deepEqual([...reader.bookmarkActions], [true])
   assert.equal(reader.annotations.size, 0)
@@ -119,7 +119,7 @@ test('a fixed PDF page can add, recognize and remove a bookmark without a text r
       pageChanged() {this.#checkCurrentPageBookmark()}
       #showBookmarkIcon() {} #hideBookmarkIcon() {}
       ${chunk('  addAnnotation(annotation) {', '\n  installDesktopInput(doc)')}
-      ${chunk('  handleBookmark = (remove) => {', '\n  get toc()')}
+      ${chunk('  handleBookmark = (remove, edit = false) => {', '\n  get toc()')}
     })
   `, {callFlutter: (handler, payload) => sent.push([handler, payload])})
   const reader = new PdfReader()
@@ -140,8 +140,25 @@ test('a fixed PDF page can add, recognize and remove a bookmark without a text r
   reader.view.lastLocation.cfi = page
   reader.pageChanged()
   assert.equal(reader.show(), true)
-  await reader.removeAnnotation(page)
+  reader.view.lastLocation.cfi = 'epubcfi(/6/4!/2)'
+  reader.handleBookmark(false, true)
+  assert.equal(sent.at(-1)[1].detail.cfi, page)
+  assert.equal(sent.at(-1)[1].edit, true)
+  reader.view.lastLocation.cfi = page
+  await reader.removeAnnotation(page, true)
   assert.equal(reader.show(), false)
   assert.equal(sent.at(-1)[1].remove, true)
   assert.equal(reader.annotations.has(1), false)
+})
+
+test('editing or deleting a bookmark preserves a highlight at the same location', async () => {
+  const reader = new Reader()
+  await reader.addAnnotation(mark())
+  await reader.addAnnotation(mark('bookmark'))
+  await reader.addAnnotation(mark('bookmark', '#FF0000'))
+  assert.equal(reader.annotations.get(1).length, 2)
+  await reader.removeAnnotation(cfi, true)
+  assert.equal(reader.annotationsByValue.get(cfi).type, 'highlight')
+  assert.equal(reader.annotations.get(1).length, 1)
+  assert.equal(reader.painted.length, 1)
 })

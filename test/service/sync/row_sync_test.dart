@@ -11,6 +11,7 @@ import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
 import 'package:modu_reader/service/sync/sync_client_base.dart';
 import 'package:modu_reader/models/remote_file.dart';
+import 'package:modu_reader/models/book_note.dart';
 import 'package:dio/dio.dart';
 
 class MemorySyncClient extends SyncClientBase {
@@ -207,6 +208,36 @@ void main() {
     await sa.merge(await sb.snapshot());
     await sb.merge(await sa.snapshot());
   }
+
+  test('legacy bookmark keeps progress when colored, synchronized and cleared',
+      () async {
+    await a.insert('tb_notes', {
+      ...noteRow(1, 'epubcfi(/6/4)'),
+      'type': 'bookmark',
+      'reader_note': '旧备注',
+      'color': '0.375'
+    });
+    await converge();
+    final original = BookNote.fromDb((await b.query('tb_notes')).single);
+    expect(original.bookmarkPercentage, .375);
+    expect(original.readerNote, '旧备注');
+    expect(original.color, isEmpty);
+    original.color = '000000';
+    original.readerNote = '新版备注';
+    await b.update('tb_notes', original.toMap());
+    await converge();
+    final edited = BookNote.fromDb((await a.query('tb_notes')).single);
+    expect(edited.bookId, 1);
+    expect(edited.color, '000000');
+    expect(edited.bookmarkPercentage, .375);
+    expect(edited.readerNote, '新版备注');
+    expect(edited.toJson()['color'], '#000000');
+    edited.color = '';
+    expect(edited.toMap()['color'], '0.375');
+    final legacy = BookNote.fromDb({...edited.toMap(), 'color': '123456'});
+    expect(legacy.color, '123456');
+    expect(legacy.bookmarkPercentage, isNull);
+  });
 
   test(
       'independent notes and books survive ID collisions; references stay local',

@@ -1146,12 +1146,13 @@ class Reader {
 
     // A color/type change replaces the same mark; it must not leave another
     // copy that create-overlay can paint again after the mark was deleted.
+    const bookmark = annotation.type === 'bookmark'
     const list = (this.annotations.get(spineCode) ?? [])
-      .filter(item => item.value !== value)
+      .filter(item => item.value !== value || (item.type === 'bookmark') !== bookmark)
     list.push(annotation)
     this.annotations.set(spineCode, list)
 
-    this.annotationsByValue.set(value, annotation)
+    this.annotationsByValue.set(bookmark ? 'bookmark:' + value : value, annotation)
 
     if (annotation.type === 'bookmark') {
       if (this.#checkBookmark(annotation)) {
@@ -1212,24 +1213,25 @@ class Reader {
     }
   }
 
-  async removeAnnotation(cfi) {
-    const annotation = this.annotationsByValue.get(cfi)
+  async removeAnnotation(cfi, bookmark = false) {
+    const key = bookmark ? 'bookmark:' + cfi : cfi
+    const annotation = this.annotationsByValue.get(key)
     if (!annotation) return
     const { value } = annotation
     const spineCode = (parseInt(value.split('/')[2], 10) - 2) / 2
 
     // Keep the registry on rendering failure so a retry can still locate and
     // remove the visible mark, even if its database row has already gone.
-    await this.view.addAnnotation(annotation, true)
+    if (!bookmark) await this.view.addAnnotation(annotation, true)
     const list = this.annotations.get(spineCode)
     if (list) {
       // Also clear duplicates created by older versions of addAnnotation.
-      const remaining = list.filter(item => item.value !== value)
+      const remaining = list.filter(item => item.value !== value || (item.type === 'bookmark') !== bookmark)
       if (remaining.length) this.annotations.set(spineCode, remaining)
       else this.annotations.delete(spineCode)
     }
 
-    this.annotationsByValue.delete(value)
+    this.annotationsByValue.delete(key)
 
     if (annotation.type === 'bookmark' && this.#checkBookmark(annotation)) {
       this.#hideBookmarkIcon()
@@ -1722,9 +1724,9 @@ class Reader {
     }
   }
 
-  handleBookmark = (remove) => {
+  handleBookmark = (remove, edit = false) => {
     const location = this.view.lastLocation
-    const cfi = remove ? this.#bookmarkInfo.cfi : location?.cfi
+    const cfi = remove || (edit && this.#bookmarkInfo.exists) ? this.#bookmarkInfo.cfi : location?.cfi
     if (!cfi) return
     const start = location?.range?.startContainer
     let content = (start?.data ?? start?.innerText ?? '').trim()
@@ -1734,7 +1736,7 @@ class Reader {
     const percentage = location?.fraction ?? 0
 
     callFlutter('handleBookmark', {
-      remove,
+      remove, edit,
       detail: {
         cfi,
         content,
@@ -2327,9 +2329,9 @@ window.setQuickMarkEnabled = (enabled, color, showMenu = false) => {
 
 window.addAnnotation = (annotation) => reader.addAnnotation(annotation)
 
-window.addBookmarkHere = () => reader.handleBookmark(false)
+window.addBookmarkHere = edit => reader.handleBookmark(false, edit)
 
-window.removeAnnotation = (cfi) => reader.removeAnnotation(cfi)
+window.removeAnnotation = (cfi, bookmark) => reader.removeAnnotation(cfi, bookmark)
 
 window.prevSection = () => reader.view.renderer.prevSection()
 

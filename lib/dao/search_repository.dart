@@ -18,6 +18,7 @@ class SearchRepository {
     int? limit,
     bool includeBooks = true,
     bool includeNotes = true,
+    bool bookmarksOnly = false,
   }) async {
     final query = keyword.trim();
     if (query.isEmpty || (!includeBooks && !includeNotes)) {
@@ -32,6 +33,7 @@ class SearchRepository {
     }
     final notes = await bookNoteDao.searchBookNotesAdvanced(
       keyword: query,
+      types: bookmarksOnly ? const ['bookmark'] : null,
       bookId: bookId,
       from: from,
       to: to,

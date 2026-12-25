@@ -84,9 +84,12 @@ class _TocWidgetState extends State<TocWidget>
   }
 
   Widget buildBookmarkList() {
+    final player = widget.epubPlayerKey.currentState;
+    if (player == null) return const SizedBox.shrink();
     return BookmarkWidget(
-      epubPlayerKey: widget.epubPlayerKey,
-      onNavigate: () {
+      book: player.book,
+      onNavigate: (cfi) {
+        player.goToCfi(cfi);
         widget.hideAppBarAndBottomBar(false);
         widget.closeDrawer();
       },

@@ -183,7 +183,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       if (!showScopeBar || scope.notes)
                         _SearchResult(
                             id: 'notes',
-                            title: L10n.of(context).notes,
+                            title: scope.bookmarksOnly
+                                ? L10n.of(context).readingBookmark
+                                : L10n.of(context).notes,
                             empty: result.noteGroups.isEmpty,
                             child: _SearchNoteResult(group: result.noteGroups)),
                     ]),
@@ -387,10 +389,20 @@ class _SearchScopeBar extends StatelessWidget {
             const SizedBox(width: 8),
             FilterChip(
               key: const ValueKey('search-scope-notes'),
-              selected: scope.notes,
+              selected: scope.notes && !scope.bookmarksOnly,
               label: Text(l10n.notes),
               onSelected: (value) =>
                   onChanged((current) => current.copyWith(notes: value)),
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              key: const ValueKey('search-scope-bookmarks'),
+              selected: scope.bookmarksOnly,
+              label: Text(l10n.readingBookmark),
+              onSelected: (value) => onChanged((_) => value
+                  ? const SearchScope(
+                      books: false, settings: false, bookmarksOnly: true)
+                  : const SearchScope()),
             ),
             const SizedBox(width: 8),
             FilterChip(
@@ -413,6 +425,10 @@ String _searchHint(BuildContext context, SearchScope scope, bool showScopeBar) {
   if (!showScopeBar) {
     return ModuStrings.text(
         context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
+  }
+  if (scope.bookmarksOnly) {
+    return ModuStrings.text(
+        context, '搜索书签、备注或章节', 'Search bookmarks, notes or chapters');
   }
   if (scope.isEmpty) {
     return ModuStrings.text(context, '请选择搜索范围', 'Select a search scope');

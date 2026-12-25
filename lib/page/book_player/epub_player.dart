@@ -1,3 +1,4 @@
+import 'package:modu_reader/widgets/book_notes/book_notes_list.dart';
 import 'package:modu_reader/models/reading_info.dart';
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import 'package:modu_reader/service/installed_fonts.dart';
@@ -1714,22 +1715,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     }
   }
 
-  void addBookmark(BookmarkModel bookmark) {
-    webViewController.evaluateJavascript(source: '''
-      addAnnotation({
-        id: ${bookmark.id},
-        type: 'bookmark',
-        value: '${bookmark.cfi}',
-        color: '#000000',
-        note: 'None',
-      })
-      ''');
-  }
-
-  void addBookmarkHere() {
-    webViewController.evaluateJavascript(source: '''
-      addBookmarkHere()
-      ''');
+  void addBookmarkHere({bool edit = false}) {
+    webViewController.evaluateJavascript(source: 'addBookmarkHere($edit)');
   }
 
   Future<void> _deletePlainMark(int id, String cfi) async {
@@ -1750,13 +1737,14 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     }
   }
 
-  Future<void> removeAnnotation(String cfi) async {
+  Future<void> removeAnnotation(String cfi, {bool bookmark = false}) async {
     if (cfi.startsWith(DocumentReflowAnchor.prefix)) {
       await readingPageKey.currentState?.reflowReader?.refreshNotes();
       return;
     }
     final result = await webViewController.callAsyncJavaScript(
-        functionBody: 'await window.removeAnnotation(${jsonEncode(cfi)});');
+        functionBody:
+            'await window.removeAnnotation(${jsonEncode(cfi)}, $bookmark);');
     if (result?.error != null) {
       throw StateError('Annotation removal failed: ${result!.error}');
     }
@@ -3240,13 +3228,17 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         }
 
         if (remove) {
-          ref.read(bookmarkProvider(widget.book.id).notifier).removeBookmark(
+          await ref
+              .read(bookmarkProvider(widget.book.id).notifier)
+              .removeBookmark(
                 cfi: cfi,
               );
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).removeCurrentSnackBar();
           bookmarkCfi = '';
           bookmarkExists = false;
         } else {
-          BookmarkModel bookmark = await ref
+          final bookmark = await ref
               .read(BookmarkProvider(widget.book.id).notifier)
               .addBookmark(
                 BookmarkModel(
@@ -3261,9 +3253,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
               );
           bookmarkCfi = cfi;
           bookmarkExists = true;
-          addBookmark(bookmark);
+          if (!mounted) return;
+          webViewController.evaluateJavascript(
+              source: 'addAnnotation(${jsonEncode(bookmark.toJson())})');
+          BookNotesList.bookmarkSaved(context, ref, book, bookmark,
+              edit: args[0]['edit'] == true);
         }
-        widget.updateParent();
+        if (mounted) widget.updateParent();
       },
     );
     controller.addJavaScriptHandler(

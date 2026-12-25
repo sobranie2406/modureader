@@ -29,7 +29,7 @@ extension BookmarkModelExtension on BookmarkModel {
       'cfi': cfi,
       'chapter': chapter,
       'type': 'bookmark',
-      'color': percentage,
+      'color': percentage.toString(),
       'reader_note': '',
       'create_time': createTime?.toIso8601String(),
       'update_time': updateTime.toIso8601String(),

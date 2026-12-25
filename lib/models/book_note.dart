@@ -1,4 +1,5 @@
 class BookNote {
+  static final _rgb = RegExp(r'^[0-9a-fA-F]{6}$');
   int? id;
   int bookId;
   String content;
@@ -6,6 +7,7 @@ class BookNote {
   String chapter;
   String type;
   String color;
+  double? bookmarkPercentage;
   String? readerNote;
   DateTime? createTime;
   DateTime updateTime;
@@ -13,6 +15,7 @@ class BookNote {
   Map<String, Object?>? persistedValues;
 
   void inheritVersion(BookNote source) {
+    if (type == 'bookmark') bookmarkPercentage = source.bookmarkPercentage;
     persistedValues = source.persistedValues == null
         ? null
         : Map.unmodifiable(source.persistedValues!);
@@ -34,6 +37,7 @@ class BookNote {
     required this.chapter,
     required this.type,
     required this.color,
+    this.bookmarkPercentage,
     this.readerNote,
     this.createTime,
     required this.updateTime,
@@ -47,7 +51,13 @@ class BookNote {
       'cfi': cfi,
       'chapter': chapter,
       'type': type,
-      'color': color,
+      // The sync schema stores bookmark progress in color. Keep legacy
+      // numeric values readable and append an optional RGB tag.
+      'color': type == 'bookmark' && bookmarkPercentage != null
+          ? color.isEmpty
+              ? bookmarkPercentage.toString()
+              : '$bookmarkPercentage#$color'
+          : color,
       'reader_note': readerNote,
       'create_time': createTime?.toIso8601String(),
       'update_time': updateTime.toIso8601String(),
@@ -60,7 +70,7 @@ class BookNote {
       'note': content,
       'value': cfi,
       'type': type,
-      'color': '#$color',
+      'color': color.isEmpty ? '#000000' : '#$color',
       'hasReaderNote': readerNote?.trim().isNotEmpty ?? false,
     };
   }
@@ -84,6 +94,18 @@ class BookNote {
           ? DateTime.parse(updateTimeString)
           : DateTime.now(),
     );
+    if (note.type == 'bookmark') {
+      final parts = note.color.split('#');
+      // Old notes edited via the notes screen may contain RGB only.
+      final value = double.tryParse(parts.first);
+      if (!_rgb.hasMatch(parts.first) &&
+          value != null &&
+          value >= 0 &&
+          value <= 1) {
+        note.bookmarkPercentage = value;
+      }
+      note.color = _rgb.hasMatch(parts.last) ? parts.last.toUpperCase() : '';
+    }
     note.markPersisted(map);
     return note;
   }

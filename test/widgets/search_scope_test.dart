@@ -27,7 +27,8 @@ class ScopeFixture extends SearchRepository {
       DateTime? to,
       int? limit,
       bool includeBooks = true,
-      bool includeNotes = true}) async {
+      bool includeNotes = true,
+      bool bookmarksOnly = false}) async {
     calls.add(ScopeCall(includeBooks, includeNotes, bookId));
     return SearchResultData.empty;
   }

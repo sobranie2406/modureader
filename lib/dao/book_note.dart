@@ -25,14 +25,18 @@ class BookNoteDao extends BaseDao {
   static String get _typeFilter =>
       "type IN ('${annotationTypes.join("', '")}')";
 
+  static String get _textMarkFilter =>
+      "type IN ('${textMarkTypes.join("', '")}')";
+
   Future<int> save(BookNote bookNote) async {
     if (bookNote.id != null) {
       await updateBookNoteById(bookNote);
       return bookNote.id!;
     }
 
-    final duplicates =
-        await selectBookNoteByCfiAndBookId(bookNote.cfi, bookNote.bookId);
+    final duplicates = bookNote.type == 'bookmark'
+        ? await _notesAt(bookNote.cfi, bookNote.bookId, "type = 'bookmark'")
+        : await selectBookNoteByCfiAndBookId(bookNote.cfi, bookNote.bookId);
     if (duplicates.isNotEmpty) {
       final existing = duplicates.last;
       bookNote.id = existing.id;
@@ -49,12 +53,15 @@ class BookNoteDao extends BaseDao {
     return id;
   }
 
-  Future<List<BookNote>> selectBookNoteByCfiAndBookId(
-      String cfi, int bookId) async {
+  // Selection tools must never edit a bookmark at the same location.
+  Future<List<BookNote>> selectBookNoteByCfiAndBookId(String cfi, int bookId) =>
+      _notesAt(cfi, bookId, _textMarkFilter);
+
+  Future<List<BookNote>> _notesAt(String cfi, int bookId, String types) {
     return queryList(
       table,
       mapper: BookNote.fromDb,
-      where: 'cfi = ? AND book_id = ? AND $_typeFilter',
+      where: 'cfi = ? AND book_id = ? AND $types',
       whereArgs: [cfi, bookId],
       orderBy: 'update_time ASC',
     );
@@ -132,7 +139,7 @@ class BookNoteDao extends BaseDao {
       }
       final collisions = await txn.query(table,
           columns: ['id'],
-          where: 'book_id = ? AND cfi = ?',
+          where: 'book_id = ? AND cfi = ? AND $_textMarkFilter',
           whereArgs: [bookId, cfi]);
       if (collisions.any((row) => !sources.any((s) => s.id == row['id']))) {
         return null;
@@ -195,7 +202,7 @@ class BookNoteDao extends BaseDao {
             "type IN ('${textMarkTypes.join("', '")}') AND "
             "COALESCE(reader_note, '') = '' AND "
             "NOT EXISTS (SELECT 1 FROM $table WHERE book_id = ? AND cfi = ? "
-            "AND id != ? AND $_typeFilter)",
+            "AND id != ? AND $_textMarkFilter)",
         whereArgs: [bookId, id, cfi, bookId, cfi, id]);
     return count == 1;
   }
