@@ -228,11 +228,13 @@ void main() {
     final minute = DateTime.now().hour * 60 + DateTime.now().minute;
     await prefs.saveThemeSchedule(
         enabled: true, start: (minute + 1435) % 1440, end: (minute + 5) % 1440);
-    expect(prefs.readTheme.backgroundColor, 'FF15120D');
+    expect(prefs.readingNightMode, isTrue);
+    expect(prefs.readTheme.backgroundColor, 'FFF3E9D6');
     // Change the effective period without going through the setting callback.
     await prefs.prefs.setInt('nightStartMinute', (minute + 5) % 1440);
     await prefs.prefs.setInt('nightEndMinute', (minute + 10) % 1440);
     prefs.refreshLinkedReadTheme();
+    expect(prefs.readingNightMode, isFalse);
     expect(prefs.readTheme.backgroundColor, 'FFF3E9D6');
     expect(prefs.readTheme.backgroundImagePath, 'paper.png');
   });

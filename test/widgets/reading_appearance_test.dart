@@ -42,12 +42,13 @@ void main() {
     final palette = theme()..textColor = 'ff543210';
     selectReadingColorTheme(palette, prefs: local, apply: (_) {});
     expect(shared.readingNightMode, isTrue);
-    expect(readingThemeForDisplay(local).textColor, 'FFD8D8D8');
-    expect(local.bgimg.type, BgimgType.none);
+    expect(readingThemeForDisplay(local).textColor, 'ff543210');
+    expect(readingThemeForDisplay(shared).textColor, 'FFD8D8D8');
+    expect(local.bgimg, image);
     expect(shared.bgimg, image);
     expect(shared.autoAdjustReadingTheme, isTrue);
     shared.readingNightMode = false;
-    expect(readingThemeForDisplay(local).textColor, 'ff543210');
+    expect(readingThemeForDisplay(local).textColor, 'ff123456');
     expect(shared.readTheme.textColor, 'ff123456');
   });
 
@@ -142,13 +143,91 @@ void main() {
     expect(prefs.bgimg, image);
   });
 
-  test('explicit colour or image selection exits the night override', () {
-    Prefs().readingNightMode = true;
-    selectReadingColorTheme(theme(), prefs: Prefs(), apply: (_) {});
-    expect(Prefs().readingNightMode, isFalse);
-    Prefs().readingNightMode = true;
-    selectReadingBackground(image, prefs: Prefs(), apply: () {});
-    expect(Prefs().readingNightMode, isFalse);
+  for (final scheduled in [false, true]) {
+    for (final perBook in [false, true]) {
+      test(
+          'OLED night palette survives reload scheduled=$scheduled perBook=$perBook',
+          () async {
+        final shared = Prefs();
+        await shared.saveThemeModeToPrefs('dark');
+        shared.trueDarkMode = true;
+        shared.readingNightMode = !scheduled;
+        final now = DateTime.now();
+        final minute = now.hour * 60 + now.minute;
+        if (scheduled) {
+          await shared.saveThemeSchedule(
+              enabled: true,
+              start: (minute + 1380) % 1440,
+              end: (minute + 60) % 1440);
+        }
+        final prefs = Prefs.forReading('oled-test');
+        if (perBook) await prefs.setUseBookReadingStyle(true);
+        expect(readingThemeForDisplay(prefs).backgroundColor, 'FF000000');
+        final selected = ReadTheme(
+            backgroundColor: 'FF000000',
+            textColor: 'FFADADAD',
+            backgroundImagePath: '');
+        selectReadingColorTheme(selected,
+            prefs: prefs,
+            apply: (theme) => expect(theme.textColor, 'FFADADAD'));
+        await shared.initPrefs();
+        final local = Prefs.forReading('oled-test');
+        expect(shared.themeMode, ThemeMode.dark);
+        expect(local.readingNightMode, isTrue);
+        expect(local.scheduledTheme, scheduled);
+        expect(
+            readingThemeForDisplay(local,
+                isDarkMode: true, themes: [theme(), theme()]).toJson(),
+            selected.toJson());
+        expect(readingBackgroundForDisplay(local, isDarkMode: true), 'none');
+        expect(local.autoAdjustReadingTheme, isTrue);
+        expect(local.bgimg, image);
+        expect(local.readTheme.toJson(), theme().toJson());
+        if (perBook) expect(shared.nightReadTheme, isNull);
+        shared.trueDarkMode = false;
+        expect(readingThemeForDisplay(local).backgroundColor, 'FF000000');
+        local.nightReadTheme = null;
+        expect(readingThemeForDisplay(local).backgroundColor, 'FF1C1C1E');
+        await shared.saveThemeSchedule(enabled: false);
+        shared.readingNightMode = false;
+        expect(readingThemeForDisplay(local).toJson(), theme().toJson());
+      });
+    }
+  }
+
+  testWidgets(
+      'night editor restores OLED defaults without editing the day preset',
+      (tester) async {
+    final prefs = Prefs();
+    prefs.trueDarkMode = true;
+    prefs.readingNightMode = true;
+    final day = theme();
+    ReadTheme? applied;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ThemeChangeWidget(
+                readTheme: day,
+                setCurrentPage: (_) {},
+                saveTheme: (_) async => fail('modified day preset'),
+                applyTheme: (value) => applied = value))));
+    await tester.tap(find.byIcon(Icons.text_fields));
+    await tester.pumpAndSettle();
+    tester
+        .widget<ColorPicker>(find.byType(ColorPicker))
+        .onColorChanged(const Color(0xFFADADAD));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(applied!.textColor.toUpperCase(), 'FFADADAD');
+    expect(day.textColor, 'ff123456');
+    await tester.tap(find.byKey(const ValueKey('reset-night-reading-theme')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-color-reset')));
+    await tester.pumpAndSettle();
+    expect(applied!.backgroundColor, 'FF000000');
+    expect(applied!.textColor, 'FFD8D8D8');
+    expect(prefs.nightReadTheme, isNull);
+    expect(prefs.readingNightMode, isTrue);
+    expect(prefs.bgimg, image);
   });
 
   test(

@@ -81,3 +81,21 @@ test('layout refresh opts out of history and Flutter listens to clear/back/forwa
   assert.match(dart,/l10n\.historyClose,\s+closeHistory,/);
   assert.match(dart,/evaluateJavascript\(source: 'clearNavigationHistory\(\)'\)/);
 });
+
+test('gallery section zero can target an image and return to the previous reading position',async()=>{
+  const v=new View()
+  await v.init({lastLocation:'previous'})
+  v.resolveNavigation=index=>({index})
+  const image={}
+  v.renderer.goTo=async({index,anchor})=>{
+    assert.equal(index,0)
+    assert.equal(anchor({images:[image]}),image)
+    v.lastLocation={cfi:'image-location'}
+  }
+  const result = await v.goTo(0,{anchor:doc=>doc.images[0]})
+  assert.ok(result)
+  const popped=[]
+  v.history.addEventListener('popstate',e=>popped.push(e.detail.state))
+  v.history.back()
+  assert.deepEqual(popped,['previous'])
+})

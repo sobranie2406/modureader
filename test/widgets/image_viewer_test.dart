@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:modu_reader/page/book_player/image_viewer.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -102,6 +103,49 @@ void main() {
     expect(find.byIcon(Icons.download), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+      'long press locates the displayed image, keeps viewer on failure and closes on success',
+      (tester) async {
+    final visited = <int?>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    child: const Text('open'),
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => ImageViewer(
+                                  image: pixel,
+                                  bookName: 'test',
+                                  loadIndex: () async =>
+                                      const ImageGalleryIndex(3, 0),
+                                  loadImage: (_) async => pixel,
+                                  locateImage: (i) async {
+                                    visited.add(i);
+                                    return visited.length > 1;
+                                  },
+                                ))))))));
+    await tester.tap(find.text('open'));
+    await ready(tester);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await ready(tester);
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tester.longPressAt(const Offset(400, 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show in book'));
+    await tester.pumpAndSettle();
+    expect(visited, [1]);
+    expect(find.byType(ImageViewer), findsOneWidget);
+    await tester.tapAt(const Offset(400, 300),
+        buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show in book'));
+    await tester.pumpAndSettle();
+    expect(visited, [1, 1]);
+    expect(find.byType(ImageViewer), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets('failed index leaves the clicked image and close control usable',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

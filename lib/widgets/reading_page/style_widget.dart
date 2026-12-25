@@ -94,7 +94,7 @@ class StyleWidgetState extends State<StyleWidget> {
       : widget.bookKey ?? widget.epubPlayerKey?.currentState?.cssBookKey;
   Prefs get _stylePrefs => Prefs.forReading(_bookKey);
   bool _switchingStyle = false;
-  int? get currentThemeId => _stylePrefs.readTheme.id;
+  bool get _night => _stylePrefs.readingNightMode && !_stylePrefs.eInkMode;
   bool get _document => widget.documentStyle != null;
   bool get _enabled =>
       _document ? !widget.documentSaving : !_stylePrefs.useBookStyles;
@@ -272,19 +272,28 @@ class StyleWidgetState extends State<StyleWidget> {
             child: Row(
               children: [
                 Expanded(child: themeSelector()),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  onPressed: () {
-                    widget.setCurrentPage(BgimgSelector(
-                        bookKey: _bookKey,
-                        onChanged: _document ? () {} : null));
-                  },
-                  icon: const Icon(Icons.arrow_forward_ios),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(L10n.of(context).readingPageStyleBackground),
-                )
+                if (_night)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.dark_mode_outlined),
+                    label: Text(
+                        ModuStrings.text(context, '夜间配色', 'Night colours')),
+                    onPressed: () =>
+                        _editTheme(readingThemeForDisplay(_stylePrefs)),
+                  )
+                else
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: () {
+                      widget.setCurrentPage(BgimgSelector(
+                          bookKey: _bookKey,
+                          onChanged: _document ? () {} : null));
+                    },
+                    icon: const Icon(Icons.arrow_forward_ios),
+                    iconAlignment: IconAlignment.end,
+                    label: Text(L10n.of(context).readingPageStyleBackground),
+                  )
               ],
             )),
       ],
@@ -802,9 +811,23 @@ class StyleWidgetState extends State<StyleWidget> {
     );
   }
 
+  void _editTheme(ReadTheme theme) {
+    final isolated = _night || _stylePrefs.usesBookReadingStyle;
+    widget.setCurrentPage(ThemeChangeWidget(
+      bookKey: _bookKey,
+      readTheme: isolated ? ReadTheme.fromJson(theme.toJson()) : theme,
+      saveTheme: isolated ? (_) async {} : null,
+      allowDelete: !isolated,
+      applyTheme: _document ? (_) {} : null,
+      setCurrentPage: widget.setCurrentPage,
+    ));
+  }
+
   SizedBox themeSelector() {
-    final local = _stylePrefs.usesBookReadingStyle;
-    final selected = _stylePrefs.readTheme;
+    final local = _stylePrefs.usesBookReadingStyle || _night;
+    final selected =
+        _night ? readingThemeForDisplay(_stylePrefs) : _stylePrefs.readTheme;
+    final currentThemeId = selected.id;
     final themes = [...widget.themes];
     if (local) {
       final index = themes.indexWhere((theme) => theme.id == selected.id);
@@ -814,17 +837,6 @@ class StyleWidgetState extends State<StyleWidget> {
         themes[index] = selected;
       }
     }
-    void editTheme(ReadTheme theme) {
-      widget.setCurrentPage(ThemeChangeWidget(
-        bookKey: _bookKey,
-        readTheme: local ? ReadTheme.fromJson(theme.toJson()) : theme,
-        saveTheme: local ? (_) async {} : null,
-        allowDelete: !local,
-        applyTheme: _document ? (_) {} : null,
-        setCurrentPage: widget.setCurrentPage,
-      ));
-    }
-
     const size = 40.0;
     const paddingSize = 5.0;
     EdgeInsetsGeometry padding = const EdgeInsets.all(paddingSize);
@@ -855,7 +867,7 @@ class StyleWidgetState extends State<StyleWidget> {
                           textColor: 'ffcccccc',
                           backgroundImagePath: '');
                       if (!local) theme.id = await themeDao.insertTheme(theme);
-                      if (mounted) editTheme(theme);
+                      if (mounted) _editTheme(theme);
                     },
                     child: Icon(Icons.add,
                         size: size / 2,
@@ -891,8 +903,8 @@ class StyleWidgetState extends State<StyleWidget> {
                   });
                   setState(() {});
                 },
-                onSecondaryTap: () => editTheme(themes[index]),
-                onLongPress: () => editTheme(themes[index]),
+                onSecondaryTap: () => _editTheme(themes[index]),
+                onLongPress: () => _editTheme(themes[index]),
                 child: Center(
                   child: Text(
                     "A",
@@ -937,12 +949,35 @@ class ThemeChangeWidget extends StatefulWidget {
 class _ThemeChangeWidgetState extends State<ThemeChangeWidget> {
   late ReadTheme readTheme;
   bool _saving = false;
+  Prefs get _prefs => Prefs.forReading(widget.bookKey);
+  bool get _night => _prefs.readingNightMode && !_prefs.eInkMode;
+
+  void _apply(ReadTheme theme) {
+    if (widget.applyTheme != null) {
+      widget.applyTheme!(theme);
+    } else {
+      epubPlayerKey.currentState?.changeTheme(theme);
+      epubPlayerKey.currentState?.changeBgimgEffect();
+    }
+  }
+
+  Future<void> _resetNight() async {
+    final confirmed = await confirmColorReset(
+        context,
+        ModuStrings.text(context, '恢复默认夜间配色？日间配色保持不变。',
+            'Restore night colours? Day colours will stay unchanged.'));
+    if (!mounted || !confirmed || !_night) return;
+    _prefs.nightReadTheme = null;
+    setState(() => readTheme = readingThemeForDisplay(_prefs));
+    _apply(readTheme);
+  }
 
   Future<void> _editColor({required bool background}) async {
+    final night = _night;
     final color = await showColorPickerDialog(
         background ? readTheme.backgroundColor : readTheme.textColor,
         background: background);
-    if (!mounted || color == null) return;
+    if (!mounted || color == null || night != _night) return;
     final updated = ReadTheme(
       id: readTheme.id,
       backgroundColor: background ? color : readTheme.backgroundColor,
@@ -951,23 +986,21 @@ class _ThemeChangeWidgetState extends State<ThemeChangeWidget> {
     );
     setState(() => _saving = true);
     try {
-      await (widget.saveTheme?.call(updated) ?? themeDao.updateTheme(updated));
-      if (!mounted) return;
-      // Update the shared theme entry only after persistence succeeded.
+      if (!night) {
+        await (widget.saveTheme?.call(updated) ??
+            themeDao.updateTheme(updated));
+      }
+      if (!mounted || night != _night) return;
       setState(() {
-        readTheme.backgroundColor = updated.backgroundColor;
-        readTheme.textColor = updated.textColor;
-      });
-      selectReadingColorTheme(updated,
-          prefs: Prefs.forReading(widget.bookKey),
-          clearBackgroundImage: background, apply: (theme) {
-        if (widget.applyTheme != null) {
-          widget.applyTheme!(theme);
+        if (night) {
+          readTheme = updated;
         } else {
-          epubPlayerKey.currentState?.changeTheme(theme);
-          epubPlayerKey.currentState?.changeBgimgEffect();
+          readTheme.backgroundColor = updated.backgroundColor;
+          readTheme.textColor = updated.textColor;
         }
       });
+      selectReadingColorTheme(updated,
+          prefs: _prefs, clearBackgroundImage: background, apply: _apply);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
@@ -1007,7 +1040,15 @@ class _ThemeChangeWidgetState extends State<ThemeChangeWidget> {
               icon: Icon(Icons.text_fields,
                   size: 32,
                   color: Color(int.parse('0x${readTheme.textColor}')))),
-          if (widget.allowDelete)
+          if (_night)
+            TextButton.icon(
+              key: const ValueKey('reset-night-reading-theme'),
+              icon: const Icon(Icons.restore),
+              label: Text(ModuStrings.text(
+                  context, '恢复默认夜间配色', 'Restore default night colours')),
+              onPressed: _saving ? null : _resetNight,
+            )
+          else if (widget.allowDelete)
             IconButton(
               onPressed: () {
                 themeDao.deleteTheme(readTheme.id!);
@@ -1061,9 +1102,12 @@ class _ThemeChangeWidgetState extends State<ThemeChangeWidget> {
                             : ModuStrings.text(context, '恢复默认文字颜色？背景颜色保持不变。',
                                 'Restore the default text colour? Background colour will not change.'));
                     if (confirmed && context.mounted) {
+                      final night =
+                          _night ? defaultNightReadingTheme(_prefs) : null;
                       Navigator.of(context).pop(background
-                          ? ReadTheme.defaultBackgroundColor
-                          : ReadTheme.defaultTextColor);
+                          ? night?.backgroundColor ??
+                              ReadTheme.defaultBackgroundColor
+                          : night?.textColor ?? ReadTheme.defaultTextColor);
                     }
                   },
                 ),

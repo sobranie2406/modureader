@@ -3,6 +3,11 @@ import 'package:modu_reader/enums/bgimg_type.dart';
 import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/models/bgimg.dart';
 
+ReadTheme defaultNightReadingTheme(Prefs prefs) => ReadTheme(
+    backgroundColor: prefs.trueDarkMode ? 'FF000000' : 'FF1C1C1E',
+    textColor: 'FFD8D8D8',
+    backgroundImagePath: '');
+
 ReadTheme readingThemeForDisplay(Prefs prefs,
     {List<ReadTheme> themes = const [], bool isDarkMode = false}) {
   if (prefs.eInkMode) {
@@ -12,10 +17,7 @@ ReadTheme readingThemeForDisplay(Prefs prefs,
         backgroundImagePath: '');
   }
   if (prefs.readingNightMode) {
-    return ReadTheme(
-        backgroundColor: 'FF1C1C1E',
-        textColor: 'FFD8D8D8',
-        backgroundImagePath: '');
+    return prefs.nightReadTheme ?? defaultNightReadingTheme(prefs);
   }
   if (prefs.autoAdjustReadingTheme && themes.length >= 2) {
     return themes[isDarkMode ? 1 : 0];
@@ -39,7 +41,11 @@ void selectReadingColorTheme(
   required void Function(ReadTheme) apply,
   bool clearBackgroundImage = true,
 }) {
-  if (!prefs.usesBookReadingStyle) prefs.readingNightMode = false;
+  if (prefs.readingNightMode && !prefs.eInkMode) {
+    prefs.nightReadTheme = theme;
+    apply(readingThemeForDisplay(prefs));
+    return;
+  }
   prefs.autoAdjustReadingTheme = false;
   if (clearBackgroundImage) {
     prefs.bgimg = prefs.bgimg
@@ -54,7 +60,6 @@ void selectReadingBackground(
   required Prefs prefs,
   required void Function() apply,
 }) {
-  if (!prefs.usesBookReadingStyle) prefs.readingNightMode = false;
   prefs.autoAdjustReadingTheme = false;
   prefs.bgimg = image;
   apply();

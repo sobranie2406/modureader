@@ -52,7 +52,7 @@ pageFooterLeftMargin pageFooterRightMargin pageFooterFontSize aiPanelWidth aiPan
             .split(RegExp(r'\s+')))
       key: 'double',
     for (final key
-        in '''wereadApiKey locale themeMode appLayoutMode readStyle readTheme classicalTranslationTextStyle languageTranslationTextStyle annotationType annotationColor ttsService ttsBufferSettings
+        in '''wereadApiKey locale themeMode appLayoutMode readStyle readTheme nightReadTheme classicalTranslationTextStyle languageTranslationTextStyle annotationType annotationColor ttsService ttsBufferSettings
 pageTurnStyle translateService translateFrom translateTo fullTextTranslateService fullTextTranslateFrom
 fullTextTranslateTo translationAiService classicalTranslationEngine classicalTranslationDirection classicalTranslationAiService readerToolbar readingRules chapterSplitCustomRules chapterSplitSelectedRuleId
 selectedAiService vectorLocalModelId vectorModelDownloadSource aiProviders ocrModelId ocrModelDownloadSource
@@ -134,8 +134,8 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
     values.removeWhere(
         (key, _) => key != prefsBackupVersionKey && !_inScope(key, scope));
     // Local file selections are intentionally not part of this format.
-    for (final key in ['readStyle', 'readTheme']) {
-      if (values[key] == null) continue;
+    for (final key in ['readStyle', 'readTheme', 'nightReadTheme']) {
+      if (values[key] == null || _isReset(values[key])) continue;
       final data =
           jsonDecode(values[key]['value'] as String) as Map<String, dynamic>;
       data.remove(key == 'readStyle' ? 'fontFamily' : 'backgroundImagePath');
@@ -416,7 +416,7 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
         final data = Map<String, dynamic>.from(jsonDecode(value) as Map);
         BookStyle.fromJson(jsonEncode({...data, 'fontFamily': 'Arial'}));
       }
-      if (entry.key == 'readTheme') {
+      if (entry.key == 'readTheme' || entry.key == 'nightReadTheme') {
         final data = Map<String, dynamic>.from(jsonDecode(value) as Map);
         final theme = ReadTheme.fromJson(
             jsonEncode({...data, 'id': null, 'backgroundImagePath': ''}));
@@ -472,7 +472,9 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
           ...jsonDecode(value as String) as Map<String, dynamic>
         });
       }
-      if (entry.key == 'readStyle' || entry.key == 'readTheme') {
+      if (entry.key == 'readStyle' ||
+          entry.key == 'readTheme' ||
+          entry.key == 'nightReadTheme') {
         var data =
             Map<String, dynamic>.from(jsonDecode(value as String) as Map);
         if (entry.key == 'readStyle') {
@@ -484,8 +486,10 @@ webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions 
           data = {
             'backgroundColor': data['backgroundColor'],
             'textColor': data['textColor'],
-            'backgroundImagePath': prefs.readTheme.backgroundImagePath,
-            'id': prefs.readTheme.id,
+            'backgroundImagePath': entry.key == 'nightReadTheme'
+                ? ''
+                : prefs.readTheme.backgroundImagePath,
+            'id': entry.key == 'nightReadTheme' ? null : prefs.readTheme.id,
           };
         }
         value = jsonEncode(data);

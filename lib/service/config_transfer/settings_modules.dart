@@ -7,7 +7,7 @@ useOriginalCoverRatio bookCoverWidth bookshelfFolderStyle bookshelfListMode show
 showAuthorOnDefaultCover openBookAnimation bottomNavigatorShowNote
 bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI sortField sortOrder''',
   'reading':
-      '''readStyle readTheme hideStatusBar readerFullscreen autoHideBottomBar
+      '''readStyle readTheme nightReadTheme hideStatusBar readerFullscreen autoHideBottomBar
 awakeTime dailyCheckInMinutes pageTurningType pageTurnStyle pageCurl readingRules chapterSplitCustomRules
 chapterSplitSelectedRuleId autoAdjustReadingTheme readingNightMode volumeKeyTurnPage
 keyboardShortcutTurnPage readerShortcuts swapPageTurnArea tapOnlyPageTurn continuousScroll scrollAutoAlign longPressSelectParagraph scrollPagePercent showMenuOnHover showActionLabels eInkRefreshPages

@@ -41,12 +41,14 @@ class ImageViewer extends StatefulWidget {
   final String bookName;
   final Future<ImageGalleryIndex> Function()? loadIndex;
   final Future<String> Function(int)? loadImage;
+  final Future<bool> Function(int?)? locateImage;
 
   const ImageViewer(
       {super.key,
       required this.image,
       required this.bookName,
       this.loadIndex,
+      this.locateImage,
       this.loadImage});
 
   @override
@@ -60,6 +62,46 @@ class _ImageViewerState extends State<ImageViewer> {
   ImageGalleryIndex? _index;
   int _current = 0;
   bool _indexFailed = false;
+  bool _locating = false;
+
+  Future<void> _showImageMenu(Offset position, int? index) async {
+    if (_locating || widget.locateImage == null) return;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final point = overlay.globalToLocal(position);
+    final selected = await showMenu<bool>(
+      context: context,
+      position:
+          RelativeRect.fromRect(point & Size.zero, Offset.zero & overlay.size),
+      items: [
+        PopupMenuItem(
+          value: true,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.my_location),
+            title: Text(ModuStrings.text(context, '在正文中定位', 'Show in book')),
+          ),
+        ),
+      ],
+    );
+    if (!mounted || selected != true) return;
+    setState(() => _locating = true);
+    var found = false;
+    try {
+      found = await widget.locateImage!(index);
+    } catch (error) {
+      AnxLog.warning('Gallery navigation failed: ${error.runtimeType}');
+    }
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (found) {
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ModuStrings.text(context, '无法定位图片，请重试',
+              'Could not locate this image. Please retry.'))));
+    }
+  }
 
   @override
   void initState() {
@@ -103,6 +145,9 @@ class _ImageViewerState extends State<ImageViewer> {
           _GalleryPage(
             key: _initialPageKey,
             bookName: widget.bookName,
+            onMenu: widget.locateImage == null
+                ? null
+                : (point) => _showImageMenu(point, null),
             load: () async => widget.image,
           )
         else
@@ -117,6 +162,9 @@ class _ImageViewerState extends State<ImageViewer> {
                     ? _initialPageKey
                     : ValueKey(position),
                 bookName: widget.bookName,
+                onMenu: widget.locateImage == null
+                    ? null
+                    : (point) => _showImageMenu(point, position),
                 load: () async => position == index.initialIndex
                     ? widget.image
                     : await widget.loadImage!(position),
@@ -159,6 +207,11 @@ class _ImageViewerState extends State<ImageViewer> {
                       style: const TextStyle(color: Colors.white))),
           ]),
         )),
+        if (_locating) ...[
+          const ModalBarrier(dismissible: false),
+          const Center(
+              child: EinkStaticIndicator(child: CircularProgressIndicator())),
+        ],
       ]),
     );
   }
@@ -167,7 +220,9 @@ class _ImageViewerState extends State<ImageViewer> {
 class _GalleryPage extends StatefulWidget {
   final String bookName;
   final Future<String> Function() load;
-  const _GalleryPage({super.key, required this.bookName, required this.load});
+  final ValueChanged<Offset>? onMenu;
+  const _GalleryPage(
+      {super.key, required this.bookName, required this.load, this.onMenu});
   @override
   State<_GalleryPage> createState() => _GalleryPageState();
 }
@@ -251,22 +306,30 @@ class _GalleryPageState extends State<_GalleryPage> {
       },
       child: Stack(
         children: [
-          PhotoView(
-            imageProvider: MemoryImage(imageBytes!),
-            controller: _controller,
-            errorBuilder: (context, error, stackTrace) => Center(
-              child: Text(
-                  ModuStrings.text(
-                      context, '无法显示这张图片', 'Unable to display this image'),
-                  style: const TextStyle(color: Colors.white)),
-            ),
-            backgroundDecoration: const BoxDecoration(color: Colors.black),
-            loadingBuilder: (context, event) => const Center(
-              child: EinkStaticIndicator(child: CircularProgressIndicator()),
-            ),
-            minScale: PhotoViewComputedScale.contained * 0.8,
-            maxScale: PhotoViewComputedScale.covered * 3,
-          ),
+          GestureDetector(
+              onLongPressStart: widget.onMenu == null
+                  ? null
+                  : (details) => widget.onMenu!(details.globalPosition),
+              onSecondaryTapUp: widget.onMenu == null
+                  ? null
+                  : (details) => widget.onMenu!(details.globalPosition),
+              child: PhotoView(
+                imageProvider: MemoryImage(imageBytes!),
+                controller: _controller,
+                errorBuilder: (context, error, stackTrace) => Center(
+                  child: Text(
+                      ModuStrings.text(
+                          context, '无法显示这张图片', 'Unable to display this image'),
+                      style: const TextStyle(color: Colors.white)),
+                ),
+                backgroundDecoration: const BoxDecoration(color: Colors.black),
+                loadingBuilder: (context, event) => const Center(
+                  child:
+                      EinkStaticIndicator(child: CircularProgressIndicator()),
+                ),
+                minScale: PhotoViewComputedScale.contained * 0.8,
+                maxScale: PhotoViewComputedScale.covered * 3,
+              )),
           Positioned.fill(
             child: SafeArea(
               child: Padding(

@@ -213,6 +213,26 @@ void main() {
     });
   }
 
+  test(
+      'night palette travels with reading settings without the local theme ID or image',
+      () async {
+    await initialize({});
+    Prefs().nightReadTheme = ReadTheme(
+        id: 5,
+        backgroundColor: 'FF000000',
+        textColor: 'FFADADAD',
+        backgroundImagePath: '/device/image');
+    final file = await GlobalSettingsTransfer.export(Prefs(), scope: 'reading');
+    final data = await GlobalSettingsTransfer.decode(file);
+    await initialize({});
+    await GlobalSettingsTransfer.apply(Prefs(), data);
+    final night = Prefs().nightReadTheme!;
+    expect(night.backgroundColor, 'FF000000');
+    expect(night.textColor, 'FFADADAD');
+    expect(night.id, isNull);
+    expect(night.backgroundImagePath, isEmpty);
+  });
+
   for (final module in GlobalSettingsTransfer.scopes.skip(1)) {
     test('$module: file, link and QR roundtrip, scoped restore and isolation',
         () async {

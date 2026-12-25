@@ -1221,8 +1221,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
   void changeTheme(ReadTheme readTheme) {
     if (!mounted) return;
-    if (Prefs().eInkMode ||
-        (stylePrefs.usesBookReadingStyle && Prefs().readingNightMode)) {
+    if (Prefs().eInkMode || Prefs().readingNightMode) {
       readTheme = readingThemeForDisplay(stylePrefs, isDarkMode: isDarkMode);
     }
     setState(() {
@@ -3171,6 +3170,16 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
                       throw StateError('Image index unavailable');
                     }
                     return ImageGalleryIndex.fromBridge(result.value);
+                  },
+            locateImage: token == null
+                ? null
+                : (index) async {
+                    final result = await controller.callAsyncJavaScript(
+                      functionBody:
+                          'return await window.goToBookImage(token, index);',
+                      arguments: {'token': token, 'index': index},
+                    );
+                    return result?.error == null && result?.value == true;
                   },
             loadImage: (index) async {
               final result = await controller.callAsyncJavaScript(

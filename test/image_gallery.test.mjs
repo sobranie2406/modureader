@@ -67,3 +67,26 @@ test('closing while indexing stops before loading the next chapter', async () =>
   assert.deepEqual(f.stats(), {loads:0,releases:0})
 })
 test.after(() => dom.window.close())
+
+test('gallery locates the exact occurrence in the live chapter, including repeated images', async () => {
+  const f = fixture(), gallery = new BookImageGallery(f.book, 1, 2)
+  const visited = []
+  const view = {book:f.book, async goTo(section, {anchor}) {
+    const doc = await this.book.sections[section].createDocument()
+    for (const image of doc.images) image.src = 'same.png'
+    const image = anchor(doc)
+    visited.push([section, [...doc.images].indexOf(image)])
+    return {index:section}
+  }}
+  assert.equal(await gallery.locate(view, null), true)
+  await gallery.index()
+  assert.equal(await gallery.locate(view, 0), true)
+  assert.equal(await gallery.locate(view, 9), true)
+  assert.equal(await gallery.locate(view, -1), false)
+  assert.equal(await gallery.locate(view, 10), false)
+  assert.equal(await gallery.locate({...view, book:{}}, 0), false)
+  gallery.close()
+  assert.equal(await gallery.locate(view, 0), false)
+  assert.deepEqual(visited, [[1,2],[0,0],[2,2]])
+  assert.deepEqual(f.stats(), {loads:0,releases:0})
+})

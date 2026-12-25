@@ -1093,7 +1093,7 @@ class Reader {
         const token = this.imageGalleryToken = (this.imageGalleryToken ?? 0) + 1
         this.imageGallery = Number.isInteger(section) && ordinal >= 0
           ? new BookImageGallery(view.book, section, ordinal) : null
-        callFlutter('onImageClick', { image, token })
+        callFlutter('onImageClick', { image, token: this.imageGallery ? token : null })
       } catch (error) { console.warn('Image preview failed', error) }
     })
   }
@@ -2304,6 +2304,8 @@ window.bookImageGalleryIndex = token => token === reader.imageGalleryToken
   ? reader.imageGallery?.index() : null
 window.bookImageGalleryImage = (token, index) => token === reader.imageGalleryToken
   ? reader.imageGallery?.image(index) : null
+window.goToBookImage = (token, index) => token === reader.imageGalleryToken
+  ? reader.imageGallery?.locate(reader.view, index) ?? false : false
 window.closeBookImageGallery = token => {
   if (token === reader.imageGalleryToken) {
     reader.imageGallery?.close()

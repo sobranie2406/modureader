@@ -25,6 +25,19 @@ export class BookImageGallery {
     this.entries = entries
     return { count: entries.length, initialIndex }
   }
+  async locate(view, index) {
+    // The originally opened image is available even while the index is loading.
+    const entry = index == null ? this : Number.isInteger(index) && this.entries?.[index]
+    if (this.closed || !entry || view.book !== this.book) return false
+    const { section, ordinal } = entry
+    return !!(await view.goTo(section, {
+      anchor: doc => {
+        const image = doc.querySelectorAll('img')[ordinal]
+        if (!image) throw new Error('Image location unavailable')
+        return image
+      }
+    }))
+  }
   async image(index) {
     const entry = this.entries?.[index]
     if (this.closed || !entry) throw new Error('Invalid image index')

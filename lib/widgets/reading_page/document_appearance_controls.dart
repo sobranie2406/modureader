@@ -46,17 +46,19 @@ class _DocumentAppearanceControlsState
                   context, '背景 / 文字颜色', 'Background / text colors')),
               onPressed: () =>
                   setState(() => _editingColors = !_editingColors)),
-          OutlinedButton.icon(
-              icon: const Icon(Icons.image_outlined),
-              label:
-                  Text(ModuStrings.text(context, '背景图片', 'Background image')),
-              onPressed: () => showReaderPopup(context,
-                  builder: (_) => BgimgSelector(onChanged: () {}))),
+          if (!Prefs().readingNightMode)
+            OutlinedButton.icon(
+                icon: const Icon(Icons.image_outlined),
+                label:
+                    Text(ModuStrings.text(context, '背景图片', 'Background image')),
+                onPressed: () => showReaderPopup(context,
+                    builder: (_) => BgimgSelector(onChanged: () {}))),
         ]),
         if (_editingColors)
           ThemeChangeWidget(
-              key: ValueKey(Prefs().readTheme.toJson().toString()),
-              readTheme: Prefs().readTheme,
+              key:
+                  ValueKey(readingThemeForDisplay(Prefs()).toJson().toString()),
+              readTheme: readingThemeForDisplay(Prefs()),
               allowDelete: false,
               setCurrentPage: (_) {},
               applyTheme: (_) {
