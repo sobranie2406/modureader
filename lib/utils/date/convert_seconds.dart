@@ -3,7 +3,8 @@ import 'package:modu_reader/main.dart';
 import 'package:flutter/cupertino.dart';
 
 String convertSeconds(int seconds) {
-  BuildContext context = navigatorKey.currentContext!;
+  final BuildContext? context = navigatorKey.currentContext;
+  if (context == null) return '$seconds seconds';
   final int hours = seconds ~/ 3600;
   final int minutes = (seconds % 3600) ~/ 60;
   final int second = seconds % 60;

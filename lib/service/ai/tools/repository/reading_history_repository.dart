@@ -23,6 +23,7 @@ class ReadingHistoryRecord {
       'bookTitle': book.title,
       'author': book.author,
       'date': entry.date,
+      'round': entry.round,
       'readingDuration': convertSeconds(entry.readingTime),
       'groupId': book.groupId,
     };
@@ -43,6 +44,7 @@ class ReadingHistoryRepository {
       from: from,
       to: to,
       limit: limit,
+      groupByRound: true,
     );
 
     if (entries.isEmpty) {
