@@ -218,6 +218,18 @@ class _PdfReadingControlsState extends State<PdfReadingControls> {
                 'scroll': text('连续卷轴', 'Continuous scroll')
               }, _view.mode, (v) => _apply(_view.copyWith(mode: v))),
             ),
+            if (_view.mode == 'single')
+              DocumentControlRow(
+                label: text('阅读方向', 'Reading direction'),
+                child: choices(
+                    {
+                      'horizontal': text('从左到右', 'Left to right'),
+                      'reverse': text('从右到左（日漫）', 'Right to left (manga)'),
+                    },
+                    _view.display.swipe,
+                    (v) => _apply(_view.copyWith(
+                        display: _view.display.change('swipe', v)))),
+              ),
             for (final entry in {
               'border': text('页面边界线', 'Page border'),
               if (widget.watermarkAvailable)

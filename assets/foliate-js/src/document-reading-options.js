@@ -10,6 +10,8 @@ export function normalizeDocumentDisplay(value = {}) {
     return out
 }
 
+export const reverseSinglePage = view => view?.mode === 'single' && view.display?.swipe === 'reverse'
+
 // One lifecycle per rendered document. Capture short single-finger gestures;
 // leave long presses, handles, interactive controls and two-finger pan alone.
 export function attachDocumentGestures(doc, getView, turn, menu) {
@@ -40,7 +42,7 @@ export function attachDocumentGestures(doc, getView, turn, menu) {
         if (o.swipeMenu && view.zoom===1 && dy < -60 && Math.abs(dy)>Math.abs(dx)) menu()
         else if (o.swipe==='vertical' && Math.abs(dy)>60 && Math.abs(dy)>Math.abs(dx)) turn(dy<0?1:-1)
         else if (['horizontal','reverse'].includes(o.swipe) && Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy))
-            turn((dx<0?1:-1)*(o.swipe==='reverse'?-1:1))
+            turn((dx<0?1:-1)*(reverseSinglePage(view)?-1:1))
     }, {capture:true,passive:false})
     doc.addEventListener('touchcancel',()=>{start=null;claimed=false})
     doc.addEventListener('click',e=>{if(Date.now()<suppress)consume(e)},true)

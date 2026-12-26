@@ -75,7 +75,12 @@ void main() {
     expect(find.byKey(const ValueKey('top-search')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('reader-top-more')));
     await tester.pumpAndSettle();
-    expect(find.byType(PopupMenuItem<ReaderTopAction>), findsNWidgets(3));
+    expect(find.byType(PopupMenuItem<ReaderTopAction>), findsNWidgets(4));
+    await tester.tap(find.text('All images'));
+    await tester.pumpAndSettle();
+    expect(calls.removeLast(), ReaderTopAction.gallery);
+    await tester.tap(find.byKey(const ValueKey('reader-top-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Bookmark'));
     await tester.pumpAndSettle();
     expect(calls, [ReaderTopAction.bookmark]);
@@ -119,7 +124,8 @@ void main() {
         360 || 390 => 2,
         600 => 4,
         959 => 6,
-        _ => 8,
+        960 => 7,
+        _ => 9,
       };
       expect(tester.getSize(find.byType(ReaderTopActions)).width,
           lessThanOrEqualTo(width * .4));

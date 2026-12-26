@@ -1656,6 +1656,11 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
   }
 
+  void _openBookImages() {
+    hideBottomBar();
+    epubPlayerKey.currentState?.openBookImages();
+  }
+
   void _openBookDetails() {
     Navigator.push(
         context,
@@ -2487,6 +2492,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                       ReaderTopAction.bookmark: bookmarkAction,
                                       ReaderTopAction.copy: _copyChapterContent,
                                       ReaderTopAction.details: _openBookDetails,
+                                      ReaderTopAction.gallery: _openBookImages,
                                     },
                                     buttons: {
                                       if (AnxPlatform.isMobile &&
@@ -2584,6 +2590,14 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                         icon: const Icon(Icons.info_outline),
                                         onPressed: _openBookDetails,
                                       ),
+                                      if (documentPlayer?.supportsBookImages ==
+                                          true)
+                                        ReaderTopAction.gallery: IconButton(
+                                          tooltip: ReaderTopAction.gallery
+                                              .label(context),
+                                          icon: ReaderTopAction.gallery.icon,
+                                          onPressed: _openBookImages,
+                                        ),
                                     })
                               ],
                             )),

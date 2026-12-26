@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
+import {runInNewContext} from 'node:vm'
 const require = createRequire(`${process.env.MODU_JSDOM_ROOT ?? '/private/tmp/modu-reader-regression'}/package.json`)
 const {JSDOM} = require('jsdom')
 const dom = new JSDOM('')
@@ -31,6 +32,31 @@ function fixture() {
   })
   return {book:{sections}, stats:()=>({loads,releases})}
 }
+test('toolbar opens without a cover, loads on demand, and invalidates stale tokens', async () => {
+  const source = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8')
+  const method = source.slice(source.indexOf('  openImageGallery('), source.indexOf('  closeFootnote()'))
+  const bridge = source.slice(source.indexOf('window.openBookImageGallery ='), source.indexOf('window.getSelection ='))
+  const f = fixture(), window = {}, calls = []
+  const blank = { ...f.book.sections[0], createDocument:async () =>
+    new DOMParser().parseFromString('<p>Text only</p>', 'text/html') }
+  f.book.sections[0] = blank
+  runInNewContext(`const reader = { view: {book}, ${method} }; ${bridge}`, {
+    window, book:f.book, BookImageGallery, callFlutter:(name, data) => calls.push([name, data.image, data.token])
+  })
+  window.openBookImageGallery()
+  assert.deepEqual(calls, [['onImageClick', null, 1]])
+  assert.deepEqual(await window.bookImageGalleryIndex(1), {count:7, initialIndex:0})
+  assert.deepEqual(f.stats(), {loads:0,releases:0})
+  assert.match(await window.bookImageGalleryImage(1, 0), /MTow$/)
+  assert.deepEqual(f.stats(), {loads:1,releases:1})
+  f.book.sections = [blank]
+  window.openBookImageGallery()
+  assert.equal(await window.bookImageGalleryIndex(1), null)
+  assert.deepEqual(await window.bookImageGalleryIndex(2), {empty:true})
+  window.closeBookImageGallery(2)
+  assert.equal(await window.goToBookImage(2, 0), false)
+})
+
 test('sixth image opens in book order; both directions cross chapter boundaries lazily', async () => {
   const f = fixture(), gallery = new BookImageGallery(f.book, 1, 2)
   assert.deepEqual(await gallery.index(), {count:10, initialIndex:5})

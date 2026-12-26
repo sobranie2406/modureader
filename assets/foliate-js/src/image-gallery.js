@@ -9,7 +9,7 @@ export class BookImageGallery {
   close() { this.closed = true }
   async index() {
     const entries = []
-    let initialIndex = -1
+    let initialIndex = this.section == null ? 0 : -1
     for (let section = 0; section < this.book.sections.length; section++) {
       if (this.closed) throw new Error('Gallery closed')
       const item = this.book.sections[section]
@@ -22,13 +22,14 @@ export class BookImageGallery {
       }
     }
     if (this.closed || initialIndex < 0) throw new Error('Image not in book index')
+    if (!entries.length) return { empty: true }
     this.entries = entries
     return { count: entries.length, initialIndex }
   }
   async locate(view, index) {
     // The originally opened image is available even while the index is loading.
     const entry = index == null ? this : Number.isInteger(index) && this.entries?.[index]
-    if (this.closed || !entry || view.book !== this.book) return false
+    if (this.closed || entry?.section == null || view.book !== this.book) return false
     const { section, ordinal } = entry
     return !!(await view.goTo(section, {
       anchor: doc => {

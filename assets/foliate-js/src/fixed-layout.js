@@ -3,7 +3,7 @@ import { bookFrameSandbox } from './frame-script-policy.js'
 import { adjacentPanel, readingRegions, restoredPanel, layoutSignature,
     validateReadingLayout, resolveReadingRegions } from './pdf-reading-layout.js'
 import { normalizePdfView, pdfViewport, panPdfViewport } from './pdf-reading-viewport.js'
-import { normalizeDocumentDisplay, attachDocumentGestures } from './document-reading-options.js'
+import { normalizeDocumentDisplay, attachDocumentGestures, reverseSinglePage } from './document-reading-options.js'
 import { PdfScrollReader } from './pdf-scroll-reader.js'
 import { PdfRenderBudget } from './pdf-render-budget.js'
 import { attachPdfZoomInput } from './pdf-zoom-input.js'
@@ -388,6 +388,25 @@ export class FixedLayout extends HTMLElement {
             }
         }, { passive: false, capture: true })
     }
+    #slidePdfPage(frame) {
+        const previous = this.#center?.element
+        if (!previous?.animate || !this.readerActive || this.#pdfView.mode !== 'single' ||
+            !this.hasAttribute('animated') || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+        const step = Math.sign(frame.index - this.#pdfPage || frame.panel - this.#pdfPanel)
+        const offset = step * (reverseSinglePage(this.#pdfView) ? -1 : 1) * this.getBoundingClientRect().width
+        if (!offset) return
+
+        // Keep the decoded page behind the incoming frame until the slide ends.
+        // Do not wait for animation before accepting the next turn.
+        const shift = x => ({ transform: `translate3d(${x}px,0,0)` })
+        const timing = { duration: 180, easing: 'ease-out' }
+        Object.assign(previous.style, { position: 'absolute', pointerEvents: 'none' })
+        previous.inert = true
+        const exit = previous.animate([shift(0), shift(-offset)], { ...timing, fill: 'forwards' })
+        exit.onfinish = exit.oncancel = () => previous.remove()
+        frame.element.animate([shift(offset), shift(0)], timing)
+        return previous
+    }
     async #showPdfPanel(page, panel, reason, anchor, center) {
         if (this.#destroyed || page < 0 || page >= this.book.sections.length) return false
         this.#pdfScroll?.flushPosition()
@@ -493,9 +512,10 @@ export class FixedLayout extends HTMLElement {
             this.#pdfScroll?.destroy()
             this.#pdfScroll = null
             this.#releasePdfUrls()
+            const outgoing = reason === 'page' && this.#slidePdfPage(frame)
             // Reparenting an iframe reloads its browsing context.
             for (const child of [...this.#root.children])
-                if (child.localName !== 'style' && !frames.some(item => item.element === child)) child.remove()
+                if (child !== outgoing && child.localName !== 'style' && !frames.some(item => item.element === child)) child.remove()
             this.#left = this.#right = null
             this.#center = frame
             this.#pdfCompanion = companion
@@ -624,7 +644,8 @@ export class FixedLayout extends HTMLElement {
             justify-content: center;
             align-items: center;
             position: relative;
-        }`
+        }
+        :host([animated]) { overflow: hidden; }`
         if (typeof CSSStyleSheet === 'function' &&
             typeof CSSStyleSheet.prototype.replaceSync === 'function' &&
             'adoptedStyleSheets' in this.#root) {

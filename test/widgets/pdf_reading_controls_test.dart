@@ -3,6 +3,9 @@ import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/models/theme_preset.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'dart:async';
+import 'package:modu_reader/service/book_player/pdf_reading_state_store.dart';
+import 'package:modu_reader/widgets/reading_page/more_settings/page_turning/types_and_icons.dart';
+import 'package:modu_reader/enums/page_turning_type.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/widgets/reading_page/reader_menu_group.dart';
 import 'package:modu_reader/models/pdf_reading_view.dart';
@@ -39,6 +42,55 @@ void main() {
     expect(() => DocumentDisplayOptions.fromJson({'border': 'yes'}),
         throwsFormatException);
   });
+  test('manga reverses only page actions without double swapping', () {
+    final prefs = Prefs();
+    prefs.pageTurningType = 0;
+    expect(readerTapAction(3), PageTurningType.prev);
+    expect(readerTapAction(3, reverse: true), PageTurningType.next);
+    expect(readerTapAction(4, reverse: true), PageTurningType.menu);
+    expect(readerTapAction(5, reverse: true), PageTurningType.prev);
+    prefs.swapPageTurnArea = true;
+    expect(readerTapAction(3, reverse: true), PageTurningType.next);
+    prefs.keyboardShortcutTurnPage = true;
+    expect(readerTapAction(5, reverse: true), PageTurningType.none);
+  });
+
+  testWidgets('PDF and scanned EPUB save single-page direction independently',
+      (tester) async {
+    final store = PdfReadingStateStore(Prefs().prefs);
+    for (final pdf in [true, false]) {
+      final book = pdf ? 'comic.pdf' : 'comic.epub';
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: PdfReadingControls(
+        key: ValueKey(book),
+        isPdf: pdf,
+        initial: store.readView(book),
+        save: (v) => store.saveView(book, v, enabled: true),
+      )))));
+      Future<void> tap(String label) async {
+        final item = find.text(label).last;
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      expect(store.readView(book).display.swipe, 'horizontal');
+      await tap('Page turning and options');
+      await tap('Right to left (manga)');
+      expect(store.readView(book).display.swipe, 'reverse');
+      await tap('Continuous scroll');
+      expect(find.text('Reading direction'), findsNothing);
+      await tap('Single page');
+      expect(store.readView(book).display.swipe, 'reverse');
+      if (!pdf) await tap('Left to right');
+    }
+    expect(store.readView('comic.pdf').display.swipe, 'reverse');
+    expect(store.readView('comic.epub').display.swipe, 'horizontal');
+  });
+
   testWidgets('PDF theme presets, custom colors, inversion and fit reset',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);

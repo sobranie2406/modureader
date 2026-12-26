@@ -615,7 +615,7 @@ test('source-page arrows move only inside the enlarged crop and never change pag
 
 for (const [swipe, dx, dy, expected] of [
     ['horizontal', -150, 0, 2], ['horizontal', 150, 0, 0],
-    ['reverse', -150, 0, 0], ['vertical', 0, -150, 2], ['tap', -150, 0, 1],
+    ['reverse', -150, 0, 0], ['reverse', 150, 0, 2], ['vertical', 0, -150, 2], ['tap', -150, 0, 1],
 ]) test(`PDF single-page ${swipe} gesture (${dx},${dy}) reaches page ${expected}`, async () => {
     const h=harness();
     try {
@@ -636,6 +636,49 @@ for (const [swipe, dx, dy, expected] of [
         await new Promise(resolve=>setImmediate(resolve));
         assert.equal(h.renderer.index,expected);
     } finally {h.close()}
+});
+
+test('single page slides follow reading direction without blocking or animating jumps', async t => {
+    const slides = [];
+    const proto = dom.window.HTMLDivElement.prototype;
+    const saved = proto.animate;
+    proto.animate = function(keyframes) {
+        const effect = {element:this, keyframes};
+        slides.push(effect);
+        return effect;
+    };
+    t.after(() => { if (saved) proto.animate = saved; else delete proto.animate });
+    const {renderer,close} = harness();
+    try {
+        renderer.setAttribute('animated','true');
+        await renderer.setPdfLayout({version:1,pages:{}},true);
+        await renderer.goTo({index:0});
+        assert.equal(slides.length,0);
+        for (const [swipe, sign] of [['horizontal',1],['reverse',-1]]) {
+            await renderer.setPdfView({display:{swipe}});
+            await renderer.next();
+            await renderer.prev();
+            assert.equal(slides.length,4);
+            for (const direction of [sign,-sign]) {
+                const [exit,enter] = slides.splice(0,2);
+                assert.equal(exit.keyframes[1].transform,`translate3d(${-direction*800}px,0,0)`);
+                assert.equal(enter.keyframes[0].transform,`translate3d(${direction*800}px,0,0)`);
+                assert.equal(enter.keyframes[1].transform,'translate3d(0px,0,0)');
+                exit.onfinish();
+                assert.equal(exit.element.isConnected,false);
+            }
+            assert.equal(renderer.index,0);
+        }
+        renderer.removeAttribute('animated');
+        await renderer.next();
+        renderer.setAttribute('animated','true');
+        renderer.readerActive=false;
+        await renderer.prev();
+        renderer.readerActive=true;
+        await renderer.setPdfView({mode:'spread',display:{swipe:'reverse'}});
+        await renderer.next();
+        assert.equal(slides.length,0);
+    } finally {close()}
 });
 
 test('PDF text selection keeps swipe gestures from turning a page', async () => {

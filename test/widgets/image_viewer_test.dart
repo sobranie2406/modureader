@@ -49,6 +49,47 @@ void main() {
     }
   });
 
+  testWidgets('toolbar opens the first image lazily without a clicked cover',
+      (tester) async {
+    final loaded = <int>[];
+    final index = Completer<ImageGalleryIndex>();
+    await tester.pumpWidget(MaterialApp(
+        home: ImageViewer(
+            image: null,
+            bookName: 'test',
+            loadIndex: () => index.future,
+            loadImage: (i) async {
+              loaded.add(i);
+              return pixel;
+            })));
+    expect(find.text('Loading image list…'), findsOneWidget);
+    expect(loaded, isEmpty);
+    index.complete(const ImageGalleryIndex(1200, 0));
+    await ready(tester);
+    expect(loaded, [0]);
+    expect(find.text('1 / 1200'), findsOneWidget);
+    expect(find.byType(RawImage), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await ready(tester);
+    expect(loaded, [0, 1]);
+    expect(find.text('2 / 1200'), findsOneWidget);
+  });
+
+  testWidgets('empty book shows a message instead of a broken image',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: ImageViewer(
+            image: null,
+            bookName: 'test',
+            loadIndex: () async =>
+                ImageGalleryIndex.fromBridge({'empty': true}))));
+    await tester.pumpAndSettle();
+    expect(find.text('No images in this book'), findsOneWidget);
+    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    expect(find.byIcon(Icons.download), findsNothing);
+  });
+
   testWidgets('late gallery index keeps the displayed image on every frame',
       (tester) async {
     final index = Completer<ImageGalleryIndex>();

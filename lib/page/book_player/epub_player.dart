@@ -577,6 +577,27 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   bool get isImageEpub =>
       documentReadingMode.value == DocumentReadingMode.imageEpub;
   bool get supportsDocumentImages => documentReadingMode.value.hasDocumentMenu;
+  bool get supportsBookImages =>
+      !supportsDocumentImages &&
+      DocumentReadingMode.supportsImageBook(widget.book.filePath);
+
+  Future<void> openBookImages() async {
+    if (!mounted || !supportsBookImages) return;
+    if (!_readerReady) {
+      AnxToast.show(ModuStrings.text(context, '请等待正文载入。', 'Wait for the book to load.'));
+      return;
+    }
+    try {
+      await webViewController.evaluateJavascript(
+          source: 'window.openBookImageGallery(); void 0;');
+    } catch (_) {
+      if (mounted) {
+        AnxToast.show(ModuStrings.text(context, '无法打开全书图片，请重试。',
+            'Could not open the gallery. Please retry.'));
+      }
+    }
+  }
+
   final einkRefresh = EinkRefresh();
   bool _documentReaderActive = false;
   bool _lastEinkMotionDisabled = Prefs().eInkMotionDisabled;
@@ -2237,7 +2258,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     final y = location['y'];
     final part = coordinatesToPart(x, y);
 
-    switch (readerTapAction(part, stylePrefs: stylePrefs)) {
+    switch (readerTapAction(part,
+        stylePrefs: stylePrefs,
+        reverse: supportsDocumentImages && location['reverse'] == true)) {
       case PageTurningType.prev:
         prevPage();
         break;
@@ -3152,8 +3175,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       callback: (args) async {
         if (!mounted || supportsDocumentImages) return;
         final payload = args[0];
-        final image = payload is String ? payload : payload['image'] as String;
+        final image = payload is String ? payload : payload['image'] as String?;
         final token = payload is Map ? payload['token'] : null;
+        if (image == null && token == null) return;
         final route = MaterialPageRoute<void>(
           builder: (context) => ImageViewer(
             image: image,

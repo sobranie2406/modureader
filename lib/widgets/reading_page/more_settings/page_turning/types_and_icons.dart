@@ -96,7 +96,8 @@ Map<String, String> readerPageShortcuts(
   return keys;
 }
 
-PageTurningType readerTapAction(int region, {Prefs? stylePrefs}) {
+PageTurningType readerTapAction(int region,
+    {Prefs? stylePrefs, bool reverse = false}) {
   final prefs = stylePrefs ?? Prefs();
   final mode = PageTurnMode.fromCode(prefs.pageTurnMode);
   final preset = prefs.pageTurningType.clamp(0, pageTurningTypes.length - 1);
@@ -108,7 +109,7 @@ PageTurningType readerTapAction(int region, {Prefs? stylePrefs}) {
     return action;
   }
   if (prefs.keyboardShortcutTurnPage) return PageTurningType.none;
-  if (mode == PageTurnMode.simple && prefs.swapPageTurnArea) {
+  if (reverse || (mode == PageTurnMode.simple && prefs.swapPageTurnArea)) {
     return action == PageTurningType.prev
         ? PageTurningType.next
         : PageTurningType.prev;

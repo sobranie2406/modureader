@@ -19,6 +19,7 @@ class ImageGalleryIndex {
 
   factory ImageGalleryIndex.fromBridge(Object? value) {
     if (value is Map) {
+      if (value['empty'] == true) return const ImageGalleryIndex(0, 0);
       final count = value['count'], index = value['initialIndex'];
       // WKWebView can return integer-valued JavaScript numbers as doubles.
       if (count is num &&
@@ -37,7 +38,7 @@ class ImageGalleryIndex {
 }
 
 class ImageViewer extends StatefulWidget {
-  final String image;
+  final String? image;
   final String bookName;
   final Future<ImageGalleryIndex> Function()? loadIndex;
   final Future<String> Function(int)? loadImage;
@@ -114,6 +115,10 @@ class _ImageViewerState extends State<ImageViewer> {
     try {
       final index = await widget.loadIndex!();
       if (!mounted) return;
+      if (index.count == 0 && widget.image == null) {
+        setState(() => _index = index);
+        return;
+      }
       if (index.count < 1 ||
           index.initialIndex < 0 ||
           index.initialIndex >= index.count) {
@@ -138,19 +143,25 @@ class _ImageViewerState extends State<ImageViewer> {
   @override
   Widget build(BuildContext context) {
     final index = _index;
+    final initialImage = widget.image;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
-        if (index == null)
+        if (index?.count == 0)
+          Center(
+              child: Text(
+                  ModuStrings.text(context, '本书暂无图片', 'No images in this book'),
+                  style: const TextStyle(color: Colors.white)))
+        else if (index == null && initialImage != null)
           _GalleryPage(
             key: _initialPageKey,
             bookName: widget.bookName,
             onMenu: widget.locateImage == null
                 ? null
                 : (point) => _showImageMenu(point, null),
-            load: () async => widget.image,
+            load: () async => initialImage,
           )
-        else
+        else if (index != null)
           PhotoViewGestureDetectorScope(
             axis: Axis.horizontal,
             child: PageView.builder(
@@ -165,9 +176,10 @@ class _ImageViewerState extends State<ImageViewer> {
                 onMenu: widget.locateImage == null
                     ? null
                     : (point) => _showImageMenu(point, position),
-                load: () async => position == index.initialIndex
-                    ? widget.image
-                    : await widget.loadImage!(position),
+                load: () async =>
+                    position == index.initialIndex && initialImage != null
+                        ? initialImage
+                        : await widget.loadImage!(position),
               ),
             ),
           ),
@@ -179,7 +191,7 @@ class _ImageViewerState extends State<ImageViewer> {
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.close, color: Colors.white)),
             const Spacer(),
-            if (index != null) ...[
+            if (index != null && index.count > 0) ...[
               IconButton(
                   onPressed: _current > 0
                       ? () => _pages!.jumpToPage(_current - 1)
@@ -196,7 +208,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   icon: const Icon(Icons.chevron_right),
                   color: Colors.white,
                   disabledColor: Colors.white30),
-            ] else if (widget.loadIndex != null)
+            ] else if (index == null && widget.loadIndex != null)
               Flexible(
                   child: Text(
                       _indexFailed

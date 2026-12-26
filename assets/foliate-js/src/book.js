@@ -6,6 +6,7 @@ console.log('AnxUA', navigator.userAgent)
 
 import './view.js'
 import { applyTextFilters } from './text-filter.js'
+import { reverseSinglePage } from './document-reading-options.js'
 import { BookImageGallery, imageDataUrl } from './image-gallery.js'
 import { applyReaderMotion, reducedReaderMotionCSS } from './reader-motion.js'
 import { detectDocumentReadingMode, resolveDocumentReadingMode } from './document-reading-mode.js'
@@ -1089,13 +1090,18 @@ class Reader {
         const image = await imageDataUrl(await fetch(img.src).then(r => r.blob()))
         const section = view.renderer?.getContents()?.find(item => item.doc === img.ownerDocument)?.index
         const ordinal = [...img.ownerDocument.querySelectorAll('img')].indexOf(img)
-        this.imageGallery?.close()
-        const token = this.imageGalleryToken = (this.imageGalleryToken ?? 0) + 1
-        this.imageGallery = Number.isInteger(section) && ordinal >= 0
-          ? new BookImageGallery(view.book, section, ordinal) : null
-        callFlutter('onImageClick', { image, token: this.imageGallery ? token : null })
+        this.openImageGallery(view, image, section, ordinal)
       } catch (error) { console.warn('Image preview failed', error) }
     })
+  }
+
+  openImageGallery(view, image = null, section, ordinal) {
+    if (view.scannedImageDocument) return
+    this.imageGallery?.close()
+    const token = this.imageGalleryToken = (this.imageGalleryToken ?? 0) + 1
+    this.imageGallery = image == null || (Number.isInteger(section) && ordinal >= 0)
+      ? new BookImageGallery(view.book, section, ordinal) : null
+    callFlutter('onImageClick', { image, token: this.imageGallery ? token : null })
   }
 
   closeFootnote() {
@@ -1401,7 +1407,7 @@ class Reader {
 
     const coordinatesX = x / window.innerWidth
     const coordinatesY = y / window.innerHeight
-    onClickView(coordinatesX, coordinatesY)
+    onClickView(coordinatesX, coordinatesY, this.view.renderer)
   }
 
   get index() {
@@ -2015,11 +2021,12 @@ const onRelocated = (currentInfo) => {
 
 const onAnnotationClick = (annotation) => callFlutter('onAnnotationClick', annotation)
 
-const onClickView = async (x, y) => {
+const onClickView = async (x, y, renderer) => {
   try {
     if (await callFlutter('onReaderTap', { x, y }) === true) return
   } catch { /* Older hosts keep the existing tap action. */ }
-  return callFlutter('onClick', { x, y })
+  const reverse = renderer?.pdfReading === true && reverseSinglePage(renderer.pdfView)
+  return callFlutter('onClick', { x, y, reverse })
 }
 
 const onExternalLink = (link) => callFlutter('onExternalLink', link)
@@ -2300,6 +2307,7 @@ window.onNativeReaderLongPress = () => {
     smartSelectionDocuments.get(doc)?.nativeLongPress?.();
 }
 
+window.openBookImageGallery = () => reader.openImageGallery(reader.view)
 window.bookImageGalleryIndex = token => token === reader.imageGalleryToken
   ? reader.imageGallery?.index() : null
 window.bookImageGalleryImage = (token, index) => token === reader.imageGalleryToken

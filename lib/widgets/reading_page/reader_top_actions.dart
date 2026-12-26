@@ -14,11 +14,22 @@ enum ReaderTopAction {
   search,
   bookmark,
   copy,
-  details;
+  details,
+  gallery;
 
   String label(BuildContext context) => ModuStrings.text(
       context,
-      ['快速标记', 'AI 对话', '阅读翻译', '文言文翻译', '搜索', '书签', '复制章节', '书籍详情'][index],
+      [
+        '快速标记',
+        'AI 对话',
+        '阅读翻译',
+        '文言文翻译',
+        '搜索',
+        '书签',
+        '复制章节',
+        '书籍详情',
+        '全书图片'
+      ][index],
       [
         'Quick mark',
         'AI chat',
@@ -27,7 +38,8 @@ enum ReaderTopAction {
         'Search',
         'Bookmark',
         'Copy chapter',
-        'Book details'
+        'Book details',
+        'All images'
       ][index]);
   Widget get icon => this == classical
       ? const ClassicalTranslationIcon()
@@ -39,7 +51,8 @@ enum ReaderTopAction {
           Icons.search,
           Icons.bookmark_border,
           Icons.copy,
-          Icons.info_outline
+          Icons.info_outline,
+          Icons.photo_library_outlined
         ][index]);
 }
 
