@@ -1,4 +1,6 @@
 import 'package:modu_reader/service/app_brightness.dart';
+import 'package:modu_reader/models/unified_query.dart';
+import 'package:modu_reader/widgets/dictionary/unified_query.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/widgets/reading_page/reader_popup.dart';
@@ -32,13 +34,19 @@ class _BrowserPage extends PlatformInAppWebViewWidget {
   final ScrollController scroll;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-        key: const ValueKey('web-results'),
-        controller: scroll,
-        itemExtent: 64,
-        itemCount: 80,
-        itemBuilder: (_, index) => Text('Result $index'),
-      );
+  Widget build(BuildContext context) {
+    // An AppKit surface has no internal Flutter scrollable.
+    if (Theme.of(context).platform == TargetPlatform.macOS) {
+      return const SizedBox.expand(key: ValueKey('web-results'));
+    }
+    return ListView.builder(
+      key: const ValueKey('web-results'),
+      controller: scroll,
+      itemExtent: 64,
+      itemCount: 80,
+      itemBuilder: (_, index) => Text('Result $index'),
+    );
+  }
 
   @override
   T controllerFromPlatform<T>(PlatformInAppWebViewController controller) =>
@@ -55,6 +63,13 @@ class _ZoomController extends PlatformInAppWebViewController {
   final scripts = <UserScript>[];
   final evaluated = <String>[];
   bool failNext = false;
+  final scrolls = <Offset>[];
+
+  @override
+  Future<void> scrollBy(
+      {required int x, required int y, bool animated = false}) async {
+    scrolls.add(Offset(x.toDouble(), y.toDouble()));
+  }
 
   @override
   Future<void> removeUserScriptsByGroupName({required String groupName}) async {
@@ -102,7 +117,7 @@ void main() {
     });
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {bool unified = false}) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -115,8 +130,12 @@ void main() {
         body: Builder(
             builder: (context) => Column(children: [
                   TextButton(
-                      onPressed: () =>
-                          showSelectionSearchBrowser(context, text: '古文'),
+                      onPressed: () => unified
+                          ? showReaderPopup(context,
+                              enableDrag: false,
+                              builder: (_) => const UnifiedQuery(
+                                  text: '浑河', initialSection: QuerySection.web))
+                          : showSelectionSearchBrowser(context, text: '古文'),
                       child: const Text('Search')),
                   TextButton(
                       onPressed: () => showReaderPopup(context,
@@ -183,6 +202,116 @@ void main() {
     expect(
         tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag, true);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unified query leaves scrolling to the web results',
+      (tester) async {
+    await Prefs().saveSelectionSearchZoomPercent(80);
+    await open(tester, unified: true);
+    await tester.tap(find.widgetWithText(FilledButton, '联网搜索'));
+    await tester.pumpAndSettle();
+    final results = find.byKey(const ValueKey('web-results'));
+    final before = tester.getRect(results);
+    final outer = tester.state<ScrollableState>(
+        find.ancestor(of: results, matching: find.byType(Scrollable)).first);
+    expect(outer.position.maxScrollExtent, 0);
+    final native = _ZoomController();
+    platform.latestParams!.onWebViewCreated!(
+        InAppWebViewController.fromPlatform(platform: native));
+    final center = tester.getCenter(results);
+    await tester.sendEventToBinding(
+        PointerScrollEvent(position: center, scrollDelta: const Offset(0, 80)));
+    await tester.sendEventToBinding(PointerScrollEvent(
+        position: tester.getCenter(find.byTooltip('网页缩放')),
+        scrollDelta: const Offset(0, 80)));
+    final gesture =
+        await tester.startGesture(center, kind: PointerDeviceKind.trackpad);
+    await gesture.panZoomUpdate(center, pan: const Offset(2, -120));
+    await gesture.panZoomUpdate(center, pan: const Offset(2, -90));
+    await gesture.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(
+        native.scrolls, const [Offset(0, 80), Offset(0, 120), Offset(0, -30)]);
+    expect(tester.getRect(results), before);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('background app links cannot interrupt web search results',
+      (tester) async {
+    await open(tester);
+    final params = platform.latestParams!;
+    final controller =
+        InAppWebViewController.fromPlatform(platform: _ZoomController());
+    params.onWebViewCreated!(controller);
+    final results = find.byKey(const ValueKey('web-results'));
+    final before = tester.getRect(results);
+    final app = WebUri('baiduboxapp://baike/open');
+    final page = WebUri('https://baike.baidu.com/item/test');
+    const notice = '已阻止打开外部应用或非网页链接。';
+    const failure = '网页加载失败，请刷新或切换搜索引擎。';
+
+    Future<NavigationActionPolicy?> navigate(WebUri url,
+            {bool? gesture,
+            bool main = true,
+            bool redirect = false,
+            NavigationType? type}) async =>
+        params.shouldOverrideUrlLoading!(
+            controller,
+            NavigationAction(
+                request: URLRequest(url: url),
+                isForMainFrame: main,
+                hasGesture: gesture,
+                isRedirect: redirect,
+                navigationType: type));
+
+    expect(await navigate(page), NavigationActionPolicy.ALLOW);
+    expect(await navigate(app), NavigationActionPolicy.CANCEL);
+    expect(await navigate(app, gesture: false), NavigationActionPolicy.CANCEL);
+    expect(await navigate(app, main: false, gesture: true),
+        NavigationActionPolicy.CANCEL);
+    expect(await navigate(app, redirect: true, gesture: true),
+        NavigationActionPolicy.CANCEL);
+    expect(
+        await params.onCreateWindow!(
+            controller,
+            CreateWindowAction(
+                windowId: 1,
+                request: URLRequest(),
+                isForMainFrame: true,
+                hasGesture: true)),
+        isFalse);
+    params.onReceivedError!(
+        controller,
+        WebResourceRequest(url: app, isForMainFrame: true),
+        WebResourceError(
+            type: WebResourceErrorType.UNSUPPORTED_SCHEME,
+            description: 'blocked'));
+    await tester.pumpAndSettle();
+    expect(find.text(notice), findsNothing);
+    expect(find.text(failure), findsNothing);
+    expect(tester.getRect(results), before);
+
+    for (final gesture in [true, false]) {
+      expect(
+          await navigate(app,
+              gesture: gesture ? true : null,
+              type: gesture ? null : NavigationType.LINK_ACTIVATED),
+          NavigationActionPolicy.CANCEL);
+      await tester.pumpAndSettle();
+      expect(find.text(notice), findsOneWidget);
+      expect(tester.getRect(results), before);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text(notice), findsNothing);
+    }
+
+    params.onReceivedError!(
+        controller,
+        WebResourceRequest(url: page, isForMainFrame: true),
+        WebResourceError(
+            type: WebResourceErrorType.TIMEOUT, description: 'timeout'));
+    await navigate(app, gesture: false);
+    await tester.pumpAndSettle();
+    expect(find.text(failure), findsOneWidget);
   });
 
   testWidgets('mouse wheel scrolls search contents without moving the popup',

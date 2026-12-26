@@ -319,9 +319,12 @@ class _UnifiedQueryState extends State<UnifiedQuery> {
                   child: Text(t('尚未选择综合查询内容，请在设置中勾选。',
                       'Choose overview sources in settings.')));
             }
+            // The web card fills the viewport. Extra padding makes its parent scroll too.
+            final web = tab == QuerySection.web;
             return SingleChildScrollView(
                 key: ValueKey('query-scroll-$revision'),
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                physics: web ? const NeverScrollableScrollPhysics() : null,
+                padding: EdgeInsets.fromLTRB(12, 0, 12, web ? 0 : 12),
                 child: Column(children: [
                   for (final s in order)
                     if (panels.containsKey(s))

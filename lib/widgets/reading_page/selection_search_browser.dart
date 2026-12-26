@@ -1,5 +1,6 @@
 import 'package:modu_reader/widgets/reading_page/reader_web_brightness.dart';
 import 'package:modu_reader/utils/app_motion.dart';
+import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/widgets/webview/recoverable_webview.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'dart:collection';
@@ -185,14 +186,53 @@ class _SelectionSearchBrowserState extends State<SelectionSearchBrowser> {
     } catch (_) {/* A closing native view may no longer have history. */}
   }
 
-  bool _allow(WebUri? url) {
-    if (SelectionSearchEngine.allowsNavigation(
-        Uri.tryParse(url?.toString() ?? ''))) {
-      return true;
+  // AppKit can deliver wheel and two-finger scrolls to Flutter instead of
+  // WKWebView. Forward only events that reach the results area on macOS.
+  Widget _webViewport({required Widget child}) {
+    if (defaultTargetPlatform != TargetPlatform.macOS) {
+      return Expanded(child: child);
     }
-    if (mounted) {
-      setState(() => _message = ModuStrings.text(context, '已阻止打开外部应用或非网页链接。',
-          'External apps and non-web links are blocked.'));
+    return Expanded(
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: (event) {
+          if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+          GestureBinding.instance.pointerSignalResolver
+              .register(event, (_) => _scrollWebPage(event.scrollDelta.dy));
+        },
+        onPointerPanZoomUpdate: (event) {
+          if (event.scale == 1 && event.rotation == 0) {
+            _scrollWebPage(-event.panDelta.dy);
+          }
+        },
+        child: child,
+      ),
+    );
+  }
+
+  double _scrollRemainder = 0;
+  void _scrollWebPage(double delta) {
+    _scrollRemainder += delta;
+    final pixels = _scrollRemainder.round();
+    if (pixels == 0) return;
+    _scrollRemainder -= pixels;
+    unawaited(_action((c) => c.scrollBy(x: 0, y: pixels)));
+  }
+
+  bool _allow(NavigationAction action) {
+    final url = action.request.url;
+    if (SelectionSearchEngine.allowsNavigation(url)) return true;
+    // Sites may probe app links or create empty windows while rendering results.
+    if (mounted &&
+        url != null &&
+        action.isForMainFrame &&
+        action.isRedirect != true &&
+        (action.hasGesture == true ||
+            action.navigationType == NavigationType.LINK_ACTIVATED)) {
+      AnxToast.show(
+          ModuStrings.text(context, '已阻止打开外部应用或非网页链接。',
+              'External apps and non-web links are blocked.'),
+          context: context);
     }
     return false;
   }
@@ -362,7 +402,7 @@ class _SelectionSearchBrowserState extends State<SelectionSearchBrowser> {
                                   child: LinearProgressIndicator(
                                       value: _progress / 100))
                               : null),
-                      Expanded(
+                      _webViewport(
                           child: widget.pageBuilder?.call(context, _uri) ??
                               RecoverableWebView(
                                   onGone: () => _controller = null,
@@ -407,14 +447,13 @@ class _SelectionSearchBrowserState extends State<SelectionSearchBrowser> {
                                         ),
                                         onWebViewCreated: (controller) =>
                                             _controller = controller,
-                                        shouldOverrideUrlLoading: (_,
-                                                action) async =>
-                                            _allow(action.request.url)
+                                        shouldOverrideUrlLoading:
+                                            (_, action) async => _allow(action)
                                                 ? NavigationActionPolicy.ALLOW
                                                 : NavigationActionPolicy.CANCEL,
                                         onCreateWindow:
                                             (controller, action) async {
-                                          if (_allow(action.request.url)) {
+                                          if (_allow(action)) {
                                             await _action((c) => c.loadUrl(
                                                 urlRequest: action.request));
                                           }
@@ -459,7 +498,10 @@ class _SelectionSearchBrowserState extends State<SelectionSearchBrowser> {
                                                 _history(controller, url),
                                         onReceivedError: (_, request, error) {
                                           if (mounted &&
-                                              request.isForMainFrame == true) {
+                                              request.isForMainFrame == true &&
+                                              SelectionSearchEngine
+                                                  .allowsNavigation(
+                                                      request.url)) {
                                             setState(() {
                                               _progress = 100;
                                               _message = ModuStrings.text(
