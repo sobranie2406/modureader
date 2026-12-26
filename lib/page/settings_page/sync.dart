@@ -1026,13 +1026,19 @@ Future<File> _createPrefsBackupFile(
 
 Future<void> showWebdavDialog(BuildContext context) async {
   final title = L10n.of(context).settingsSyncWebdav;
-  // final prefs = Prefs().saveWebdavInfo;
   final webdavInfo = Prefs().getSyncInfo(SyncProtocol.webdav);
   final webdavUrlController = TextEditingController(text: webdavInfo['url']);
   final webdavUsernameController =
       TextEditingController(text: webdavInfo['username']);
   final webdavPasswordController =
       TextEditingController(text: webdavInfo['password']);
+  Map<String, dynamic> config() => {
+        ...webdavInfo,
+        'url': webdavUrlController.text.trim(),
+        'username': webdavUsernameController.text,
+        'password': webdavPasswordController.text,
+      };
+
   Widget buildTextField(String labelText, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1085,22 +1091,15 @@ Future<void> showWebdavDialog(BuildContext context) async {
                 onPressed: () => SyncTestHelper.handleFullTestConnection(
                   context,
                   protocol: SyncProtocol.webdav,
-                  config: {
-                    'url': webdavUrlController.text.trim(),
-                    'username': webdavUsernameController.text,
-                    'password': webdavPasswordController.text,
-                  },
+                  config: config(),
                 ),
                 icon: const Icon(Icons.wifi_find),
                 label: Text(L10n.of(context).settingsSyncWebdavTestConnection),
               ),
               TextButton(
                 onPressed: () {
-                  webdavInfo['url'] = webdavUrlController.text.trim();
                   if (Sync().hasActiveTransfers || Prefs().webdavStatus) return;
-                  webdavInfo['username'] = webdavUsernameController.text;
-                  webdavInfo['password'] = webdavPasswordController.text;
-                  Prefs().setSyncInfo(SyncProtocol.webdav, webdavInfo);
+                  Prefs().setSyncInfo(SyncProtocol.webdav, config());
                   SyncClientFactory.initializeCurrentClient();
                   Navigator.pop(context);
                 },

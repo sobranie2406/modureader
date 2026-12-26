@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,6 +21,7 @@ Future<void> mount(
   Future<String> Function()? environment,
   String Function()? runtimeLog,
   Future<String?> Function(String)? exportRuntimeLog,
+  bool useInstalledVersion = false,
   bool includeDiagnostics = false,
   bool mobile = false,
   bool chinese = false,
@@ -40,7 +42,9 @@ Future<void> mount(
       isMobile: mobile,
       sections: BugReportSettings(
         openUrl: open ?? (_) async => true,
-        loadVersion: version ?? () async => '0.1.0-beta.1+6326',
+        loadVersion: useInstalledVersion
+            ? null
+            : version ?? () async => '0.1.0-beta.1+6326',
         loadCrashLog: crashLog ?? () async => 'SAFE_CRASH_TEST',
         loadRuntimeLog: runtimeLog ?? () => 'SAFE_RUNTIME_TEST',
         exportRuntimeLog: exportRuntimeLog,
@@ -680,6 +684,17 @@ void main() {
     version.complete('test');
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('feedback identifies the installed beta build', (tester) async {
+    PackageInfo.setMockInitialValues(
+        appName: 'Modu',
+        packageName: 'com.modu.reader',
+        version: '1.3.19-beta.2',
+        buildNumber: '10216',
+        buildSignature: '');
+    await mount(tester, useInstalledVersion: true);
+    expect(find.textContaining('Modu: 1.3.19-beta.2+10216'), findsOneWidget);
   });
 
   testWidgets('version loading failure still allows reporting', (tester) async {

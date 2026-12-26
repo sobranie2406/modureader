@@ -5,6 +5,7 @@ import 'package:modu_reader/main.dart' show navigatorKey;
 import 'package:modu_reader/page/settings_page/sync.dart';
 import 'package:modu_reader/page/settings_page/global_settings.dart';
 import 'package:modu_reader/providers/sync.dart';
+import 'package:modu_reader/service/sync/sync_client_factory.dart';
 import 'package:modu_reader/widgets/bookshelf/sync_status_bottom_sheet.dart';
 import 'package:modu_reader/widgets/settings/database_backup_section.dart';
 import 'package:flutter/material.dart';
@@ -125,12 +126,19 @@ void main() {
     await tester.tap(find.text('https://old.example.test/dav'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.byType(TextField).first, 'https://new.example.test/dav');
+        find.byType(TextField).first, ' https://new.example.test/dav ');
+    const username = 'reader+1@example.test';
+    const password = ' 空格+%# ';
+    await tester.enterText(find.byType(TextField).at(1), username);
+    await tester.enterText(find.byType(TextField).last, password);
     await tester
         .tap(find.text(L10n.of(navigatorKey.currentContext!).commonSave));
     await tester.pumpAndSettle();
-    expect(Prefs().getSyncInfo(SyncProtocol.webdav)['url'],
-        'https://new.example.test/dav');
+    final saved = Prefs().getSyncInfo(SyncProtocol.webdav);
+    expect(saved['url'], 'https://new.example.test/dav');
+    expect(saved['username'], username);
+    expect(saved['password'], password);
+    expect(SyncClientFactory.currentClient!.config['password'], password);
     expect(find.text('https://new.example.test/dav'), findsOneWidget);
     expect(find.text('https://old.example.test/dav'), findsNothing);
     expect(tester.takeException(), isNull);

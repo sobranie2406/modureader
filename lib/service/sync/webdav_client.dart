@@ -88,6 +88,18 @@ class WebdavClient extends SyncClientBase {
         if (reserved != null) {
           handler.reject(reserved);
         } else {
+          final auth = transport.auth;
+          if (auth is DigestAuth &&
+              request.headers.containsKey('authorization')) {
+            final uri = request.uri;
+            final target = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+            final digest = DigestAuth(
+                user: auth.user,
+                pwd: auth.pwd,
+                dParts: _RequestDigestParts(auth.dParts, target));
+            request.headers['authorization'] =
+                digest.authorize(request.method, target);
+          }
           handler.next(request);
         }
       } catch (error) {
@@ -182,6 +194,15 @@ class WebdavClient extends SyncClientBase {
 
     try {
       AnxLog.info('WebDAV full test: Starting comprehensive test');
+
+      // Use the same read-only probes as sync before writing to the sandbox.
+      // Missing directories are normal before a library's first sync.
+      for (final directory in [SyncPaths.books, SyncPaths.covers]) {
+        final props = await readProps('$directory/');
+        if (props != null && props.isDir != true) {
+          throw const FormatException('WebDAV 同步目录被同名文件占用');
+        }
+      }
 
       // 1. Create local temporary test file
       final tempDir = await getAnxTempDir();

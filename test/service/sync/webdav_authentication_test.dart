@@ -28,7 +28,7 @@ bool _authorized(HttpRequest request) {
       fields['realm'] != 'DUFS' ||
       fields['nonce'] != 'fixed-nonce' ||
       fields['qop'] != 'auth' ||
-      fields['uri'] == null) {
+      fields['uri'] != request.uri.toString()) {
     return false;
   }
   final ha1 = _hash('test:DUFS:correct-password');
@@ -135,6 +135,24 @@ void main() {
               : 'Basic'));
     });
   }
+
+  test('Digest covers endpoint prefix, trailing slash and encoded filename',
+      () async {
+    challenges = [_digest];
+    client = WebdavClient(
+        url: 'http://127.0.0.1:${server.port}/dav/user%20library/',
+        username: 'test',
+        password: 'correct-password');
+    await client.ping();
+    await client.readProps('modu/data/file/');
+    const name = 'modu/data/file/中文 #100% %2F.epub';
+    final source = await File('${temporary.path}/source').writeAsString('abc');
+    await client.uploadFile(source.path, name);
+    final target = File('${temporary.path}/download');
+    await client.downloadFile(name, target.path);
+    expect(await target.readAsString(), 'abc');
+    expect(authenticatedSchemes, everyElement('Digest'));
+  });
 
   test('invalid credentials retain the HTTP 401 and stop retrying', () async {
     client = WebdavClient(

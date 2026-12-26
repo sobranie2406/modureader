@@ -3,12 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:modu_reader/service/sync/immutable_sync_log.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
 import 'row_sync_test.dart' show fixture, noteRow, bookRow;
+
+class _TestPaths extends PathProviderPlatform {
+  @override
+  Future<String?> getTemporaryPath() async => Directory.systemTemp.path;
+}
 
 void main() {
   sqfliteFfiInit();
@@ -112,6 +118,11 @@ void main() {
           directories.remove(path);
           response.statusCode = 204;
         case 'PROPFIND':
+          if (mode == 'denied-cover' && path == '/library/modu/data/cover') {
+            response.statusCode = 401;
+            response.headers.set('www-authenticate', 'Basic realm="test"');
+            break;
+          }
           if (!files.containsKey(path) && !directories.contains(path)) {
             response.statusCode = 404;
             break;
@@ -145,6 +156,31 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+
+  test('full test checks actual sync directories before writing a test file',
+      () async {
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestPaths();
+    addTearDown(() => PathProviderPlatform.instance = previous);
+    mode = 'denied-cover';
+    await expectLater(
+        client.testFullCapabilities(),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 401)));
+    expect(
+        calls,
+        containsAllInOrder([
+          'PROPFIND /library/modu/data/file',
+          'PROPFIND /library/modu/data/cover'
+        ]));
+    expect(calls.every((call) => call.startsWith('PROPFIND ')), isTrue);
+
+    mode = 'strong';
+    await client.testFullCapabilities();
+    expect(calls, contains('PUT /library/modu/.test/test.txt'));
+    expect(files, isEmpty);
+    expect(directories, isNot(contains('/library/modu/data/file')));
+  });
 
   test('file OPTIONS 405 still requires a real PUT and verified GET', () async {
     final temp = await Directory.systemTemp.createTemp('modu-options-');

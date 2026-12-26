@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:flutter/services.dart';
-import 'package:pubspec_parse/pubspec_parse.dart';
+import 'package:modu_reader/utils/app_version.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class BugReportSettings extends StatefulWidget {
@@ -137,11 +137,7 @@ class _BugReportSettingsState extends State<BugReportSettings> {
   Future<void> _loadVersion() async {
     String version;
     try {
-      version = await (widget.loadVersion?.call() ??
-          rootBundle.loadString('pubspec.yaml').then(
-                (source) =>
-                    Pubspec.parse(source).version?.toString() ?? 'unknown',
-              ));
+      version = await (widget.loadVersion ?? getAppVersion)();
     } catch (_) {
       version = 'unknown';
     }

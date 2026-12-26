@@ -1,5 +1,17 @@
 part of 'webdav_client.dart';
 
+// webdav_client encodes its relative path again. Digest must use the exact
+// encoded request target, including the configured WebDAV directory.
+class _RequestDigestParts extends DigestParts {
+  _RequestDigestParts(DigestParts challenge, this.target) : super(null) {
+    parts.addAll(challenge.parts);
+  }
+
+  final String target;
+  @override
+  String get uri => target;
+}
+
 extension _WebdavSyncSupport on WebdavClient {
   void _normalizeAuthenticationChallenges(Headers headers) {
     final values = headers['www-authenticate'];
