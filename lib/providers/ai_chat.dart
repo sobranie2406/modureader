@@ -383,12 +383,17 @@ class AiChat extends _$AiChat {
     }
     final protocolCode = selectedProvider?.protocol.code ?? '';
     await AiTokenizerRegistry.instance.warmUp();
-    final rawInputTokens = AiTokenizerRegistry.instance.countMessages(
-          requestMessages,
-          providerId: serviceId,
-          model: model,
-        ) ??
-        AiTokenEstimator.estimateMessages(requestMessages);
+    final tokenizerRule = AiTokenizerRegistry.instance.resolveRule(
+      providerId: serviceId,
+      model: model,
+    );
+    final exactInputTokens = AiTokenizerRegistry.instance.countMessages(
+      requestMessages,
+      providerId: serviceId,
+      model: model,
+    );
+    final rawInputTokens =
+        exactInputTokens ?? AiTokenEstimator.estimateMessages(requestMessages);
     final previousPromptTokens = AiEstimateCalibrator.instance.lastPromptTokens(
       providerId: serviceId,
       protocol: protocolCode,
@@ -408,6 +413,10 @@ class AiChat extends _$AiChat {
       currentInputTokens: estimatedInput,
       now: DateTime.fromMillisecondsSinceEpoch(now),
     );
+    AnxLog.info('[AI estimate] input source='
+        '${exactInputTokens != null ? 'tokenizer' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
+        'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
+        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens');
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {

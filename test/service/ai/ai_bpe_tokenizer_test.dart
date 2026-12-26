@@ -38,6 +38,37 @@ void main() {
     expect(tokenizer.count('aa'), 2);
   });
 
+  test('a missing vocabulary is retried and loaded by a later warmUp', () async {
+    final directory = Directory.systemTemp.createTempSync('modu-tokenizer-retry-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final vocab = File('${directory.path}/late.tiktoken');
+    final registry = AiTokenizerRegistry();
+    registry.registerPluginTokenizers('plugin', [
+      AiTokenizerRule(
+        id: 'plugin/rules/0',
+        name: 'Test',
+        pluginId: 'plugin',
+        models: ['deepseek-*'],
+        providerId: 'deepseek',
+        vocabPath: vocab.path,
+      ),
+    ]);
+    await registry.warmUp();
+    expect(
+        registry.hasLoadedTokenizer(
+            providerId: 'deepseek', model: 'deepseek-flash'),
+        isFalse);
+    vocab.writeAsStringSync(_vocab());
+    await registry.warmUp();
+    expect(
+        registry.hasLoadedTokenizer(
+            providerId: 'deepseek', model: 'deepseek-flash'),
+        isTrue);
+    expect(
+        registry.countTokens('hello',
+            providerId: 'deepseek', model: 'deepseek-flash'),
+        3);
+  });
   test('registry resolves provider and wildcard models and loads a vocabulary',
       () async {
     final directory = Directory.systemTemp.createTempSync('modu-tokenizer-');

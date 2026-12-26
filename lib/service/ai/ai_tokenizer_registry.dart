@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:langchain_core/chat_models.dart';
 import 'package:modu_reader/service/ai/ai_bpe_tokenizer.dart';
 import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
+import 'package:modu_reader/utils/log/common.dart';
 
 /// One model-to-vocabulary mapping contributed by a plugin.
 class AiTokenizerRule {
@@ -67,6 +68,9 @@ class AiTokenizerRegistry extends ChangeNotifier {
   final Map<String, List<AiTokenizerRule>> _pluginRules = {};
   final Map<String, AiBpeTokenizer> _tokenizers = {};
   final Set<String> _attempted = {};
+  final Set<String> _countLogged = {};
+  final Set<String> _warnedPaths = {};
+  bool _loggedNoRules = false;
 
   List<AiTokenizerRule> get rules => List.unmodifiable([
         for (final list in _pluginRules.values) ...list,
@@ -77,11 +81,18 @@ class AiTokenizerRegistry extends ChangeNotifier {
 
   void registerPluginTokenizers(String pluginId, List<AiTokenizerRule> rules) {
     _pluginRules[pluginId] = List.unmodifiable(rules);
+    _countLogged.removeWhere((key) => key.startsWith('$pluginId/'));
+    AnxLog.info('[Tokenizer] registered plugin=$pluginId rules=${rules.length} '
+        '${rules.map((rule) => '${rule.id} models=${rule.models} encoding=${rule.encoding} vocab=${rule.vocabPath}').join('; ')}');
     notifyListeners();
   }
 
   void unregisterPlugin(String pluginId) {
-    if (_pluginRules.remove(pluginId) != null) notifyListeners();
+    if (_pluginRules.remove(pluginId) != null) {
+      _countLogged.removeWhere((key) => key.startsWith('$pluginId/'));
+      AnxLog.info('[Tokenizer] unregistered plugin=$pluginId');
+      notifyListeners();
+    }
   }
 
   AiTokenizerRule? resolveRule({
@@ -107,20 +118,46 @@ class AiTokenizerRegistry extends ChangeNotifier {
   /// Reads and parses the vocabulary files for all registered rules. Existing
   /// tokenizers stay cached; failures simply leave the heuristic fallback.
   Future<void> warmUp() async {
-    for (final rule in rules) {
+    final current = rules;
+    if (current.isEmpty) {
+      if (!_loggedNoRules) {
+        _loggedNoRules = true;
+        AnxLog.info(
+            '[Tokenizer] no rules registered; estimates use calibration/heuristic');
+      }
+      return;
+    }
+    _loggedNoRules = false;
+    for (final rule in current) {
       if (_attempted.contains(rule.vocabPath)) continue;
-      _attempted.add(rule.vocabPath);
+      final stopwatch = Stopwatch()..start();
       try {
         final file = File(rule.vocabPath);
-        if (!await file.exists()) continue;
+        if (!await file.exists()) {
+          if (_warnedPaths.add(rule.vocabPath)) {
+            AnxLog.warning(
+                '[Tokenizer] vocab missing rule=${rule.id} path=${rule.vocabPath}; will retry');
+          }
+          continue;
+        }
         final content = await file.readAsString();
         final tokenizer = AiBpeTokenizer.parseTiktoken(content,
             encoding: rule.encoding);
         if (tokenizer.vocabularySize > 0) {
           _tokenizers[rule.vocabPath] = tokenizer;
+          _attempted.add(rule.vocabPath);
+          AnxLog.info(
+              '[Tokenizer] loaded rule=${rule.id} encoding=${rule.encoding} entries=${tokenizer.vocabularySize} bytes=${content.length} ms=${stopwatch.elapsedMilliseconds}');
+        } else if (_warnedPaths.add(rule.vocabPath)) {
+          AnxLog.warning(
+              '[Tokenizer] vocab empty rule=${rule.id} path=${rule.vocabPath}; will retry');
         }
-      } catch (_) {
-        // Keep the heuristic fallback when a vocabulary cannot be read.
+      } catch (error) {
+        // Keep the heuristic fallback and retry on the next warmUp.
+        if (_warnedPaths.add(rule.vocabPath)) {
+          AnxLog.warning(
+              '[Tokenizer] vocab load failed rule=${rule.id} path=${rule.vocabPath}: $error; will retry');
+        }
       }
     }
   }
@@ -131,7 +168,12 @@ class AiTokenizerRegistry extends ChangeNotifier {
     if (rule == null) return null;
     final tokenizer = _tokenizers[rule.vocabPath];
     if (tokenizer == null) return null;
-    return tokenizer.count(text);
+    final count = tokenizer.count(text);
+    if (_countLogged.add('${rule.id}|tokens')) {
+      AnxLog.info(
+          '[Tokenizer] live count rule=${rule.id} provider=$providerId model=$model chars=${text.length} tokens=$count');
+    }
+    return count;
   }
 
   bool hasLoadedTokenizer({required String providerId, required String model}) {
@@ -163,6 +205,10 @@ class AiTokenizerRegistry extends ChangeNotifier {
         total += tokenizer.count(message.contentAsString);
       }
     }
+    if (_countLogged.add('${rule.id}|messages')) {
+      AnxLog.info(
+          '[Tokenizer] input count rule=${rule.id} provider=$providerId model=$model messages=${messages.length} tokens=$total');
+    }
     return total;
   }
 
@@ -177,5 +223,8 @@ class AiTokenizerRegistry extends ChangeNotifier {
     _pluginRules.clear();
     _tokenizers.clear();
     _attempted.clear();
+    _countLogged.clear();
+    _warnedPaths.clear();
+    _loggedNoRules = false;
   }
 }
