@@ -114,7 +114,8 @@ class AiTokenizerRegistry extends ChangeNotifier {
         final file = File(rule.vocabPath);
         if (!await file.exists()) continue;
         final content = await file.readAsString();
-        final tokenizer = AiBpeTokenizer.parseTiktoken(content);
+        final tokenizer = AiBpeTokenizer.parseTiktoken(content,
+            encoding: rule.encoding);
         if (tokenizer.vocabularySize > 0) {
           _tokenizers[rule.vocabPath] = tokenizer;
         }

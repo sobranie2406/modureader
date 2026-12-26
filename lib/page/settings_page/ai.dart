@@ -10,6 +10,7 @@ import 'package:modu_reader/page/settings_page/ai_reading_skills.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/service/ai/ai_budget.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
 import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/ai_usage_store.dart';
@@ -22,7 +23,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AISettings extends ConsumerStatefulWidget {
-  const AISettings({super.key});
+  const AISettings({super.key, this.estimateCalibrator});
+
+  /// Test hook; defaults to the app-wide estimate calibrator.
+  final AiEstimateCalibrator? estimateCalibrator;
 
   @override
   ConsumerState<AISettings> createState() => _AISettingsState();
@@ -134,7 +138,9 @@ class _AISettingsState extends ConsumerState<AISettings> {
           CustomSettingsTile(
             key: const ValueKey('ai-live-estimate-settings'),
             child: _AiLiveEstimateSettingsTile(
-                onChanged: () => setState(() {})),
+              onChanged: () => setState(() {}),
+              calibrator: widget.estimateCalibrator,
+            ),
           ),
         ],
       ),
@@ -525,9 +531,12 @@ class _AiBudgetSettingsTileState extends State<_AiBudgetSettingsTile> {
 }
 
 class _AiLiveEstimateSettingsTile extends StatefulWidget {
-  const _AiLiveEstimateSettingsTile({required this.onChanged});
+  const _AiLiveEstimateSettingsTile({required this.onChanged, this.calibrator});
 
   final VoidCallback onChanged;
+
+  /// Test hook; defaults to the app-wide calibrator.
+  final AiEstimateCalibrator? calibrator;
 
   @override
   State<_AiLiveEstimateSettingsTile> createState() =>
@@ -536,11 +545,37 @@ class _AiLiveEstimateSettingsTile extends StatefulWidget {
 
 class _AiLiveEstimateSettingsTileState
     extends State<_AiLiveEstimateSettingsTile> {
+  late final AiEstimateCalibrator _calibrator;
+
+  @override
+  void initState() {
+    super.initState();
+    _calibrator = widget.calibrator ?? AiEstimateCalibrator.instance;
+    _calibrator.ensureLoaded().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _openCalibrationDetails() async {
+    await _calibrator.ensureLoaded();
+    if (!mounted) return;
+    final reset = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CalibrationDetailsDialog(calibrator: _calibrator),
+    );
+    if (reset == true) {
+      await _calibrator.clear();
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final mode = Prefs().aiLiveEstimateMode;
+    final snapshots = _calibrator.snapshots;
+    final samples = snapshots.fold<int>(0, (sum, item) => sum + item.samples);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Column(
@@ -582,6 +617,190 @@ class _AiLiveEstimateSettingsTileState
               widget.onChanged();
             },
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  snapshots.isEmpty
+                      ? ModuStrings.text(
+                          context, '暂无学习数据', 'No learned data yet')
+                      : ModuStrings.format(
+                          context,
+                          '已学习 {models} 个模型 · {samples} 轮真实用量',
+                          'Learned {models} models · {samples} real turns',
+                          values: {
+                            'models': '${snapshots.length}',
+                            'samples': '$samples',
+                          },
+                        ),
+                  key: const ValueKey('ai-calibration-summary'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('ai-calibration-details'),
+                onPressed: _openCalibrationDetails,
+                child: Text(
+                    ModuStrings.text(context, '查看 / 重置', 'View / reset')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalibrationDetailsDialog extends StatefulWidget {
+  const _CalibrationDetailsDialog({required this.calibrator});
+
+  final AiEstimateCalibrator calibrator;
+
+  @override
+  State<_CalibrationDetailsDialog> createState() =>
+      _CalibrationDetailsDialogState();
+}
+
+class _CalibrationDetailsDialogState extends State<_CalibrationDetailsDialog> {
+  bool _confirmReset = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final snapshots = widget.calibrator.snapshots;
+    return AlertDialog(
+      title: Text(
+          ModuStrings.text(context, '估算学习数据', 'Learned estimate data')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: snapshots.isEmpty
+            ? Text(
+                ModuStrings.text(
+                  context,
+                  '还没有可用的学习数据。真实对话几轮后，估算会按模型自动校准。',
+                  'No learned data yet. A few real conversations will calibrate estimates per model.',
+                ),
+                style: theme.textTheme.bodyMedium,
+              )
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ModuStrings.text(
+                        context,
+                        '估算会根据每个模型的真实用量逐步校准；系数越接近 1 表示与基础估算越接近。重置后将从零重新学习。',
+                        'Estimates are tuned per model from real usage; a factor closer to 1 means it matches the base estimate. Resetting starts learning over.',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final item in snapshots) _buildSnapshot(context, item),
+                  ],
+                ),
+              ),
+      ),
+      actions: [
+        if (snapshots.isNotEmpty)
+          TextButton(
+            key: const ValueKey('ai-calibration-reset'),
+            style:
+                TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+            onPressed: () {
+              if (!_confirmReset) {
+                setState(() => _confirmReset = true);
+                return;
+              }
+              Navigator.of(context).pop(true);
+            },
+            child: Text(
+              _confirmReset
+                  ? ModuStrings.text(
+                      context, '再点一次确认重置', 'Tap again to reset')
+                  : ModuStrings.text(
+                      context, '重置学习数据', 'Reset learned data'),
+            ),
+          ),
+        TextButton(
+          key: const ValueKey('ai-calibration-close'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(ModuStrings.text(context, '关闭', 'Close')),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSnapshot(
+      BuildContext context, AiEstimateBucketSnapshot snapshot) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final parts = <String>[
+      if (snapshot.inputRatio != null)
+        ModuStrings.format(
+          context,
+          '输入 ×{value}',
+          'Input ×{value}',
+          values: {'value': snapshot.inputRatio!.toStringAsFixed(2)},
+        ),
+      if (snapshot.outputRatio != null)
+        ModuStrings.format(
+          context,
+          '输出 ×{value}',
+          'Output ×{value}',
+          values: {'value': snapshot.outputRatio!.toStringAsFixed(2)},
+        ),
+      if (snapshot.reasoningRatio != null)
+        ModuStrings.format(
+          context,
+          '思考 ×{value}',
+          'Thinking ×{value}',
+          values: {'value': snapshot.reasoningRatio!.toStringAsFixed(2)},
+        ),
+      if (snapshot.cacheHitRatio != null)
+        ModuStrings.format(
+          context,
+          '缓存命中 {value}%',
+          'Cache hit {value}%',
+          values: {
+            'value':
+                '${(snapshot.cacheHitRatio!.clamp(0.0, 1.0) * 100).round()}',
+          },
+        ),
+    ];
+    String two(int value) => value.toString().padLeft(2, '0');
+    final at = snapshot.lastCacheAt == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(snapshot.lastCacheAt!);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${snapshot.providerId} · ${snapshot.model}',
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            [
+              ModuStrings.format(
+                context,
+                '{count} 轮样本',
+                '{count} samples',
+                values: {'count': '${snapshot.samples}'},
+              ),
+              if (at != null)
+                '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)}',
+            ].join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+          if (parts.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(parts.join(' · '), style: theme.textTheme.bodySmall),
+          ],
         ],
       ),
     );

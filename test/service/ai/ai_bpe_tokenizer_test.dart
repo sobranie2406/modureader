@@ -30,6 +30,7 @@ void main() {
     expect(tokenizer.count('xyz'), 3);
   });
 
+
   test('malformed vocabulary lines are skipped', () {
     final tokenizer = AiBpeTokenizer.parseTiktoken(
         'not-a-rank\n!!! 5\n${_entry('a', 1)}\n');

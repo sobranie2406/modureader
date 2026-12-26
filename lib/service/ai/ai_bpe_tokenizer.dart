@@ -3,8 +3,8 @@ import 'dart:convert';
 /// Minimal byte-level BPE tokenizer for `.tiktoken` vocabulary files.
 ///
 /// The file format is one vocabulary entry per line: `<base64 token bytes> <rank>`,
-/// the same format used by tiktoken vocabularies. The pre-tokenization pattern
-/// follows cl100k_base; counts for other encodings are close estimates.
+/// the same format used by tiktoken vocabularies. Pre-tokenization follows the
+/// cl100k-style pattern; [encoding] is kept as vocabulary metadata for plugins.
 class AiBpeTokenizer {
   AiBpeTokenizer._(this._ranks);
 
@@ -18,7 +18,8 @@ class AiBpeTokenizer {
   );
 
   /// Parses the textual tiktoken vocabulary format. Malformed lines are skipped.
-  factory AiBpeTokenizer.parseTiktoken(String content) {
+  factory AiBpeTokenizer.parseTiktoken(String content,
+      {String encoding = 'cl100k'}) {
     final ranks = <String, int>{};
     for (final rawLine in content.split('\n')) {
       final line = rawLine.trim();

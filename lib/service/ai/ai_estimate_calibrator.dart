@@ -44,6 +44,32 @@ class AiCalibrationSample {
   final bool completionEstimated;
 }
 
+/// Read-only view of one learned model bucket for display in settings.
+class AiEstimateBucketSnapshot {
+  const AiEstimateBucketSnapshot({
+    required this.providerId,
+    required this.protocol,
+    required this.model,
+    required this.samples,
+    this.inputRatio,
+    this.outputRatio,
+    this.reasoningRatio,
+    this.cacheHitRatio,
+    this.lastPromptTokens,
+    this.lastCacheAt,
+  });
+
+  final String providerId;
+  final String protocol;
+  final String model;
+  final int samples;
+  final double? inputRatio;
+  final double? outputRatio;
+  final double? reasoningRatio;
+  final double? cacheHitRatio;
+  final int? lastPromptTokens;
+  final int? lastCacheAt;
+}
 class _CalibrationBucket {
   _CalibrationBucket();
 
@@ -304,6 +330,37 @@ class AiEstimateCalibrator {
     }
     final hit = (last * ratio * decay).round();
     return hit < currentInputTokens ? (hit < 0 ? 0 : hit) : currentInputTokens;
+  }
+
+  /// Snapshot of every learned model bucket (for the settings page).
+  List<AiEstimateBucketSnapshot> get snapshots {
+    final result = <AiEstimateBucketSnapshot>[];
+    for (final entry in _buckets.entries) {
+      final parts = entry.key.split('|');
+      if (parts.length < 3) continue;
+      final bucket = entry.value;
+      result.add(AiEstimateBucketSnapshot(
+        providerId: parts[0],
+        protocol: parts[1],
+        model: parts.sublist(2).join('|'),
+        samples: bucket.samples,
+        inputRatio: bucket.inputRatio,
+        outputRatio: bucket.outputRatio,
+        reasoningRatio: bucket.reasoningRatio,
+        cacheHitRatio: bucket.cacheHitRatio,
+        lastPromptTokens: bucket.lastPromptTokens,
+        lastCacheAt: bucket.lastCacheAt,
+      ));
+    }
+    result.sort((a, b) => b.samples.compareTo(a.samples));
+    return List.unmodifiable(result);
+  }
+
+  /// Forgets everything learned so far and persists the empty state.
+  Future<void> clear() async {
+    await ensureLoaded();
+    _buckets.clear();
+    await _persist();
   }
 
   @visibleForTesting
