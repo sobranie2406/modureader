@@ -12,6 +12,7 @@ import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/ai_call_purpose.dart';
+import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
 import 'package:modu_reader/service/ai/dictionary_lookup.dart';
@@ -57,6 +58,9 @@ class AiChat extends _$AiChat {
   final Map<int, int> _selectedReplyVersion = {};
   final Map<int, String> _usageRecordIds = {};
   int? _regeneratingIndex;
+  int? _liveInputTokens;
+  int? _previousRequestInputTokens;
+  int? _lastRequestInputTokens;
   /// A reader/selection/knowledge history entry opened from the home AI page.
   /// Follow-ups continue here without opening the book or exposing reader
   /// tools; the entry keeps its original scope and history key on disk.
@@ -70,6 +74,9 @@ class AiChat extends _$AiChat {
     _selectedReplyVersion.clear();
     _usageRecordIds.clear();
     _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _previousRequestInputTokens = null;
+    _lastRequestInputTokens = null;
     void privacyChanged() {
       final source = _privateSourceBook;
       if (!_privateConversation &&
@@ -116,6 +123,9 @@ class AiChat extends _$AiChat {
     _selectedReplyVersion.clear();
     _usageRecordIds.clear();
     _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _previousRequestInputTokens = null;
+    _lastRequestInputTokens = null;
     state = AsyncData(history);
   }
 
@@ -371,6 +381,10 @@ class AiChat extends _$AiChat {
           ? messages
           : [ChatMessage.system(knowledgeContext), ...messages];
     }
+    final estimatedInput = AiTokenEstimator.estimateMessages(requestMessages);
+    _liveInputTokens = estimatedInput;
+    _previousRequestInputTokens = _lastRequestInputTokens;
+    _lastRequestInputTokens = estimatedInput;
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -963,6 +977,9 @@ class AiChat extends _$AiChat {
     _selectedReplyVersion.clear();
     _usageRecordIds.clear();
     _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _previousRequestInputTokens = null;
+    _lastRequestInputTokens = null;
   }
 
   void loadHistoryEntry(AiChatHistoryEntry entry) {
@@ -986,6 +1003,9 @@ class AiChat extends _$AiChat {
       ..clear()
       ..addAll(entry.usageRecordIds);
     _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _previousRequestInputTokens = null;
+    _lastRequestInputTokens = null;
     state = AsyncData(List<ChatMessage>.from(entry.messages));
   }
 
@@ -1015,6 +1035,19 @@ class AiChat extends _$AiChat {
 
   /// True while a regenerated reply is still streaming.
   bool get isRegenerating => _regeneratingIndex != null;
+
+  /// Estimated input tokens of the request currently streaming (system
+  /// prompt, conversation context and the new message). Null before a request.
+  int? get liveInputTokens => _liveInputTokens;
+
+  /// Prefix tokens the current request can reuse from the previous request's
+  /// prompt cache. The first request of a conversation has no prefix yet.
+  int get liveCachedInputTokens {
+    final current = _liveInputTokens;
+    final previous = _previousRequestInputTokens;
+    if (current == null || previous == null || previous <= 0) return 0;
+    return previous > current ? current : previous;
+  }
 
   /// Shows another saved version of the reply at [index]. Only the visible
   /// answer changes; later turns and the saved history are kept in sync.

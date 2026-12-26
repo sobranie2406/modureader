@@ -137,6 +137,9 @@ void main() {
       final first = await ask('第一版回答', false);
       expect(first.last, '第一版回答');
       expect(chat.replyVersionsAt(1), isEmpty);
+      expect(chat.liveInputTokens, isNotNull);
+      expect(chat.liveInputTokens!, greaterThan(0));
+      expect(chat.liveCachedInputTokens, 0);
       expect(chat.usageRecordIdAt(1), isNotNull);
       final recordId = chat.usageRecordIdAt(1)!;
       final record = AiUsageStore.instance.records
@@ -151,6 +154,9 @@ void main() {
     await tester.runAsync(() async {
       final second = await ask('第二版回答', true);
       expect(second.last, '第二版回答');
+      expect(chat.liveCachedInputTokens, greaterThan(0));
+      expect(chat.liveCachedInputTokens,
+          lessThanOrEqualTo(chat.liveInputTokens!));
       final versions = chat.replyVersionsAt(1);
       expect(versions, hasLength(2));
       expect(versions[0].content, '第一版回答');

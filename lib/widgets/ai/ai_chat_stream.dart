@@ -17,6 +17,7 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/hint_key.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
 import 'package:modu_reader/widgets/ai/ai_budget_progress_bar.dart';
 import 'package:modu_reader/widgets/ai/ai_reply_usage_popover.dart';
@@ -24,6 +25,12 @@ import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/service/ai/ai_services.dart';
+import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
+import 'package:modu_reader/service/ai/ai_provider_usage.dart';
+import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
+import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/skill_message_label.dart';
 import 'package:modu_reader/service/ai/dictionary_confirmation.dart';
@@ -1999,8 +2006,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                 children: [
                   isUser
                       ? _buildCollapsibleText(content, isLongMessage)
-                      : _buildAssistantTimeline(parsed, isStreaming,
-                          replyStartKey: replyStartKey),
+                      : _cappedReplyText(_buildAssistantTimeline(
+                          parsed, isStreaming,
+                          replyStartKey: replyStartKey)),
                   if (canSearchOnline && !_isStreaming)
                     Padding(
                       key: const ValueKey('dictionary-web-confirmation-hint'),
@@ -2056,6 +2064,16 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                         ),
                       ],
                     ),
+                  if (identical(message, lastAssistantMessage))
+                    SizedBox(
+                      height: 28,
+                      child: isStreaming
+                          ? Align(
+                              alignment: Alignment.centerRight,
+                              child: _buildLiveUsageHint(context, parsed),
+                            )
+                          : null,
+                    ),
                 ],
               ),
             ),
@@ -2066,6 +2084,114 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     );
   }
 
+  /// AI replies follow their own size setting. On systems with very large font
+  /// scaling, cap the rendered size of reply content at the scaled size of the
+  /// app's body text (with a 1.5x ceiling) so reply paragraphs do not dwarf
+  /// other app text.
+  Widget _cappedReplyText(Widget child) {
+    final media = MediaQuery.of(context);
+    final systemScale = media.textScaler.scale(1.0);
+    if (systemScale <= 1.0) return child;
+    final baseSize = _usesPopupOutput
+        ? (PopupOutputStyle.read().size ?? _fontSize)
+        : _fontSize;
+    if (baseSize <= 0) return child;
+    final cappedSystemScale = systemScale > 1.5 ? 1.5 : systemScale;
+    final target = 14.0 * cappedSystemScale;
+    final effective = (target / baseSize).clamp(1.0, systemScale).toDouble();
+    if (effective >= systemScale - 0.001) return child;
+    return MediaQuery(
+      data: media.copyWith(textScaler: TextScaler.linear(effective)),
+      child: child,
+    );
+  }
+
+  String _timelineReplyText(List<ParsedReasoningEntry> timeline) {
+    final buffer = StringBuffer();
+    for (final entry in visibleAnswerTimeline(timeline)) {
+      if (entry.type == ParsedReasoningEntryType.reply && entry.text != null) {
+        buffer.write(entry.text);
+      }
+    }
+    return buffer.toString();
+  }
+
+  Widget _buildLiveUsageHint(BuildContext context, ParsedReasoning parsed) {
+    final thinkTokens = AiTokenEstimator.estimateText(
+        _timelineReplyText(parsed.reasoningTimeline));
+    final replyTokens = AiTokenEstimator.estimateText(
+        _timelineReplyText(parsed.answerTimeline));
+    final replying = replyTokens > 0;
+    final phase = replying
+        ? ModuStrings.text(context, '正在回复...', 'Replying...')
+        : ModuStrings.text(context, '正在思考...', 'Thinking...');
+    String estimate;
+    final mode = Prefs().isInitialized ? Prefs().aiLiveEstimateMode : 'tokens';
+    if (mode == 'cost') {
+      final liveCost = _estimateLiveCost(
+        thinkTokens: thinkTokens,
+        replyTokens: replyTokens,
+      );
+      estimate = liveCost == null
+          ? ModuStrings.text(context, '~未定价', '~unpriced')
+          : '~${formatAiCost(liveCost.cost, liveCost.currency)}';
+    } else {
+      estimate = '~${replying ? replyTokens : thinkTokens} token';
+    }
+    return Text(
+      '$phase $estimate',
+      key: const ValueKey('ai-live-usage-estimate'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+    );
+  }
+
+  ({double cost, String currency})? _estimateLiveCost({
+    required int thinkTokens,
+    required int replyTokens,
+  }) {
+    final providers = ref
+        .read(aiProvidersProvider)
+        .where((provider) => provider.enabled)
+        .toList(growable: false);
+    final provider = _currentProvider(providers);
+    if (provider == null) return null;
+    final engine = const AiPricingEngine();
+    final rule = engine.resolveRule(
+      providerId: provider.id,
+      protocol: provider.protocol.code,
+      model: provider.model,
+      baseUrl: provider.url,
+      preferredRuleId: provider.pricingRuleId,
+      pluginRules: AiPricingRegistry.instance.pluginRules,
+      customPricing: provider.pricing,
+      builtinRules: aiBuiltinPricingRules,
+    );
+    if (rule == null) return null;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    final input = notifier.liveInputTokens ?? 0;
+    final cached = notifier.liveCachedInputTokens;
+    final uncached = input - cached < 0 ? 0 : input - cached;
+    final tokens = AiTokenBreakdown(
+      uncachedInputTokens: uncached,
+      cacheReadTokens: cached,
+      cacheWriteTokens: const {},
+      outputTokens: replyTokens,
+      reasoningTokens: thinkTokens,
+      totalTokens: input + replyTokens + thinkTokens,
+    );
+    final cost = engine.price(
+      tokens: tokens,
+      requestTime: DateTime.now(),
+      rule: rule,
+    );
+    if (cost == null) return null;
+    return (cost: cost.total, currency: cost.currency);
+  }
   Widget _buildAssistantTimeline(ParsedReasoning parsed, bool isStreaming,
       {GlobalKey? replyStartKey}) {
     if (parsed.timeline.isEmpty) {

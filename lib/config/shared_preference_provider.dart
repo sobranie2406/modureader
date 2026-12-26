@@ -2261,6 +2261,18 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What the live estimate shown while a reply streams contains: `tokens`
+  /// (default) or `cost` (estimated spend including the request input).
+  String get aiLiveEstimateMode {
+    final value = prefs.getString('aiLiveEstimateMode');
+    return value == 'cost' ? 'cost' : 'tokens';
+  }
+
+  set aiLiveEstimateMode(String value) {
+    prefs.setString('aiLiveEstimateMode', value == 'cost' ? 'cost' : 'tokens');
+    notifyListeners();
+  }
+
   String get aiBudgetWarnedMonth =>
       prefs.getString('aiBudgetWarnedMonth') ?? '';
 

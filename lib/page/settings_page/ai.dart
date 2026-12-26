@@ -131,6 +131,11 @@ class _AISettingsState extends ConsumerState<AISettings> {
             key: const ValueKey('ai-budget-settings'),
             child: const _AiBudgetSettingsTile(),
           ),
+          CustomSettingsTile(
+            key: const ValueKey('ai-live-estimate-settings'),
+            child: _AiLiveEstimateSettingsTile(
+                onChanged: () => setState(() {})),
+          ),
         ],
       ),
       SettingsSection(
@@ -519,6 +524,69 @@ class _AiBudgetSettingsTileState extends State<_AiBudgetSettingsTile> {
   }
 }
 
+class _AiLiveEstimateSettingsTile extends StatefulWidget {
+  const _AiLiveEstimateSettingsTile({required this.onChanged});
+
+  final VoidCallback onChanged;
+
+  @override
+  State<_AiLiveEstimateSettingsTile> createState() =>
+      _AiLiveEstimateSettingsTileState();
+}
+
+class _AiLiveEstimateSettingsTileState
+    extends State<_AiLiveEstimateSettingsTile> {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final mode = Prefs().aiLiveEstimateMode;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ModuStrings.text(
+                context, '回复时实时估算', 'Live estimate while replying'),
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            ModuStrings.text(
+              context,
+              '模型输出时显示估算。选择“花销”会同时计入输入内容，并尽量按对话前缀估算缓存命中；数值仅供参考。',
+              'Shown while the model replies. Cost also estimates the input and prompt-cache reuse from the conversation prefix; values are approximate.',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<String>(
+            key: const ValueKey('ai-live-estimate-mode'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: 'tokens',
+                label: Text(ModuStrings.text(context, 'Token 用量', 'Tokens')),
+              ),
+              ButtonSegment(
+                value: 'cost',
+                label: Text(ModuStrings.text(context, '花销', 'Cost')),
+              ),
+            ],
+            selected: {mode},
+            onSelectionChanged: (selection) {
+              if (selection.isEmpty) return;
+              Prefs().aiLiveEstimateMode = selection.first;
+              setState(() {});
+              widget.onChanged();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
 class _AiRpmTile extends StatefulWidget {
   const _AiRpmTile({required this.setState});
 
