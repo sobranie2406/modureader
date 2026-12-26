@@ -47,18 +47,24 @@ class MirrorTest(unittest.TestCase):
               patch.object(verify, 'fetch', side_effect=self.download)):
             verify.verify(name, self.tag, self.sha, self.root)
 
-    def test_1317_requires_both_ink_installers_but_never_offers_them_as_updates(self):
-        tag = 'v1.3.17'
-        names = verify.installer_names(tag, include_harmony=True)
+    def test_both_ink_installers_required_but_never_offered_as_updates(self):
+        for tag in ('v1.3.17', 'v1.3.18', 'v1.4.0'):
+            with self.subTest(tag=tag):
+                self.check_ink(tag)
+
+    def check_ink(self, tag):
+        names = verify.installer_names(tag, include_harmony=True, include_eink=False)
+        self.assertEqual(len(verify.installer_names(tag, targets='android')), 4)
+        self.assertEqual(len(names), 11)
         assets = []
-        for name in sorted(names) + ['Modu-EInk-1.3.17-android-armeabi-v7a.apk',
-                                     'Modu-EInk-1.3.17-android-arm64-v8a.apk']:
+        for name in sorted(names) + [f'Modu-EInk-{tag[1:]}-android-armeabi-v7a.apk',
+                                     f'Modu-EInk-{tag[1:]}-android-arm64-v8a.apk']:
             url = f'https://github.com/{verify.REPO}/releases/download/{tag}/{name}'
             assets.append(dict(self.assets[0], name=name, browser_download_url=url))
         release = dict(self.github, tag_name=tag, assets=assets)
         self.assertEqual(len(verify.installers(release, tag)), 13)
         updates = verify.create_manifest(release)['assets']
-        self.assertEqual({a['name'] for a in updates}, verify.installer_names(tag))
+        self.assertEqual({a['name'] for a in updates}, verify.installer_names(tag, include_eink=False))
         for missing in assets[-2:]:
             with self.assertRaisesRegex(ValueError, 'exact stable installer set'):
                 verify.installers(dict(release, assets=[a for a in assets if a != missing]), tag)

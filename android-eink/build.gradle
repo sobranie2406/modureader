@@ -3,6 +3,9 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '2.3.20' apply false
 }
 
+def (inkVersion, inkBuild) = file('../pubspec.yaml').readLines()
+    .find { it.startsWith('version:') }.substring(8).trim().tokenize('+')
+
 def inkAssets = layout.buildDirectory.dir('generated/inkAssets')
 def readerAssets = tasks.register('readerAssets', Sync) {
     from('../assets/foliate-js') {
@@ -11,6 +14,7 @@ def readerAssets = tasks.register('readerAssets', Sync) {
             filter { line -> line.replace('./reader-bootstrap.js', './ink.js') }
         }
     }
+    from('..') { include 'LICENSE', 'NOTICE', 'UPSTREAM.md', 'PRIVACY.md', 'LICENSES/*.txt' }
     into inkAssets
 }
 def inkSource = layout.buildDirectory.dir('generated/inkSource')
@@ -27,8 +31,8 @@ android {
         applicationId = 'com.modu.reader.ink'
         minSdk = 24
         targetSdk = 35
-        versionName = '1.3.17-ink.beta.1'
-        versionCode = 1
+        versionName = inkVersion
+        versionCode = inkBuild.toInteger()
     }
     splits {
         abi {

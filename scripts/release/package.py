@@ -78,6 +78,27 @@ def notices(folder, platform, appimage=False):
             source.write("\nRetrieve with apt-get source PACKAGE=VERSION after enabling matching deb-src repositories.\n")
 
 
+def package_signed_apk(apk, arch, name, *, eink=False):
+    # Gradle must have signed the APK; verify it, do not silently ship debug.
+    sdk = Path(os.environ["ANDROID_HOME"])
+    apksigner = sorted((sdk / "build-tools").glob("*/apksigner"))[-1]
+    run(str(apksigner.parent / 'zipalign'), '-c', '-P', '4' if arch == 'armv7' else '16', '4', str(apk))
+    result = run(str(apksigner), "verify", "--verbose", "--print-certs", str(apk))
+    expected = (ROOT / "docs/android-signing-certificate.sha256").read_text().strip()
+    fingerprints = [line.rsplit(":", 1)[1].strip().lower() for line in result.splitlines()
+                    if "certificate SHA-256 digest:" in line]
+    assert fingerprints == [expected], "APK is not signed by the Modu release identity"
+    if eink:
+        spec = next(line.split()[1] for line in (ROOT / "pubspec.yaml").read_text().splitlines()
+                    if line.startswith('version:'))
+        version, build = spec.split('+')
+        identity = f"package: name='com.modu.reader.ink' versionCode='{build}' versionName='{version}'"
+        badging = run(str(apksigner.parent / "aapt"), "dump", "badging", str(apk))
+        if not badging.startswith(identity) or "application-debuggable" in badging or "sdkVersion:'24'" not in badging:
+            raise ValueError(f"Wrong E-Ink identity, version or minSdk: {apk}")
+    shutil.copy2(apk, OUT / f"{name}.apk")
+
+
 def package(platform, arch, version, appimage=False):
     if platform == 'android' and arch == 'x64':
         raise ValueError('Android x64 is an internal test target, not a release artifact')
@@ -119,16 +140,10 @@ def package(platform, arch, version, appimage=False):
                     raise ValueError(f'Missing or empty bundled notice: {notice}')
             assert f"lib/{abi}/libapp.so" in archive.namelist()
             assert f"lib/{abi}/libflutter.so" in archive.namelist()
-        # Gradle must have signed the APK; verify it, do not silently ship debug.
-        sdk = Path(os.environ["ANDROID_HOME"])
-        apksigner = sorted((sdk / "build-tools").glob("*/apksigner"))[-1]
-        run(str(apksigner.parent / 'zipalign'), '-c', '-P', '4' if arch == 'armv7' else '16', '4', str(apk))
-        result = run(str(apksigner), "verify", "--verbose", "--print-certs", str(apk))
-        expected = (ROOT / "docs/android-signing-certificate.sha256").read_text().strip()
-        fingerprints = [line.rsplit(":", 1)[1].strip().lower() for line in result.splitlines()
-                        if "certificate SHA-256 digest:" in line]
-        assert fingerprints == [expected], "APK is not signed by the Modu release identity"
-        shutil.copy2(apk, OUT / f"{name}.apk")
+        package_signed_apk(apk, arch, name)
+        ink = ROOT / f"android-eink/build/outputs/apk/release/ModuInk-{abi}-release.apk"
+        verify_android_apk(ink, arch, eink=True)
+        package_signed_apk(ink, arch, f"Modu-EInk-{version}-android-{abi}", eink=True)
         # Licenses are bundled as Flutter assets; source/attribution links are
         # published in the release notes, not as separate installer-like ZIPs.
         return

@@ -25,7 +25,7 @@
     justify: true, hyphenate: true, textAlign: 'justify', selectionLocale: 'zh-CN'
   }
   params.set('style', JSON.stringify(style))
-  params.set('readingRules', JSON.stringify({convertChineseMode:'none'}))
+  params.set('readingRules', JSON.stringify({convertChineseMode:'none', epubTocMode:prefs.tocMode || 'auto'}))
   history.replaceState(null, '', '?' + params)
   var results = []
   window.inkSearch = async function (query) {
@@ -36,8 +36,17 @@
   function toc(items, target) {
     for (var item of items || []) {
       if (target.length >= 3000) break
-      if (item.href != null) target.push([String(item.label || '').slice(0,120), item.href])
+      var start = target.length
+      var row = ['　'.repeat(Math.min(4, (item.level || 1) - 1)) + String(item.label || '').slice(0,120), item.href]
+      if (item.href != null && item.href !== '') target.push(row)
+      else if (item.subitems && item.subitems.length && start < 2999) target.push(row)
+      else continue
       if (item.subitems) toc(item.subitems, target)
+      // A heading with no link opens its first navigable child.
+      if (row[1] == null || row[1] === '') {
+        if (target.length > start + 1) row[1] = target[start + 1][1]
+        else target.pop()
+      }
     }
     return target
   }

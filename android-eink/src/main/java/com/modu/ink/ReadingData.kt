@@ -9,6 +9,19 @@ import javax.net.ssl.HttpsURLConnection
 // source files or send a password to a redirected address.
 internal fun transferReadingData(folder: String, user: String, password: String,
                                  id: String, upload: JSONObject?): JSONObject? {
+    try {
+        return transferOnce(folder, user, password, id, upload)
+    } catch (e: java.io.IOException) {
+        // A failed PUT may already have reached the server. Only retry interrupted reads.
+        if (upload != null || e is javax.net.ssl.SSLException ||
+            (e !is java.net.SocketException && e !is java.net.SocketTimeoutException &&
+                e !is java.io.EOFException)) throw e
+        return transferOnce(folder, user, password, id, null)
+    }
+}
+
+private fun transferOnce(folder: String, user: String, password: String,
+                         id: String, upload: JSONObject?): JSONObject? {
     val base = URL(folder.trimEnd('/') + "/")
     require(base.protocol == "https" && base.userInfo == null && base.query == null &&
         base.ref == null && base.host.isNotEmpty()) { "请填写已有的 HTTPS WebDAV 目录" }
@@ -43,7 +56,10 @@ internal fun transferReadingData(folder: String, user: String, password: String,
                 require(buffer.length + n <= max)
                 buffer.append(chars,0,n)
             }
-            JSONObject(buffer.toString())
+            val text = buffer.toString().trim()
+            require(text.isNotEmpty()) { "下载的记录为空，请检查同步目录" }
+            require(!text.startsWith("<")) { "下载结果为网页，请检查 WebDAV 地址或登录状态" }
+            JSONObject(text)
         }
         require(data.getString("id") == id && data.getString("position").startsWith("epubcfi("))
         val marks = data.getJSONArray("marks")

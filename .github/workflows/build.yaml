@@ -561,6 +561,12 @@ jobs:
       # x64 is built only for the emulator regression, never packaged/uploaded.
       - name: Build ARMv7 and ARM64 APKs and internal x64 emulator fixture
         run: node scripts/build_android.mjs --target-platform android-arm,android-arm64,android-x64
+      - name: Build and lint the two standalone Android E-Ink APKs
+        env:
+          MODU_ANDROID_KEYSTORE: ${{ github.workspace }}/android/app/modu-release.jks
+          MODU_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MODU_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: android/gradlew -p android-eink lintDebug assembleRelease
       - name: Verify signatures and package
         run: |
           python3 scripts/release/package.py android arm64

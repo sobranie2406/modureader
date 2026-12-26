@@ -5,15 +5,19 @@ import vm from 'node:vm'
 
 const script = readFileSync(new URL('../android-eink/src/main/assets/ink.js', import.meta.url), 'utf8')
 
-function reader(ext, version = 70) {
+function reader(ext, version = 70, tocMode) {
   const events = [], scripts = []
   const ctx = {
     navigator: { userAgent: 'Chrome/' + version },
     location: { search: new URLSearchParams({
       url: JSON.stringify('/book/test.' + ext),
-      settings: JSON.stringify({ size: 20, spacing: 16, margin: 6, crop: true }),
+      settings: JSON.stringify({ size: 20, spacing: 16, margin: 6, crop: true, tocMode }),
     }).toString() },
-    history: { replaceState(_, __, url) { ctx.style = JSON.parse(new URLSearchParams(url).get('style')) } },
+    history: { replaceState(_, __, url) {
+      const params = new URLSearchParams(url)
+      ctx.style = JSON.parse(params.get('style'))
+      ctx.rules = JSON.parse(params.get('readingRules'))
+    } },
     URLSearchParams,
     document: { createElement: () => ({}), head: { appendChild: el => scripts.push(el) } },
     Ink: { post: value => events.push(JSON.parse(value)) },
@@ -66,4 +70,25 @@ test('Ink reports missing WebView support and preserves system speech session ID
   await ctx.inkSpeak(7, true)
   await ctx.inkSpeak(7, false)
   assert.deepEqual(events.map(e => e.data), [{id:7, text:'第一段'}, {id:7, text:'第二段'}])
+})
+
+test('Ink passes the per-book EPUB rule and resolves groups without empty destinations', async () => {
+  assert.equal(reader('epub').ctx.rules.epubTocMode, 'auto')
+  for (const mode of ['original', 'zh', 'en']) {
+    const { ctx, events } = reader('epub', 70, mode)
+    assert.equal(ctx.rules.epubTocMode, mode)
+    await ctx.flutter_inappwebview.callHandler('onSetToc', [
+      { label: 'Empty', href: '', subitems: [] },
+      { label: 'Volume I', href: '', subitems: [
+        { label: 'Part I', level: 2, subitems: [
+          { label: 'First', level: 3, href: 'one.xhtml#a' },
+          { label: 'Second', level: 3, href: 'one.xhtml#b' },
+        ] },
+      ] },
+    ])
+    assert.deepEqual(events[0].data, [
+      ['Volume I', 'one.xhtml#a'], ['　Part I', 'one.xhtml#a'],
+      ['　　First', 'one.xhtml#a'], ['　　Second', 'one.xhtml#b'],
+    ])
+  }
 })

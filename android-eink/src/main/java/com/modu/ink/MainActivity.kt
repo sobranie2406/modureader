@@ -311,6 +311,7 @@ class MainActivity : Activity() {
         root.addView(footer)
         setContentView(root)
         val settings = JSONObject()
+            .put("tocMode", prefs.getString("toc:$id", "auto"))
             .put("cover", prefs.getBoolean("covers",false) && !File(cacheDir,"$id.jpg").exists())
             .put("font", font.exists() && prefs.getBoolean("font", false))
             .put("vertical", prefs.getBoolean("vertical", false)).put("crop", prefs.getBoolean("crop", false))
@@ -348,7 +349,11 @@ class MainActivity : Activity() {
             "tap" -> {
                 val x = event.optDouble("data")
                 if (x in 0.4..0.6) menu()
-                else { stop(); js("inkTurn(${x > 0.6})") }
+                else if (x in 0.0..1.0) {
+                    val forward = (x > 0.6) != prefs.getBoolean("rtl:$id", false)
+                    stop()
+                    js("inkTurn($forward)")
+                }
             }
             "position" -> if (data != null) relocate(data)
         }
@@ -393,6 +398,24 @@ class MainActivity : Activity() {
         options(book!!.title, buildList {
             add("返回书架" to { home(0) })
             add("目录" to { links("目录", toc) })
+            if (book!!.file.extension == "epub") {
+                add("目录识别" to {
+                    val modes = mapOf("auto" to "自动识别", "original" to "仅用书内目录",
+                        "zh" to "按中文章节重建", "en" to "按英文章节重建")
+                    val current = prefs.getString("toc:$id", "auto")
+                    options("本书目录识别", modes.map { (mode, name) ->
+                        (if (mode == current) "✓ $name" else name) to {
+                            if (current != mode) {
+                                prefs.edit().putString("toc:$id", mode).apply()
+                                redraw()
+                            }
+                        }
+                    })
+                })
+            }
+            add("本书左侧点按翻下一页　" + state("rtl:$id") to {
+                prefs.edit().putBoolean("rtl:$id", !prefs.getBoolean("rtl:$id", false)).apply()
+            })
             add("书签与笔记" to { notes() })
             add("搜索正文" to { input("书内搜索") { if (it.isNotBlank()) js("inkSearch(${JSONObject.quote(it)})") } })
             add("排版" to { layout() })
@@ -427,7 +450,7 @@ class MainActivity : Activity() {
         prefs.edit().putString("marks:$id", items.toString()).apply()
         js("replaceReadingAnnotations($items)")
     }
-    private fun notes() {
+    private fun notes(filter: String = "") {
         val list = marks()
         val selected = selection
         fun save(cfi: String, note: String, type: String) {
@@ -437,6 +460,8 @@ class MainActivity : Activity() {
             saveMarks(list)
         }
         options("书签与笔记", buildList {
+            if (list.length() > 0) add("搜索书签与笔记" to { input("搜索本书书签与笔记", filter) { notes(it) } })
+            if (filter.isNotEmpty()) add("显示全部" to { notes() })
             add("添加书签" to { save(position.optString("cfi"), footer.text.toString(),"bookmark") })
             if (selected != null) {
                 val text = selected.optString("text").take(500)
@@ -449,7 +474,15 @@ class MainActivity : Activity() {
             }
             for (i in 0 until list.length()) {
                 val entry = list.getJSONObject(i)
-                add(entry.getString("note") to { options("书签与笔记", listOf(
+                val note = entry.getString("note")
+                if (!note.contains(filter, ignoreCase = true)) continue
+                add(note to { options("书签与笔记", listOf(
+                    "编辑备注" to { input("编辑备注", note) {
+                        if (it.isNotBlank()) {
+                            entry.put("note", it)
+                            saveMarks(list)
+                        }
+                    } },
                     "跳转" to { stop(); js("goToCfi(${JSONObject.quote(entry.getString("value"))})") },
                     "删除" to { list.remove(i); saveMarks(list) })) })
             }

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-def installer_names(tag, include_harmony=False, targets='all'):
+def installer_names(tag, include_harmony=False, targets='all', *, include_eink=True):
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?', tag):
         raise ValueError('Invalid version tag')
     version = tag[1:]
@@ -20,6 +20,9 @@ def installer_names(tag, include_harmony=False, targets='all'):
     if tuple(map(int, version.split('-')[0].split('.'))) >= (1, 3, 16):
         packages['android'] = {f'Modu-{version}-android-arm64-v8a.apk'}
     packages['android'].add(f'Modu-{version}-android-armeabi-v7a.apk')
+    if include_eink and tuple(map(int, version.split('-')[0].split('.'))) >= (1, 3, 17):
+        packages['android'].update(f'Modu-EInk-{version}-android-{abi}.apk'
+                                   for abi in ('armeabi-v7a', 'arm64-v8a'))
     packages['ios'] = {f'Modu-{version}-ios-arm64.ipa'}
     if include_harmony:
         packages['harmony'] = {f'Modu-{version}-harmony-arm64.hap'}

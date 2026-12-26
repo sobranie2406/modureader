@@ -65,15 +65,17 @@ def verify_android_elf(data, machine):
         raise ValueError('ELF has no LOAD segments')
 
 
-def verify_android_apk(apk, arch):
+def verify_android_apk(apk, arch, *, eink=False):
     abi, machine = ANDROID_ABIS[arch]
     with zipfile.ZipFile(apk) as archive:
         if archive.testzip() is not None:
             raise ValueError('Corrupt APK')
         verify_onnx_jni(archive)
         libraries = [n for n in archive.namelist() if n.startswith('lib/') and n.endswith('.so')]
-        for required in ('libapp.so', 'libflutter.so', 'libtokenizers_ffi.so',
-                         'libonnxruntime.so', 'libonnxruntime4j_jni.so'):
+        libraries_needed = ['libonnxruntime.so', 'libonnxruntime4j_jni.so']
+        if not eink:
+            libraries_needed.extend(['libapp.so', 'libflutter.so', 'libtokenizers_ffi.so'])
+        for required in libraries_needed:
             if f'lib/{abi}/{required}' not in libraries:
                 raise ValueError(f'Missing Android native library: {required}')
         for name in libraries:

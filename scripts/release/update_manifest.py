@@ -17,7 +17,7 @@ def create_manifest(release):
             or release.get("prerelease") is not False):
         raise ValueError("Expected a stable published Modu release")
     version = tag[1:]
-    names = installer_names(tag)
+    names = installer_names(tag, include_eink=False)
     appimage = f"Modu-{version}-linux-x64.AppImage"
     names.remove(appimage)  # Optional for historical releases.
     if tuple(map(int, version.split("."))) < (1, 3, 14):

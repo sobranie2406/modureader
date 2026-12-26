@@ -19,7 +19,7 @@ The command groups tests by runtime and runs those groups concurrently. Each com
 1. Validate the requested targets and release version before compiling. Stable releases need the complete installer set.
 2. Generate Dart, localization and reader JavaScript once for the checked-out revision. Standard builds and two Flutter test workers download that run's exact artifact with digest verification. Each host resolves its own Flutter plugins and checks the lockfile. Never pass a package cache, signing key or native output through the shared artifact. HarmonyOS generates sources separately with Flutter OH.
 3. The two Flutter workers take alternating paths from one sorted file list. Analysis, native lifecycle checks, Python discovery and JavaScript regression tests each run once. The platform builds, model verification and community checks can run alongside the test workers.
-4. Require the applicable quality, installation, architecture and signing checks before publishing. Test the packaged AppImage on Ubuntu 24.04, Ubuntu 26.04 and Arch. Keep the public release to eleven installers with matching bilingual notes.
+4. Require the applicable quality, installation, architecture and signing checks before publishing. Test the packaged AppImage on Ubuntu 24.04, Ubuntu 26.04 and Arch. Keep the public release to thirteen installers including both standalone E-Ink ABIs with matching bilingual notes.
 
 ## Release timing and optimization
 
