@@ -46,6 +46,9 @@ class AiChatHistoryEntry {
     this.readingRequest,
     this.skillLabels = const {},
     this.historyKey,
+    this.replyVersions = const {},
+    this.selectedReplyVersion = const {},
+    this.usageRecordIds = const {},
   });
 
   final String id;
@@ -62,6 +65,17 @@ class AiChatHistoryEntry {
   /// Human-message index to skill name; display metadata, not model context.
   final Map<int, String> skillLabels;
   final String? historyKey;
+
+  /// Assistant-message index to its selectable regenerated replies. Only
+  /// replies that were regenerated at least once have more than one entry;
+  /// the message at that index always holds the selected version.
+  final Map<int, List<AiReplyVersion>> replyVersions;
+
+  /// Assistant-message index to the selected index inside [replyVersions].
+  final Map<int, int> selectedReplyVersion;
+
+  /// Assistant-message index to the local AI usage record of that reply.
+  final Map<int, String> usageRecordIds;
 
   String get effectiveHistoryKey {
     if (historyKey != null) return historyKey!;
@@ -95,6 +109,9 @@ class AiChatHistoryEntry {
     Object? readingRequest = _unchanged,
     Map<int, String>? skillLabels,
     String? historyKey,
+    Map<int, List<AiReplyVersion>>? replyVersions,
+    Map<int, int>? selectedReplyVersion,
+    Map<int, String>? usageRecordIds,
   }) {
     return AiChatHistoryEntry(
       id: id,
@@ -106,6 +123,10 @@ class AiChatHistoryEntry {
       messages: messages ?? this.messages,
       skillLabels: skillLabels ?? this.skillLabels,
       historyKey: historyKey ?? this.historyKey,
+      replyVersions: replyVersions ?? this.replyVersions,
+      selectedReplyVersion:
+          selectedReplyVersion ?? this.selectedReplyVersion,
+      usageRecordIds: usageRecordIds ?? this.usageRecordIds,
       completed: completed ?? this.completed,
       homePromptId: identical(homePromptId, _unchanged)
           ? this.homePromptId
@@ -132,6 +153,23 @@ class AiChatHistoryEntry {
             skillLabels.map((index, label) => MapEntry('$index', label)),
       if (homePromptId != null) 'homePromptId': homePromptId,
       if (readingRequest != null) 'readingRequest': readingRequest!.toJson(),
+      if (replyVersions.isNotEmpty)
+        'replyVersions': {
+          for (final entry in replyVersions.entries)
+            '${entry.key}': entry.value
+                .map((version) => version.toJson())
+                .toList(growable: false),
+        },
+      if (selectedReplyVersion.isNotEmpty)
+        'selectedReplyVersion': {
+          for (final entry in selectedReplyVersion.entries)
+            '${entry.key}': entry.value,
+        },
+      if (usageRecordIds.isNotEmpty)
+        'usageRecordIds': {
+          for (final entry in usageRecordIds.entries)
+            '${entry.key}': entry.value,
+        },
     };
   }
 
@@ -158,6 +196,60 @@ class AiChatHistoryEntry {
       }
     } catch (_) {
       // Keep readable conversation text, but disallow unsafe legacy replay.
+    }
+    final replyVersions = <int, List<AiReplyVersion>>{};
+    if (json['replyVersions'] is Map) {
+      for (final entry in (json['replyVersions'] as Map).entries) {
+        final index = int.tryParse(entry.key.toString());
+        if (index == null ||
+            index < 0 ||
+            index >= messages.length ||
+            messages[index] is! AIChatMessage ||
+            entry.value is! List) {
+          continue;
+        }
+        final versions = <AiReplyVersion>[];
+        for (final item in entry.value as List) {
+          if (item is! Map) continue;
+          try {
+            versions.add(AiReplyVersion.fromJson(
+                Map<String, dynamic>.from(item)));
+          } catch (_) {
+            // Skip only the damaged version; the other replies stay usable.
+          }
+        }
+        if (versions.isNotEmpty) replyVersions[index] = versions;
+      }
+    }
+    final selectedReplyVersion = <int, int>{};
+    if (json['selectedReplyVersion'] is Map) {
+      for (final entry in (json['selectedReplyVersion'] as Map).entries) {
+        final index = int.tryParse(entry.key.toString());
+        final versions = index == null ? null : replyVersions[index];
+        if (index == null || versions == null) continue;
+        final raw = entry.value;
+        final selected =
+            raw is num ? raw.toInt() : int.tryParse(raw.toString());
+        if (selected != null && selected >= 0 && selected < versions.length) {
+          selectedReplyVersion[index] = selected;
+        }
+      }
+    }
+    final usageRecordIds = <int, String>{};
+    if (json['usageRecordIds'] is Map) {
+      for (final entry in (json['usageRecordIds'] as Map).entries) {
+        final index = int.tryParse(entry.key.toString());
+        final value = entry.value;
+        if (index == null ||
+            index < 0 ||
+            index >= messages.length ||
+            messages[index] is! AIChatMessage) {
+          continue;
+        }
+        if (value is String && value.isNotEmpty) {
+          usageRecordIds[index] = value;
+        }
+      }
     }
     return AiChatHistoryEntry(
       id: json['id']?.toString() ?? '',
@@ -187,8 +279,52 @@ class AiChatHistoryEntry {
       historyKey:
           json['historyKey'] is String ? json['historyKey'] as String : null,
       readingRequest: readingRequest,
+      replyVersions: replyVersions,
+      selectedReplyVersion: selectedReplyVersion,
+      usageRecordIds: usageRecordIds,
     );
   }
+}
+
+/// One saved assistant reply. Regenerating keeps earlier replies as
+/// selectable versions instead of overwriting them.
+class AiReplyVersion {
+  const AiReplyVersion({
+    required this.content,
+    this.usageRecordId,
+    this.model = '',
+    this.serviceId = '',
+    this.createdAt = 0,
+    this.completed = true,
+  });
+
+  final String content;
+  final String? usageRecordId;
+  final String model;
+  final String serviceId;
+  final int createdAt;
+  final bool completed;
+
+  Map<String, dynamic> toJson() => {
+        'content': content,
+        if (usageRecordId != null) 'usageRecordId': usageRecordId,
+        if (model.isNotEmpty) 'model': model,
+        if (serviceId.isNotEmpty) 'serviceId': serviceId,
+        if (createdAt > 0) 'createdAt': createdAt,
+        'completed': completed,
+      };
+
+  factory AiReplyVersion.fromJson(Map<String, dynamic> json) =>
+      AiReplyVersion(
+        content: json['content']?.toString() ?? '',
+        usageRecordId: json['usageRecordId']?.toString(),
+        model: json['model']?.toString() ?? '',
+        serviceId: json['serviceId']?.toString() ?? '',
+        createdAt: json['createdAt'] is int
+            ? json['createdAt'] as int
+            : int.tryParse('${json['createdAt']}') ?? 0,
+        completed: json['completed'] != false,
+      );
 }
 
 String _inferLegacyScope(List<ChatMessage> messages) {

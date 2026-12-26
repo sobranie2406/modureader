@@ -64,6 +64,7 @@ Stream<String> aiGenerateStream(
   CancelableLangchainRunner? requestRunner,
   AiCallPurpose purpose = AiCallPurpose.chat,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
 }) {
   if (useAgent) {
     assert(ref != null, 'ref must be provided when useAgent is true');
@@ -88,7 +89,8 @@ Stream<String> aiGenerateStream(
               allowedToolIds: allowedToolIds,
               registry: registry,
               purpose: purpose,
-              usageStore: usageStore)
+              usageStore: usageStore,
+              onUsageRecord: onUsageRecord)
           .listen(controller.add, onError: controller.addError, onDone: () {
         // StreamController invokes onCancel even for a normally closed stream.
         // Do not invalidate pending coalesced text or the final history write.
@@ -116,6 +118,7 @@ Stream<String> _generateStream({
   required LangchainAiRegistry registry,
   required AiCallPurpose purpose,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
 }) async* {
   AnxLog.info('aiGenerateStream called identifier: $identifier');
   final budgetStore = usageStore ?? AiUsageStore.instance;
@@ -184,6 +187,7 @@ Stream<String> _generateStream({
           pricingRuleId: providerOverride.pricingRuleId,
         ),
         usageStore: usageStore,
+        onUsageRecord: onUsageRecord,
       );
     } catch (error, stack) {
       final mapped = _mapError(error);
@@ -251,6 +255,7 @@ Stream<String> _generateStream({
                 pricingRuleId: provider.pricingRuleId,
               ),
               usageStore: usageStore,
+              onUsageRecord: onUsageRecord,
               onFinished: (value) => successful = value,
             );
 
@@ -342,6 +347,7 @@ Stream<String> _generateStream({
                 pricingRuleId: provider.pricingRuleId,
               ),
               usageStore: usageStore,
+              onUsageRecord: onUsageRecord,
               onFinished: (value) => successful = value,
             );
 
@@ -423,6 +429,7 @@ Stream<String> _generateStream({
       pricing: null,
     ),
     usageStore: usageStore,
+    onUsageRecord: onUsageRecord,
   );
 }
 
@@ -465,6 +472,7 @@ Stream<String> _executeStream({
   required bool useAgent,
   required _AiCallContext callContext,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
   void Function(bool successful)? onFinished,
 }) async* {
   var successful = false;
@@ -602,6 +610,11 @@ Stream<String> _executeStream({
         await (usageStore ?? AiUsageStore.instance).add(record);
       } catch (error) {
         AnxLog.warning('Failed to persist AI usage record: $error');
+      }
+      try {
+        onUsageRecord?.call(record);
+      } catch (error) {
+        AnxLog.warning('Failed to deliver AI usage record: $error');
       }
       _maybeNotifyBudget(usageStore ?? AiUsageStore.instance);
     }

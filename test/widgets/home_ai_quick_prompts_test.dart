@@ -382,4 +382,83 @@ void main() {
         'Chapter Summary');
     expect(skillMessageLabel('请解释本章总结为什么会失败'), isNull);
   });
+
+  testWidgets('skill shortcuts animate open and closed', (tester) async {
+    await mount(tester, const Size(1100, 760));
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('ai-skill-prompts-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    var factors = tester
+        .widgetList<SizeTransition>(find.byType(SizeTransition))
+        .map((transition) => transition.sizeFactor.value)
+        .toList();
+    expect(factors.any((value) => value > 0 && value < 1), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ai-skill-prompts-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    factors = tester
+        .widgetList<SizeTransition>(find.byType(SizeTransition))
+        .map((transition) => transition.sizeFactor.value)
+        .toList();
+    expect(factors.any((value) => value > 0 && value < 1), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reader skill panel animates while the composer stays fixed',
+      (tester) async {
+    await mount(tester, const Size(390, 800), chips: [
+      for (final skill in readAnySkills)
+        AiQuickPromptChip(
+            icon: Icons.auto_awesome,
+            label: skill.name,
+            prompt: skill.defaultPrompt,
+            skillId: skill.id),
+    ]);
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    final inputRect = tester.getRect(find.byType(TextField));
+    final openHeight =
+        tester.getSize(find.byKey(const ValueKey('ai-skill-picker'))).height;
+
+    await tester.tap(find.byKey(const ValueKey('ai-skill-prompts-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    final closingFactors = tester
+        .widgetList<SizeTransition>(find.byType(SizeTransition))
+        .map((transition) => transition.sizeFactor.value)
+        .toList();
+    expect(closingFactors.any((value) => value > 0 && value < 1), isTrue);
+    expect(tester.getRect(find.byType(TextField)), inputRect);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsNothing);
+    expect(tester.getRect(find.byType(TextField)), inputRect);
+
+    await tester.tap(find.byKey(const ValueKey('ai-skill-prompts-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    final midHeight = find
+        .byType(SizeTransition)
+        .evaluate()
+        .map((element) => (element.renderObject! as RenderBox).size.height)
+        .fold<double>(0, (largest, height) =>
+            height > largest ? height : largest);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-skill-picker')), findsOneWidget);
+    expect(
+        tester.getSize(find.byKey(const ValueKey('ai-skill-picker'))).height,
+        closeTo(openHeight, 0.5));
+    expect(midHeight, greaterThan(0));
+    expect(midHeight, lessThan(openHeight));
+    expect(tester.takeException(), isNull);
+  });
 }

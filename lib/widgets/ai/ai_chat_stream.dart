@@ -19,6 +19,7 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
 import 'package:modu_reader/widgets/ai/ai_budget_progress_bar.dart';
+import 'package:modu_reader/widgets/ai/ai_reply_usage_popover.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
@@ -1170,6 +1171,50 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     AnxToast.show(L10n.of(context).notesPageCopied);
   }
 
+  void _selectReplyVersion(int index, int version) {
+    if (_isStreaming) return;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    unawaited(notifier.selectReplyVersion(index, version));
+    if (_messageStream != null) {
+      setState(() => _messageStream = null);
+    }
+  }
+
+  Widget _buildReplyVersionSwitcher(
+      int index, List<AiReplyVersion> versions, int selected) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final canSwitch = !_isStreaming && versions.length > 1;
+    final current = selected.clamp(0, versions.length - 1);
+    return Row(
+      key: ValueKey('ai-reply-version-switcher-$index'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _VersionArrowButton(
+          key: ValueKey('ai-reply-version-prev-$index'),
+          icon: Icons.chevron_left,
+          tooltip: ModuStrings.text(context, '上一版本', 'Previous version'),
+          onPressed: canSwitch && current > 0
+              ? () => _selectReplyVersion(index, current - 1)
+              : null,
+        ),
+        Text(
+          '${current + 1} / ${versions.length}',
+          key: ValueKey('ai-reply-version-label-$index'),
+          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+        ),
+        _VersionArrowButton(
+          key: ValueKey('ai-reply-version-next-$index'),
+          icon: Icons.chevron_right,
+          tooltip: ModuStrings.text(context, '下一版本', 'Next version'),
+          onPressed: canSwitch && current < versions.length - 1
+              ? () => _selectReplyVersion(index, current + 1)
+              : null,
+        ),
+      ],
+    );
+  }
+
   void _cancelStreaming() {
     if (!_isStreaming) return;
     _scrollController.stopFollowing();
@@ -1179,9 +1224,14 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     _messageSubscription = null;
     _messageController?.close();
     _messageController = null;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    final restoringRegeneration = notifier.isRegenerating;
+    unawaited(notifier.restoreAfterCancelledRegenerate());
     setState(() {
       _isStreaming = false;
-      // Retain the closed stream's last snapshot and its current viewport.
+      // A cancelled regeneration returns to the previously selected reply.
+      // Otherwise retain the closed stream's last snapshot and its viewport.
+      if (restoringRegeneration) _messageStream = null;
     });
   }
 
@@ -1669,18 +1719,99 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                                           ),
                                   if (!compact &&
                                       widget.showSkillControls &&
-                                      _showSkillPrompts &&
                                       !_isReaderSkills)
-                                    _buildSkillPicker(context),
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        ignoring: !_showSkillPrompts,
+                                        child: Align(
+                                          alignment: Alignment.topCenter,
+                                          child: AnimatedSwitcher(
+                                            duration: AppMotion.duration(
+                                                const Duration(
+                                                    milliseconds: 220)),
+                                            reverseDuration: AppMotion.duration(
+                                                const Duration(
+                                                    milliseconds: 180)),
+                                            switchInCurve: Curves.easeOutCubic,
+                                            switchOutCurve: Curves.easeInCubic,
+                                            layoutBuilder: (currentChild,
+                                                    previousChildren) =>
+                                                Stack(
+                                              alignment: Alignment.topCenter,
+                                              children: [
+                                                ...previousChildren,
+                                                if (currentChild != null)
+                                                  currentChild,
+                                              ],
+                                            ),
+                                            transitionBuilder:
+                                                (child, animation) =>
+                                                    FadeTransition(
+                                              opacity: animation,
+                                              child: SizeTransition(
+                                                sizeFactor: animation,
+                                                alignment: Alignment.topCenter,
+                                                child: child,
+                                              ),
+                                            ),
+                                            child: _showSkillPrompts
+                                                ? KeyedSubtree(
+                                                    key: const ValueKey(
+                                                        'ai-skill-picker-open'),
+                                                    child: SizedBox(
+                                                      width: double.infinity,
+                                                      child: _buildSkillPicker(
+                                                          context),
+                                                    ),
+                                                  )
+                                                : const SizedBox.shrink(
+                                                    key: ValueKey(
+                                                        'ai-skill-picker-closed')),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ])),
                                 if (!compact &&
                                     widget.showSkillControls &&
-                                    _isReaderSkills &&
-                                    _showSkillPrompts)
-                                  SizedBox(
-                                    height: (constraints.maxHeight * 0.4)
-                                        .clamp(0.0, 280.0),
-                                    child: _buildSkillPicker(context),
+                                    _isReaderSkills)
+                                  AnimatedSwitcher(
+                                    duration: AppMotion.duration(
+                                        const Duration(milliseconds: 240)),
+                                    reverseDuration: AppMotion.duration(
+                                        const Duration(milliseconds: 200)),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    layoutBuilder: (currentChild,
+                                            previousChildren) =>
+                                        Stack(
+                                      alignment: Alignment.bottomCenter,
+                                      children: [
+                                        ...previousChildren,
+                                        if (currentChild != null) currentChild,
+                                      ],
+                                    ),
+                                    transitionBuilder: (child, animation) =>
+                                        SizeTransition(
+                                      sizeFactor: animation,
+                                      alignment: Alignment.bottomCenter,
+                                      child: FadeTransition(
+                                        opacity: animation,
+                                        child: child,
+                                      ),
+                                    ),
+                                    child: _showSkillPrompts
+                                        ? SizedBox(
+                                            key: const ValueKey(
+                                                'ai-skill-picker-open'),
+                                            height:
+                                                (constraints.maxHeight * 0.4)
+                                                    .clamp(0.0, 280.0),
+                                            child: _buildSkillPicker(context),
+                                          )
+                                        : const SizedBox.shrink(
+                                            key: ValueKey(
+                                                'ai-skill-picker-closed')),
                                   ),
                               ],
                             )),
@@ -1763,6 +1894,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
         break;
       }
     }
+    final chatNotifier = ref.read(aiChatProvider(_scope).notifier);
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _scrollController.handleMetricsNotification,
       child: NotificationListener<ScrollNotification>(
@@ -1780,6 +1912,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
             final isStreaming = _isStreaming && index == messages.length - 1;
             return _buildMessageItem(message, index, isStreaming,
                 skillLabel: labels[index],
+                usageRecordId: chatNotifier.usageRecordIdAt(index),
+                replyVersions: chatNotifier.replyVersionsAt(index),
+                selectedReplyVersion:
+                    chatNotifier.selectedReplyVersionAt(index),
                 replyStartKey:
                     index == latestReplyIndex ? _replyStartKey : null);
           },
@@ -1793,6 +1929,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     int index,
     bool isStreaming, {
     String? skillLabel,
+    String? usageRecordId,
+    List<AiReplyVersion> replyVersions = const [],
+    int selectedReplyVersion = 0,
     GlobalKey? replyStartKey,
   }) {
     final isUser = message is HumanChatMessage;
@@ -1874,6 +2013,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                   if (!isUser)
                     Wrap(
                       alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (canSearchOnline)
                           TextButton(
@@ -1895,15 +2035,24 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                           ),
                         if (identical(message, lastAssistantMessage))
                           TextButton(
+                            key: const ValueKey('ai-regenerate-message'),
                             onPressed: _regenerateLastMessage,
                             child: Text(L10n.of(context).aiRegenerate),
                           ),
+                        if (replyVersions.length > 1)
+                          _buildReplyVersionSwitcher(
+                              index, replyVersions, selectedReplyVersion),
                         TextButton(
+                          key: const ValueKey('ai-copy-message'),
                           onPressed:
                               isStreaming || parsed.copyableAnswer.isEmpty
                                   ? null
                                   : () => _copyMessageContent(content),
                           child: Text(L10n.of(context).commonCopy),
+                        ),
+                        AiReplyUsageButton(
+                          recordId: usageRecordId,
+                          enabled: !isStreaming,
                         ),
                       ],
                     ),
@@ -2080,6 +2229,32 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     }
 
     return _CollapsibleText(text: text, fontSize: _fontSize);
+  }
+}
+
+class _VersionArrowButton extends StatelessWidget {
+  const _VersionArrowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 18),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+    );
   }
 }
 
