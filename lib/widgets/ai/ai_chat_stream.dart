@@ -17,6 +17,7 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/hint_key.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
+import 'package:modu_reader/enums/ai_reasoning_effort.dart';
 import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
 import 'package:modu_reader/widgets/ai/ai_budget_progress_bar.dart';
@@ -494,6 +495,82 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
       return;
     }
     ref.read(aiProvidersProvider.notifier).setSelectedProvider(providerId);
+  }
+
+  String _effortLabel(BuildContext context, AiReasoningEffort effort) {
+    return switch (effort) {
+      AiReasoningEffort.auto => ModuStrings.text(context, '自动', 'Auto'),
+      AiReasoningEffort.none => ModuStrings.text(context, '关闭', 'Off'),
+      AiReasoningEffort.low => ModuStrings.text(context, '低', 'Low'),
+      AiReasoningEffort.medium => ModuStrings.text(context, '中', 'Medium'),
+      AiReasoningEffort.high => ModuStrings.text(context, '高', 'High'),
+    };
+  }
+
+  Widget _buildEffortButton(AiProvider provider) {
+    final theme = Theme.of(context);
+    final level = _effortLabel(context, provider.reasoningEffort);
+    final isAuto = provider.reasoningEffort == AiReasoningEffort.auto;
+    return Builder(
+      builder: (buttonContext) => IconButton(
+        key: const ValueKey('ai-model-effort-menu'),
+        tooltip: ModuStrings.format(
+          context,
+          '思考强度：{level}',
+          'Reasoning effort: {level}',
+          values: {'level': level},
+        ),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        visualDensity: VisualDensity.compact,
+        iconSize: 16,
+        onPressed: _isStreaming
+            ? null
+            : () => _showEffortMenu(buttonContext, provider),
+        icon: Icon(
+          isAuto ? Icons.psychology_alt_outlined : Icons.psychology_alt,
+          size: 16,
+          color: isAuto
+              ? theme.colorScheme.onSurfaceVariant
+              : theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEffortMenu(
+      BuildContext buttonContext, AiProvider provider) async {
+    final renderBox = buttonContext.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+    final selected = await showMenu<AiReasoningEffort>(
+      context: buttonContext,
+      popUpAnimationStyle: AppMotion.style,
+      position: RelativeRect.fromLTRB(
+        offset.dx,
+        offset.dy + size.height,
+        offset.dx + size.width,
+        offset.dy + size.height + 1,
+      ),
+      items: [
+        for (final effort in AiReasoningEffort.values)
+          PopupMenuItem<AiReasoningEffort>(
+            value: effort,
+            child: Row(
+              children: [
+                Expanded(child: Text(_effortLabel(buttonContext, effort))),
+                if (effort == provider.reasoningEffort)
+                  const Icon(Icons.check, size: 16),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (selected == null || selected == provider.reasoningEffort) return;
+    ref
+        .read(aiProvidersProvider.notifier)
+        .updateProvider(provider.copyWith(reasoningEffort: selected));
   }
 
   AiProvider? _providerById(List<AiProvider> providers, String id) {
@@ -1537,7 +1614,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                           children: [
                             Flexible(child: aiService),
                             if (currentProvider != null)
+                              _buildEffortButton(currentProvider),
+                            if (currentProvider != null)
                               IconButton(
+                                key: const ValueKey('ai-model-picker-button'),
                                 icon: const Icon(Icons.tune, size: 16),
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
@@ -1547,14 +1627,24 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                                     context: context,
                                     provider: currentProvider,
                                     currentModel: currentProvider.model,
+                                    currentEffort:
+                                        currentProvider.reasoningEffort,
                                   );
-                                  if (selected != null &&
-                                      selected != currentProvider.model) {
+                                  if (selected == null) return;
+                                  final model = selected.model.isEmpty
+                                      ? currentProvider.model
+                                      : selected.model;
+                                  if (model != currentProvider.model ||
+                                      selected.reasoningEffort !=
+                                          currentProvider.reasoningEffort) {
                                     ref
                                         .read(aiProvidersProvider.notifier)
                                         .updateProvider(
                                           currentProvider.copyWith(
-                                              model: selected),
+                                            model: model,
+                                            reasoningEffort:
+                                                selected.reasoningEffort,
+                                          ),
                                         );
                                   }
                                 },

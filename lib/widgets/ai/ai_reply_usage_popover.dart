@@ -101,10 +101,15 @@ class AiReplyUsageButton extends StatelessWidget {
                 constraints: BoxConstraints(maxHeight: available),
                 child: SingleChildScrollView(
                   child: Material(
-                    color: theme.colorScheme.surface,
+                    color: theme.colorScheme.surfaceContainerHigh,
                     elevation: 8,
-                    shadowColor: Colors.black38,
-                    borderRadius: BorderRadius.circular(14),
+                    shadowColor: Colors.black.withValues(alpha: 0.45),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                          color: theme.colorScheme.outlineVariant
+                              .withValues(alpha: 0.9)),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: AiReplyUsageCard(recordId: recordId, store: store),
                   ),
@@ -132,9 +137,14 @@ class AiReplyUsageButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: screen.height * 0.78),
             child: Material(
-              color: theme.colorScheme.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
+              color: theme.colorScheme.surfaceContainerHigh,
+              shape: RoundedRectangleBorder(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+                side: BorderSide(
+                    color: theme.colorScheme.outlineVariant
+                        .withValues(alpha: 0.9)),
+              ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -285,28 +295,38 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
               children: [
                 Icon(Icons.storage_outlined, size: 18, color: scheme.onSurface),
                 const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    ModuStrings.text(context, '本轮消耗额度', 'This reply cost'),
-                    style: titleStyle,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          ModuStrings.text(
+                              context, '本轮消耗额度', 'This reply cost'),
+                          style: titleStyle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            badge,
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: muted),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                if (badge != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      badge,
-                      style: theme.textTheme.labelSmall?.copyWith(color: muted),
-                    ),
-                  ),
-                ],
-                const Spacer(),
+                const SizedBox(width: 10),
                 Text(
                   cost == null
                       ? ModuStrings.text(context, '未定价', 'Unpriced')
@@ -440,8 +460,7 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest
-              .withValues(alpha: 0.45),
+          color: theme.colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(

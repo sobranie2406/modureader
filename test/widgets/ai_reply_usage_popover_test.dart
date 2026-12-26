@@ -335,4 +335,32 @@ void main() {
     expect(rect.bottom, lessThanOrEqualTo(700));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the panel stands out from the page and its title stays on one line',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = _record();
+    await store.add(record);
+    await tester.pumpWidget(
+        _app(AiReplyUsageButton(recordId: record.id, store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-reply-usage-button')));
+    await tester.pumpAndSettle();
+    final panel = find
+        .ancestor(
+            of: find.byType(AiReplyUsageCard), matching: find.byType(Material))
+        .first;
+    final material = tester.widget<Material>(panel);
+    final theme = Theme.of(tester.element(panel));
+    expect(material.color, theme.colorScheme.surfaceContainerHigh);
+    expect(material.color, isNot(theme.colorScheme.surface));
+    expect(material.shape, isA<RoundedRectangleBorder>());
+    final shape = material.shape! as RoundedRectangleBorder;
+    expect(shape.side.style, BorderStyle.solid);
+    final title = tester.widget<Text>(find.text('本轮消耗额度'));
+    expect(title.maxLines, 1);
+    expect(tester.takeException(), isNull);
+  });
 }
