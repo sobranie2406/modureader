@@ -65,6 +65,9 @@ void main() {
         error: const HttpException('private data'));
     final diagnostic = syncFailureDiagnostic(e);
     expect(diagnostic, contains('HttpException'));
+    expect(diagnostic, contains('httpMethod=GET'));
+    e.requestOptions.method = 'PRIVATE';
+    expect(syncFailureDiagnostic(e), isNot(contains('PRIVATE')));
     expect(diagnostic, isNot(contains('private')));
     expect(diagnostic, isNot(contains('HTTP null')));
     expect(

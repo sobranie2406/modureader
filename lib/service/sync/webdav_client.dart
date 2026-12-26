@@ -132,6 +132,16 @@ class WebdavClient extends SyncClientBase {
           _basicAuthProbeAt = DateTime.now();
         }
       }
+      // Some servers allow OPTIONS only on collections. Skip only the
+      // dependency's optional file probe, never the actual transfer or ping.
+      final request = response.requestOptions;
+      if (status == 405 &&
+          request.method == 'OPTIONS' &&
+          request.extra['moduExplicitProbe'] != true &&
+          request.uri.path.contains('/${SyncPaths.recordLog}/')) {
+        handler.resolve(Response(requestOptions: request, statusCode: 200));
+        return;
+      }
       if (status != null && status >= 300 && status < 400) {
         handler.reject(DioException(
             requestOptions: response.requestOptions,

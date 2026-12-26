@@ -159,6 +159,10 @@ class DetailedRuntimeLog {
             caseSensitive: false)
         .firstMatch(source);
     if (http != null) details['httpStatus'] = int.parse(http.group(1)!);
+    final method =
+        RegExp(r'\bhttpMethod=(OPTIONS|PROPFIND|MKCOL|HEAD|PUT|GET|DELETE)\b')
+            .firstMatch(source);
+    if (method != null) details['httpMethod'] = method.group(1)!;
     final code =
         RegExp(r'\b(?:code|errno)[ :=]+(-?[0-9]{1,10})\b').firstMatch(source);
     if (code != null) details['errorCode'] = int.parse(code.group(1)!);

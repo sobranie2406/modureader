@@ -62,7 +62,7 @@ void main() {
   });
   tearDown(() => server.close(force: true));
 
-  for (final code in [200, 403, 503]) {
+  for (final code in [200, 403, 405, 503]) {
     test('connection probe preserves root and error status ($code)', () async {
       optionsStatus = code;
       if (code == 200) {

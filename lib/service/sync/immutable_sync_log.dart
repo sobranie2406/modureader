@@ -325,9 +325,28 @@ class ImmutableSyncLog {
     // Plain PUT is allowed ONLY for this content-addressed, immutable object,
     // never database8.db. Retrying the same name can only resend the same bytes.
     beforeWrite?.call();
-    await client.uploadFile(source.path, target);
+    DioException? refused;
+    try {
+      await client.uploadFile(source.path, target);
+    } on DioException catch (e) {
+      // A previous PUT may have succeeded before its reply was lost. Some
+      // WebDAV servers refuse overwrites. Only the read-back can confirm it.
+      if (client.protocolName != 'WebDAV' ||
+          e.requestOptions.method != 'PUT' ||
+          e.response?.statusCode != 405) {
+        rethrow;
+      }
+      refused = e;
+    }
     final verify = File('${staging.path}/verify-log.db');
-    await client.downloadFile(target, verify.path);
+    try {
+      await client.downloadFile(target, verify.path);
+    } on DioException catch (e) {
+      if (refused != null && e.response?.statusCode == 404) {
+        Error.throwWithStackTrace(refused, refused.stackTrace);
+      }
+      rethrow;
+    }
     if (await verify.length() != await source.length() ||
         (await sha256.bind(verify.openRead()).first).toString() != digest) {
       throw const FormatException('同步记录上传校验失败，未确认同步成功');

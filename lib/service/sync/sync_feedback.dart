@@ -56,7 +56,18 @@ String syncFailureDiagnostic(Object error) {
   }
   if (error is DioException) {
     final status = error.response?.statusCode;
+    final method = error.requestOptions.method;
+    const known = {
+      'OPTIONS',
+      'PROPFIND',
+      'MKCOL',
+      'HEAD',
+      'PUT',
+      'GET',
+      'DELETE'
+    };
     return 'DioException, type=${error.type.name}, '
+        '${known.contains(method) ? 'httpMethod=$method, ' : ''}'
         '${status == null ? 'cause=${error.error.runtimeType}' : 'HTTP $status'}';
   }
   if (error is BookFileIntegrityException) {

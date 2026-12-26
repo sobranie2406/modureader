@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:modu_reader/service/sync/immutable_sync_log.dart';
 import 'package:modu_reader/service/sync/webdav_client.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
@@ -55,7 +56,8 @@ void main() {
       }
       switch (request.method) {
         case 'OPTIONS':
-          response.statusCode = 200;
+          response.statusCode =
+              mode == 'file-options' && path.endsWith('.db') ? 405 : 200;
         case 'MKCOL':
           response.statusCode = directories.add(path) ? 201 : 405;
           final parts = path.split('/');
@@ -63,6 +65,10 @@ void main() {
             directories.add(parts.take(i).join('/'));
           }
         case 'PUT':
+          if (mode == 'no-put') {
+            response.statusCode = 405;
+            break;
+          }
           final stale = request.headers.value('if-match');
           final duplicate = request.headers.value('if-none-match') == '*' &&
               files.containsKey(path);
@@ -139,6 +145,44 @@ void main() {
     });
   });
   tearDown(() => server.close(force: true));
+
+  test('file OPTIONS 405 still requires a real PUT and verified GET', () async {
+    final temp = await Directory.systemTemp.createTemp('modu-options-');
+    addTearDown(() => temp.delete(recursive: true));
+    final log = ImmutableSyncLog(client, temp, temp, durableDirectory: temp);
+    mode = 'file-options';
+    await client.ping();
+    final digest = await log.publish([]);
+    final path = '/library/modu/record-log-v1/${digest[0]}/$digest.db';
+    expect(
+        calls, containsAllInOrder(['OPTIONS $path', 'PUT $path', 'GET $path']));
+    expect(await log.readPendingFiles(), isEmpty);
+  });
+
+  test('PUT 405 only acknowledges a byte-identical remote journal batch',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('modu-pending-');
+    addTearDown(() => temp.delete(recursive: true));
+    final log = ImmutableSyncLog(client, temp, temp, durableDirectory: temp);
+    mode = 'no-put';
+    await client.ping();
+    await expectLater(
+        log.publish([]),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 405)));
+    final entry = (await log.readPendingFiles()).entries.single;
+    final path = '/library/modu/record-log-v1/${entry.key[0]}/${entry.key}';
+    final bytes = await entry.value.readAsBytes();
+    files[path] = [...bytes]..[0] ^= 1;
+    await expectLater(log.resumePending(), throwsFormatException);
+    expect(await entry.value.readAsBytes(), bytes);
+    files[path] = bytes;
+    expect(await log.resumePending(), isTrue);
+    expect(await log.readPendingFiles(), isEmpty);
+    expect(calls.where((c) => c == 'PUT $path'), hasLength(3));
+    expect(calls.where((c) => c == 'GET $path'), hasLength(3));
+    expect(calls.where((c) => c.startsWith('DELETE ')), isEmpty);
+  });
 
   test('metadata-only sync without strong ETags matches local books', () async {
     mode = 'none';

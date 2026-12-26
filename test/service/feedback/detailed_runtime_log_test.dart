@@ -35,11 +35,12 @@ void main() {
   test('keeps HTTP status and exceptions, including stack passed as error', () {
     final data = jsonDecode(DetailedRuntimeLog.format(LogRecord(
         Level.SEVERE,
-        'Sync incomplete: DioException, HTTP 403',
+        'Sync incomplete: DioException, httpMethod=PUT, HTTP 403',
         'Modu',
         StackTrace.fromString(
             '#0 request (package:dio/src/dio_mixin.dart:10:2)')))) as Map;
     expect(data['httpStatus'], 403);
+    expect(data['httpMethod'], 'PUT');
     expect(data['errors'], ['DioException']);
     expect(data['frames'], ['package:dio/src/dio_mixin.dart:10:2']);
   });
@@ -53,6 +54,7 @@ void main() {
       r'C:\Users\alice\private.pdf /Users/alice/book.pdf',
       'https://example.test?token=xyz content://private/file',
       'operation=PRIVATE_OPERATION reason=PRIVATE_REASON code=PRIVATE_CODE',
+      'httpMethod=PRIVATE_OPERATION',
     ]) {
       final data = jsonDecode(DetailedRuntimeLog.format(
           LogRecord(Level.INFO, text, 'Private logger name'))) as Map;
