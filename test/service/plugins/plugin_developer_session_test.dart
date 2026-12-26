@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/models/plugin_state.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 import 'package:modu_reader/service/plugins/handlers/script_action_handler.dart';
 import 'package:modu_reader/service/plugins/plugin_agent_bridge.dart';
 import 'package:modu_reader/service/plugins/plugin_developer_session.dart';
@@ -170,6 +172,47 @@ void main() {
         owner.trust.acceptCatalog('{}'), throwsA(isA<PluginInstallError>()));
   });
 
+  test('declarative ai:tokenizer plugins are accepted by local debugging',
+      () async {
+    await session.setEnabled(true);
+    final file = await writePluginZip(temp, {
+      'manifest.json': manifestJson(
+        id: 'dev.example.tokenizer',
+        capabilities: const ['ai:tokenizer'],
+        contributes: [
+          {
+            'kind': 'ai:tokenizer',
+            'schema': 1,
+            'id': 'tok',
+            'tokenizers': [
+              {
+                'models': ['dev-model-*'],
+                'vocab': 'assets/t.tiktoken',
+                'encoding': 'deepseek-v4.1',
+              }
+            ]
+          }
+        ],
+      ),
+      'assets/t.tiktoken': '${base64.encode(utf8.encode('hi'))} 300\n',
+    });
+    final preview = await session.preview(file);
+    expect(preview.manifest.contributions.single,
+        isA<AiTokenizerContribution>());
+    await session.install(file, expectedSha256: preview.sha256);
+    final host = session.host!;
+    expect(host.byId('dev.example.tokenizer')?.status, PluginStatus.enabled);
+    final registry = AiTokenizerRegistry.instance;
+    addTearDown(() => registry.unregisterPlugin('dev.example.tokenizer'));
+    await registry.warmUp();
+    expect(registry.rulesForPlugin('dev.example.tokenizer'), hasLength(1));
+    expect(
+        registry.countTokens('hi',
+            providerId: 'p', model: 'dev-model-x'),
+        1);
+    await session.uninstall('dev.example.tokenizer');
+    expect(registry.rulesForPlugin('dev.example.tokenizer'), isEmpty);
+  });
   test(
       'changed package after preview and modified installed source are rejected',
       () async {
@@ -196,7 +239,7 @@ void main() {
     await expectLater(
         session.preview(file),
         throwsA(isA<PluginInstallError>().having((e) => e.message, 'message',
-            contains('scriptAction and bookAction only'))));
+            contains('ai:tokenizer only'))));
     expect(Prefs().userPrompts, isEmpty);
     expect(session.host!.plugins, isEmpty);
   });
