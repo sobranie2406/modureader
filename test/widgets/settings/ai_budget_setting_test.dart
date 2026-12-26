@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
-import 'package:modu_reader/page/settings_page/ai.dart';
+import 'package:modu_reader/page/settings_page/ai_cost_control_page.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,7 +30,7 @@ void main() {
           L10n.delegate,
           ...GlobalMaterialLocalizations.delegates,
         ],
-        home: const Scaffold(body: AISettings()),
+        home: const Scaffold(body: AiCostControlPage()),
       ),
     ));
     await tester.pumpAndSettle();

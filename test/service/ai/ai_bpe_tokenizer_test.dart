@@ -38,6 +38,35 @@ void main() {
     expect(tokenizer.count('aa'), 2);
   });
 
+  test('a forced tokenizer rule applies only to its matching models', () async {
+    final directory = Directory.systemTemp.createTempSync('modu-tokenizer-forced-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final vocab = File('${directory.path}/a.tiktoken')..writeAsStringSync(_vocab());
+    final registry = AiTokenizerRegistry();
+    registry.registerPluginTokenizers('p', [
+      AiTokenizerRule(
+        id: 'p/a',
+        name: 'A',
+        pluginId: 'p',
+        models: ['model-a-*'],
+        providerId: 'deepseek',
+        vocabPath: vocab.path,
+      ),
+    ]);
+    await registry.warmUp();
+    expect(
+        registry.countTokens('hello',
+            providerId: 'deepseek', model: 'model-a-1', forcedRuleId: 'p/a'),
+        3);
+    expect(
+        registry.countTokens('hello',
+            providerId: 'deepseek', model: 'model-b-1', forcedRuleId: 'p/a'),
+        isNull);
+    expect(
+        registry.countTokens('hello',
+            providerId: 'other', model: 'model-a-1', forcedRuleId: 'p/a'),
+        isNull);
+  });
   test('a missing vocabulary is retried and loaded by a later warmUp', () async {
     final directory = Directory.systemTemp.createTempSync('modu-tokenizer-retry-');
     addTearDown(() => directory.deleteSync(recursive: true));

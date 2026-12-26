@@ -98,7 +98,18 @@ class AiTokenizerRegistry extends ChangeNotifier {
   AiTokenizerRule? resolveRule({
     required String providerId,
     required String model,
+    String? forcedRuleId,
   }) {
+    if (forcedRuleId != null && forcedRuleId.isNotEmpty) {
+      for (final rule in rules) {
+        if (rule.id != forcedRuleId) continue;
+        if (!rule.matchesProvider(providerId) || rule.matchScore(model) == 0) {
+          return null;
+        }
+        return rule;
+      }
+      return null;
+    }
     AiTokenizerRule? best;
     var bestScore = 0;
     for (final rule in rules) {
@@ -163,8 +174,9 @@ class AiTokenizerRegistry extends ChangeNotifier {
   }
 
   /// Exact token count for [text] when a loaded tokenizer matches the model.
-  int? countTokens(String text, {required String providerId, required String model}) {
-    final rule = resolveRule(providerId: providerId, model: model);
+  int? countTokens(String text, {required String providerId, required String model, String? forcedRuleId}) {
+    final rule = resolveRule(
+        providerId: providerId, model: model, forcedRuleId: forcedRuleId);
     if (rule == null) return null;
     final tokenizer = _tokenizers[rule.vocabPath];
     if (tokenizer == null) return null;
@@ -176,8 +188,9 @@ class AiTokenizerRegistry extends ChangeNotifier {
     return count;
   }
 
-  bool hasLoadedTokenizer({required String providerId, required String model}) {
-    final rule = resolveRule(providerId: providerId, model: model);
+  bool hasLoadedTokenizer({required String providerId, required String model, String? forcedRuleId}) {
+    final rule = resolveRule(
+        providerId: providerId, model: model, forcedRuleId: forcedRuleId);
     return rule != null && _tokenizers[rule.vocabPath] != null;
   }
 
@@ -185,8 +198,9 @@ class AiTokenizerRegistry extends ChangeNotifier {
   /// added using the same small overhead as the heuristic estimator; the
   /// real chat template can differ slightly.
   int? countMessages(List<ChatMessage> messages,
-      {required String providerId, required String model}) {
-    final rule = resolveRule(providerId: providerId, model: model);
+      {required String providerId, required String model, String? forcedRuleId}) {
+    final rule = resolveRule(
+        providerId: providerId, model: model, forcedRuleId: forcedRuleId);
     if (rule == null) return null;
     final tokenizer = _tokenizers[rule.vocabPath];
     if (tokenizer == null) return null;

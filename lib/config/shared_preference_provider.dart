@@ -2273,6 +2273,22 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Where live estimates get their token counts: `builtin` (default, app
+  /// heuristics plus learned calibration), `auto` (match a vocabulary from
+  /// an installed ai:tokenizer plugin by provider/model) or a specific
+  /// `<rule.id>` to force one vocabulary. The old value `tokenizer` is
+  /// treated as `auto` for compatibility.
+  String get aiEstimateSource {
+    final value = prefs.getString('aiEstimateSource');
+    if (value == null || value.isEmpty || value == 'builtin') return 'builtin';
+    return value == 'tokenizer' ? 'auto' : value;
+  }
+
+  set aiEstimateSource(String value) {
+    prefs.setString('aiEstimateSource', value.isEmpty ? 'builtin' : value);
+    notifyListeners();
+  }
+
   String get aiBudgetWarnedMonth =>
       prefs.getString('aiBudgetWarnedMonth') ?? '';
 

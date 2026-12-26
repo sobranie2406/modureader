@@ -382,16 +382,31 @@ class AiChat extends _$AiChat {
           : [ChatMessage.system(knowledgeContext), ...messages];
     }
     final protocolCode = selectedProvider?.protocol.code ?? '';
-    await AiTokenizerRegistry.instance.warmUp();
-    final tokenizerRule = AiTokenizerRegistry.instance.resolveRule(
-      providerId: serviceId,
-      model: model,
-    );
-    final exactInputTokens = AiTokenizerRegistry.instance.countMessages(
-      requestMessages,
-      providerId: serviceId,
-      model: model,
-    );
+    final estimateSource =
+        Prefs().isInitialized ? Prefs().aiEstimateSource : 'builtin';
+    final usePluginTokenizer = estimateSource != 'builtin';
+    final forcedRuleId =
+        estimateSource == 'builtin' || estimateSource == 'auto'
+            ? null
+            : estimateSource;
+    if (usePluginTokenizer) {
+      await AiTokenizerRegistry.instance.warmUp();
+    }
+    final tokenizerRule = usePluginTokenizer
+        ? AiTokenizerRegistry.instance.resolveRule(
+            providerId: serviceId,
+            model: model,
+            forcedRuleId: forcedRuleId,
+          )
+        : null;
+    final exactInputTokens = usePluginTokenizer
+        ? AiTokenizerRegistry.instance.countMessages(
+            requestMessages,
+            providerId: serviceId,
+            model: model,
+            forcedRuleId: forcedRuleId,
+          )
+        : null;
     final rawInputTokens =
         exactInputTokens ?? AiTokenEstimator.estimateMessages(requestMessages);
     final previousPromptTokens = AiEstimateCalibrator.instance.lastPromptTokens(
@@ -414,7 +429,7 @@ class AiChat extends _$AiChat {
       now: DateTime.fromMillisecondsSinceEpoch(now),
     );
     AnxLog.info('[AI estimate] input source='
-        '${exactInputTokens != null ? 'tokenizer' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
+        '${!usePluginTokenizer ? 'builtin(disabled)' : exactInputTokens != null ? forcedRuleId == null ? 'tokenizer(auto)' : 'tokenizer(forced)' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
         'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
         'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens');
 

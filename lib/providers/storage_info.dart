@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:modu_reader/models/storege_info_model.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ocr/ocr_model_store.dart';
+import 'package:modu_reader/service/plugins/plugin_paths.dart';
 import 'package:modu_reader/providers/font_list.dart';
 import 'package:modu_reader/utils/get_path/databases_path.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
@@ -35,6 +36,7 @@ class StorageInfo extends _$StorageInfo {
       indexSize: await calculatePathSize(Directory(getBasePath('knowledge'))),
       aiHistorySize: await calculatePathSize(Directory(getBasePath('ai'))),
       backgroundSize: await calculatePathSize(getBgimgDir()),
+      pluginSize: await calculatePathSize(PluginPaths().root),
     );
   }
 

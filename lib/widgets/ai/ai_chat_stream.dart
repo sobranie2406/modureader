@@ -2212,9 +2212,18 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
       String text, AiProvider? provider, {required bool reasoning}) {
     if (text.isEmpty) return 0;
     if (provider == null) return AiTokenEstimator.estimateText(text);
-    final exact = AiTokenizerRegistry.instance
-        .countTokens(text, providerId: provider.id, model: provider.model);
-    if (exact != null) return exact;
+    final source =
+        Prefs().isInitialized ? Prefs().aiEstimateSource : 'builtin';
+    if (source != 'builtin') {
+      final forcedRuleId = source == 'auto' ? null : source;
+      final exact = AiTokenizerRegistry.instance.countTokens(
+        text,
+        providerId: provider.id,
+        model: provider.model,
+        forcedRuleId: forcedRuleId,
+      );
+      if (exact != null) return exact;
+    }
     return AiEstimateCalibrator.instance.estimateOutputTokens(
       providerId: provider.id,
       protocol: provider.protocol.code,
