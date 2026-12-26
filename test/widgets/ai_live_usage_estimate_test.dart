@@ -12,6 +12,8 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 import 'package:modu_reader/service/ai/ai_pricing.dart';
 import 'package:modu_reader/service/ai/ai_provider_usage.dart';
 import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
@@ -97,6 +99,8 @@ void main() {
   }) async {
     SharedPreferences.setMockInitialValues({});
     await Prefs().initPrefs();
+    AiEstimateCalibrator.instance.resetForTest();
+    AiTokenizerRegistry.instance.resetForTest();
     if (liveMode != null) Prefs().aiLiveEstimateMode = liveMode;
     Prefs().aiChatFontSize = chatFontSize;
     if (configureProvider) {

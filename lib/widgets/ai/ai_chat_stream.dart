@@ -26,6 +26,8 @@ import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/service/ai/ai_services.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
 import 'package:modu_reader/service/ai/ai_pricing.dart';
 import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
@@ -2206,11 +2208,34 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     return buffer.toString();
   }
 
+  int _countLiveTokens(
+      String text, AiProvider? provider, {required bool reasoning}) {
+    if (text.isEmpty) return 0;
+    if (provider == null) return AiTokenEstimator.estimateText(text);
+    final exact = AiTokenizerRegistry.instance
+        .countTokens(text, providerId: provider.id, model: provider.model);
+    if (exact != null) return exact;
+    return AiEstimateCalibrator.instance.estimateOutputTokens(
+      providerId: provider.id,
+      protocol: provider.protocol.code,
+      model: provider.model,
+      baseTokens: AiTokenEstimator.estimateText(text),
+      reasoning: reasoning,
+    );
+  }
+
   Widget _buildLiveUsageHint(BuildContext context, ParsedReasoning parsed) {
-    final thinkTokens = AiTokenEstimator.estimateText(
-        _timelineReplyText(parsed.reasoningTimeline));
-    final replyTokens = AiTokenEstimator.estimateText(
-        _timelineReplyText(parsed.answerTimeline));
+    final providers = ref
+        .read(aiProvidersProvider)
+        .where((provider) => provider.enabled)
+        .toList(growable: false);
+    final liveProvider = _currentProvider(providers);
+    final thinkTokens = _countLiveTokens(
+        _timelineReplyText(parsed.reasoningTimeline), liveProvider,
+        reasoning: true);
+    final replyTokens = _countLiveTokens(
+        _timelineReplyText(parsed.answerTimeline), liveProvider,
+        reasoning: false);
     final replying = replyTokens > 0;
     final phase = replying
         ? ModuStrings.text(context, '正在回复...', 'Replying...')

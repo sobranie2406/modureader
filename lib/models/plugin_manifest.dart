@@ -10,10 +10,12 @@ import 'package:pub_semver/pub_semver.dart';
 class PluginLimits {
   const PluginLimits._();
 
-  static const int maxPackageBytes = 5 * 1024 * 1024;
-  static const int maxExtractedBytes = 20 * 1024 * 1024;
+  // Raised to carry tokenizer vocabularies (e.g. tiktoken vocabulary files
+  // are several MB). PR descriptions must mention this increase.
+  static const int maxPackageBytes = 32 * 1024 * 1024;
+  static const int maxExtractedBytes = 64 * 1024 * 1024;
   static const int maxEntries = 200;
-  static const int maxFileBytes = 1024 * 1024;
+  static const int maxFileBytes = 16 * 1024 * 1024;
   static const int maxCompressionRatio = 200;
   static const int maxManifestBytes = 64 * 1024;
   static const int maxContributions = 40;
@@ -41,6 +43,7 @@ class PluginLimits {
 const Set<String> kP1SupportedCapabilities = {
   'ai:prompt-pack',
   kAiPricingCapability,
+  kAiTokenizerCapability,
   'ui:selection-action',
   'ui:book-action',
   'ui:reader-action',
@@ -83,6 +86,7 @@ const Set<String> kP1SupportedCapabilities = {
 const Set<String> kKnownCapabilities = {
   'ai:prompt-pack',
   kAiPricingCapability,
+  kAiTokenizerCapability,
   'ui:selection-action',
   'ui:book-action',
   'ui:reader-action',
@@ -123,6 +127,8 @@ const Set<String> kKnownCapabilities = {
 const String kAiPromptPackCapability = 'ai:prompt-pack';
 const String kAiPricingCapability = 'ai:pricing';
 const String kAiPricingContributionKind = 'ai:pricing';
+const String kAiTokenizerCapability = 'ai:tokenizer';
+const String kAiTokenizerContributionKind = 'ai:tokenizer';
 const String kSelectionActionCapability = 'ui:selection-action';
 const String kBookActionCapability = 'ui:book-action';
 const String kReaderActionCapability = 'ui:reader-action';
@@ -474,6 +480,14 @@ sealed class PluginContribution {
       return AiPricingContribution.parse(
           kind: kind, schema: schema, id: id, index: index, raw: json);
     }
+    if (kind == kAiTokenizerContributionKind) {
+      if (!_skillIdPattern.hasMatch(id)) {
+        throw PluginInstallError(PluginErrorCode.invalidContribution,
+            'contributes[$index].id is invalid.');
+      }
+      return AiTokenizerContribution.parse(
+          kind: kind, schema: schema, id: id, index: index, raw: json);
+    }
     if (kind == kSelectionActionContributionKind) {
       if (!_skillIdPattern.hasMatch(id)) {
         throw PluginInstallError(PluginErrorCode.invalidContribution,
@@ -733,6 +747,71 @@ class AiPricingContribution extends PluginContribution {
   }
 }
 
+/// A declarative model-to-tokenizer mapping. Vocabulary files stay inside the
+/// plugin package and are read by the host's tokenizer engine; no plugin code
+/// runs during estimation.
+class AiTokenizerContribution extends PluginContribution {
+  const AiTokenizerContribution({
+    required super.kind,
+    required super.schema,
+    required super.id,
+    required super.index,
+    required super.raw,
+    required this.name,
+    required this.tokenizers,
+  });
+
+  final PluginText? name;
+
+  /// Raw tokenizer entries; parsed and validated by the tokenizer contribution
+  /// handler into [AiTokenizerRule] values.
+  final List<Map<String, dynamic>> tokenizers;
+
+  static const int maxTokenizersPerContribution = 16;
+
+  factory AiTokenizerContribution.parse({
+    required String kind,
+    required int schema,
+    required String id,
+    required int index,
+    required Map<String, dynamic> raw,
+  }) {
+    if (schema != 1) {
+      throw PluginInstallError(PluginErrorCode.invalidContribution,
+          'contributes[$index] has an unsupported tokenizer schema.');
+    }
+    final name = raw['name'] == null
+        ? null
+        : PluginText.parse(raw['name'],
+            field: 'contributes[$index].name',
+            maxLength: PluginLimits.maxDisplayNameLength);
+    final rawTokenizers = raw['tokenizers'];
+    if (rawTokenizers is! List ||
+        rawTokenizers.isEmpty ||
+        rawTokenizers.length > maxTokenizersPerContribution) {
+      throw PluginInstallError(PluginErrorCode.invalidContribution,
+          'contributes[$index].tokenizers must contain 1..$maxTokenizersPerContribution tokenizer definitions.');
+    }
+    final tokenizers = <Map<String, dynamic>>[];
+    for (var i = 0; i < rawTokenizers.length; i++) {
+      final entry = rawTokenizers[i];
+      if (entry is! Map) {
+        throw PluginInstallError(PluginErrorCode.invalidContribution,
+            'contributes[$index].tokenizers[$i] must be an object.');
+      }
+      tokenizers.add(Map<String, dynamic>.from(entry));
+    }
+    return AiTokenizerContribution(
+      kind: kind,
+      schema: schema,
+      id: id,
+      index: index,
+      raw: raw,
+      name: name,
+      tokenizers: List.unmodifiable(tokenizers),
+    );
+  }
+}
 enum PluginSelectionScope { selection, context }
 
 enum PluginScriptSurface {

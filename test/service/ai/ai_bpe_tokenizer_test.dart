@@ -1,0 +1,71 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:modu_reader/service/ai/ai_bpe_tokenizer.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
+
+String _entry(String bytes, int rank) =>
+    '${base64.encode(utf8.encode(bytes))} $rank';
+
+String _vocab() {
+  final lines = <String>[];
+  for (var b = 0; b < 256; b++) {
+    lines.add(_entry(String.fromCharCode(b), b));
+  }
+  lines.add(_entry('he', 300));
+  lines.add(_entry('ll', 301));
+  lines.add(_entry('lo', 302));
+  return lines.join('\n');
+}
+
+void main() {
+  test('byte-level BPE merges pairs by rank', () {
+    final tokenizer = AiBpeTokenizer.parseTiktoken(_vocab());
+    expect(tokenizer.vocabularySize, 256 + 3);
+    expect(tokenizer.count(''), 0);
+    // h e l l o -> he + ll + o
+    expect(tokenizer.count('hello'), 3);
+    expect(tokenizer.count('he'), 1);
+    expect(tokenizer.count('xyz'), 3);
+  });
+
+  test('malformed vocabulary lines are skipped', () {
+    final tokenizer = AiBpeTokenizer.parseTiktoken(
+        'not-a-rank\n!!! 5\n${_entry('a', 1)}\n');
+    expect(tokenizer.vocabularySize, 1);
+    expect(tokenizer.count('aa'), 2);
+  });
+
+  test('registry resolves provider and wildcard models and loads a vocabulary',
+      () async {
+    final directory = Directory.systemTemp.createTempSync('modu-tokenizer-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final vocab = File('${directory.path}/test.tiktoken')
+      ..writeAsStringSync(_vocab());
+    final registry = AiTokenizerRegistry();
+    registry.registerPluginTokenizers('plugin', [
+      AiTokenizerRule(
+        id: 'plugin/rules/0',
+        name: 'Test',
+        pluginId: 'plugin',
+        models: ['deepseek-*'],
+        providerId: 'deepseek',
+        vocabPath: vocab.path,
+      ),
+    ]);
+    await registry.warmUp();
+    expect(
+        registry.countTokens('hello',
+            providerId: 'deepseek', model: 'deepseek-flash'),
+        3);
+    expect(
+        registry.countTokens('hello', providerId: 'other', model: 'deepseek-flash'),
+        isNull);
+    expect(
+        registry.countTokens('hello', providerId: 'deepseek', model: 'other'),
+        isNull);
+    expect(registry.hasLoadedTokenizer(
+        providerId: 'deepseek', model: 'deepseek-flash'), isTrue);
+  });
+}

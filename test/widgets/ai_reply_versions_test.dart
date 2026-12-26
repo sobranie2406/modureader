@@ -7,6 +7,8 @@ import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 import 'package:modu_reader/service/ai/ai_usage_store.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
@@ -59,6 +61,11 @@ String _usageEvent() => 'data: ${jsonEncode({
         })}\n\n';
 
 void main() {
+  setUp(() {
+    AiEstimateCalibrator.instance.resetForTest();
+    AiTokenizerRegistry.instance.resetForTest();
+  });
+
   testWidgets(
       'regenerating keeps previous replies as switchable versions with their own usage',
       (tester) async {

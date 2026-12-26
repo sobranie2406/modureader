@@ -12,6 +12,9 @@ import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/ai_call_purpose.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/answer_presentation.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
@@ -59,8 +62,7 @@ class AiChat extends _$AiChat {
   final Map<int, String> _usageRecordIds = {};
   int? _regeneratingIndex;
   int? _liveInputTokens;
-  int? _previousRequestInputTokens;
-  int? _lastRequestInputTokens;
+  int _liveCachedInputTokens = 0;
   /// A reader/selection/knowledge history entry opened from the home AI page.
   /// Follow-ups continue here without opening the book or exposing reader
   /// tools; the entry keeps its original scope and history key on disk.
@@ -75,8 +77,7 @@ class AiChat extends _$AiChat {
     _usageRecordIds.clear();
     _regeneratingIndex = null;
     _liveInputTokens = null;
-    _previousRequestInputTokens = null;
-    _lastRequestInputTokens = null;
+    _liveCachedInputTokens = 0;
     void privacyChanged() {
       final source = _privateSourceBook;
       if (!_privateConversation &&
@@ -124,8 +125,7 @@ class AiChat extends _$AiChat {
     _usageRecordIds.clear();
     _regeneratingIndex = null;
     _liveInputTokens = null;
-    _previousRequestInputTokens = null;
-    _lastRequestInputTokens = null;
+    _liveCachedInputTokens = 0;
     state = AsyncData(history);
   }
 
@@ -381,10 +381,33 @@ class AiChat extends _$AiChat {
           ? messages
           : [ChatMessage.system(knowledgeContext), ...messages];
     }
-    final estimatedInput = AiTokenEstimator.estimateMessages(requestMessages);
+    final protocolCode = selectedProvider?.protocol.code ?? '';
+    await AiTokenizerRegistry.instance.warmUp();
+    final rawInputTokens = AiTokenizerRegistry.instance.countMessages(
+          requestMessages,
+          providerId: serviceId,
+          model: model,
+        ) ??
+        AiTokenEstimator.estimateMessages(requestMessages);
+    final previousPromptTokens = AiEstimateCalibrator.instance.lastPromptTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+    );
+    final estimatedInput = AiEstimateCalibrator.instance.estimateInputTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+      baseTokens: rawInputTokens,
+    );
     _liveInputTokens = estimatedInput;
-    _previousRequestInputTokens = _lastRequestInputTokens;
-    _lastRequestInputTokens = estimatedInput;
+    _liveCachedInputTokens = AiEstimateCalibrator.instance.cacheHitTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+      currentInputTokens: estimatedInput,
+      now: DateTime.fromMillisecondsSinceEpoch(now),
+    );
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -643,6 +666,18 @@ class AiChat extends _$AiChat {
         selectedReplyVersion: selectedReplyVersion,
         usageRecordIds: usageRecordIds,
       );
+      final usage = capturedUsage;
+      if (usage != null) {
+        await _learnCalibration(
+          usage: usage,
+          content: latestMessages[latestMessages.length - 1].contentAsString,
+          providerId: serviceId,
+          protocol: protocolCode,
+          model: model,
+          rawInputTokens: rawInputTokens,
+          previousPromptTokens: previousPromptTokens ?? 0,
+        );
+      }
       if (!_privateConversation) await historyNotifier.upsert(completedEntry);
       if (detached != null) _detachedEntry = completedEntry;
     } catch (_) {
@@ -978,8 +1013,7 @@ class AiChat extends _$AiChat {
     _usageRecordIds.clear();
     _regeneratingIndex = null;
     _liveInputTokens = null;
-    _previousRequestInputTokens = null;
-    _lastRequestInputTokens = null;
+    _liveCachedInputTokens = 0;
   }
 
   void loadHistoryEntry(AiChatHistoryEntry entry) {
@@ -1004,8 +1038,7 @@ class AiChat extends _$AiChat {
       ..addAll(entry.usageRecordIds);
     _regeneratingIndex = null;
     _liveInputTokens = null;
-    _previousRequestInputTokens = null;
-    _lastRequestInputTokens = null;
+    _liveCachedInputTokens = 0;
     state = AsyncData(List<ChatMessage>.from(entry.messages));
   }
 
@@ -1040,13 +1073,52 @@ class AiChat extends _$AiChat {
   /// prompt, conversation context and the new message). Null before a request.
   int? get liveInputTokens => _liveInputTokens;
 
-  /// Prefix tokens the current request can reuse from the previous request's
-  /// prompt cache. The first request of a conversation has no prefix yet.
-  int get liveCachedInputTokens {
-    final current = _liveInputTokens;
-    final previous = _previousRequestInputTokens;
-    if (current == null || previous == null || previous <= 0) return 0;
-    return previous > current ? current : previous;
+  /// Prefix tokens the current request can reuse from the prompt cache,
+  /// estimated from observed hit rates (learned per model).
+  int get liveCachedInputTokens => _liveCachedInputTokens;
+
+  String _timelineReplyText(List<ParsedReasoningEntry> timeline) {
+    final buffer = StringBuffer();
+    for (final entry in visibleAnswerTimeline(timeline)) {
+      if (entry.type == ParsedReasoningEntryType.reply && entry.text != null) {
+        buffer.write(entry.text);
+      }
+    }
+    return buffer.toString();
+  }
+
+  Future<void> _learnCalibration({
+    required AiUsageRecord usage,
+    required String content,
+    required String providerId,
+    required String protocol,
+    required String model,
+    required int rawInputTokens,
+    required int previousPromptTokens,
+  }) async {
+    try {
+      final parsed = parseReasoningContent(content);
+      await AiEstimateCalibrator.instance.learn(AiCalibrationSample(
+        providerId: providerId,
+        protocol: protocol,
+        model: model,
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        reasoningTokens: usage.reasoningTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        baseInputTokens: rawInputTokens,
+        baseReplyTokens:
+            AiTokenEstimator.estimateText(_timelineReplyText(parsed.answerTimeline)),
+        baseReasoningTokens: AiTokenEstimator.estimateText(
+            _timelineReplyText(parsed.reasoningTimeline)),
+        previousPromptTokens: previousPromptTokens,
+        timestamp: usage.timestamp,
+        promptEstimated: usage.promptEstimated,
+        completionEstimated: usage.completionEstimated,
+      ));
+    } catch (error) {
+      AnxLog.warning('AI estimate calibration update failed: $error');
+    }
   }
 
   /// Shows another saved version of the reply at [index]. Only the visible

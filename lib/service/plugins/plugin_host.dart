@@ -86,7 +86,7 @@ class PluginHost extends ChangeNotifier {
     _reader = reader ?? PluginPackageReader(paths: _paths);
     this.trust.bindCatalogDirectory(
         Directory(p.join(_paths.root.path, '.catalog-proofs')));
-    _contributions = contributions ?? PluginContributions.standard();
+    _contributions = contributions ?? PluginContributions.standard(paths: _paths);
   }
 
   static PluginHost? _instance;
