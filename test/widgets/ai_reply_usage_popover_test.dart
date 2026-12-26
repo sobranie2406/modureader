@@ -211,4 +211,128 @@ void main() {
     expect(find.text('¥0.00024'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('narrow screens open a bottom sheet that stays on screen',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = _record();
+    await store.add(record);
+    await tester.pumpWidget(
+        _app(AiReplyUsageButton(recordId: record.id, store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-reply-usage-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final panel = find
+        .ancestor(
+            of: find.byType(AiReplyUsageCard),
+            matching: find.byType(SingleChildScrollView))
+        .first;
+    final rect = tester.getRect(panel);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(360));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(640));
+    expect(rect.width, greaterThan(320));
+    expect(find.text('本轮消耗额度'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wide screens anchor the card and keep it inside the window',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = _record();
+    await store.add(record);
+    await tester.pumpWidget(
+        _app(AiReplyUsageButton(recordId: record.id, store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-reply-usage-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    final panel = find
+        .ancestor(
+            of: find.byType(AiReplyUsageCard),
+            matching: find.byType(SingleChildScrollView))
+        .first;
+    final rect = tester.getRect(panel);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(1000));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(500));
+    expect(rect.width, 296);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bottom-anchored wide button flips the card above itself',
+      (tester) async {
+    tester.view.physicalSize = const Size(700, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = _record();
+    await store.add(record);
+    await tester.pumpWidget(_app(SizedBox.expand(
+        child: Align(
+            alignment: Alignment.bottomRight,
+            child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: AiReplyUsageButton(
+                    recordId: record.id, store: store))))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-reply-usage-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    final panel = find
+        .ancestor(
+            of: find.byType(AiReplyUsageCard),
+            matching: find.byType(SingleChildScrollView))
+        .first;
+    final rect = tester.getRect(panel);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(700));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(520));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a popup with a shrunk MediaQuery still anchors inside the window',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final record = _record();
+    await store.add(record);
+    await tester.pumpWidget(_app(Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(size: const Size(360, 460)),
+        child: SizedBox.expand(
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: AiReplyUsageButton(recordId: record.id, store: store),
+            ),
+          ),
+        ),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-reply-usage-button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    final panel = find
+        .ancestor(
+            of: find.byType(AiReplyUsageCard),
+            matching: find.byType(SingleChildScrollView))
+        .first;
+    final rect = tester.getRect(panel);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(1000));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(700));
+    expect(tester.takeException(), isNull);
+  });
 }

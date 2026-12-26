@@ -45,15 +45,41 @@ class AiReplyUsageButton extends StatelessWidget {
   void _open(BuildContext context) {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final button = box.localToGlobal(Offset.zero) & box.size;
-    final screen = MediaQuery.sizeOf(context);
+    // The button can live inside a popup whose MediaQuery is shrunk to the
+    // popup size. Measure and position against the root overlay instead, so
+    // the card is sized to the real window and never runs off screen.
+    final overlay = Overlay.of(context, rootOverlay: true)
+        .context
+        .findRenderObject() as RenderBox?;
+    final Size screen;
+    final Offset buttonTopLeft;
+    if (overlay != null && overlay.hasSize) {
+      screen = overlay.size;
+      buttonTopLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    } else {
+      screen = MediaQuery.sizeOf(context);
+      buttonTopLeft = box.localToGlobal(Offset.zero);
+    }
+    // Phones and narrow/short windows use a bottom sheet, like DeepSeek's
+    // mobile usage card, so the breakdown can never run off the screen.
+    if (screen.width < 480 || screen.height < 480) {
+      _openSheet(context, screen);
+      return;
+    }
+    final button = buttonTopLeft & box.size;
     final localizations = MaterialLocalizations.of(context);
-    const cardWidth = 296.0;
-    final maxCardHeight = (screen.height * 0.72).clamp(240.0, 560.0);
+    const preferredWidth = 296.0;
+    final cardWidth = preferredWidth < screen.width - 16
+        ? preferredWidth
+        : screen.width - 16;
     final left =
         (button.right - cardWidth).clamp(8.0, screen.width - cardWidth - 8.0);
     final below = button.bottom + 6;
-    final showAbove = below + maxCardHeight > screen.height - 8;
+    final above = button.top - 6;
+    final spaceBelow = (screen.height - below - 8).clamp(0.0, double.infinity);
+    final spaceAbove = (above - 8).clamp(0.0, double.infinity);
+    final showAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
+    final available = (showAbove ? spaceAbove : spaceBelow).clamp(120.0, 420.0);
     final top = showAbove ? null : below;
     final bottom = showAbove ? screen.height - button.top + 6 : null;
     unawaited(showGeneralDialog<void>(
@@ -72,7 +98,7 @@ class AiReplyUsageButton extends StatelessWidget {
               bottom: bottom,
               width: cardWidth,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxCardHeight),
+                constraints: BoxConstraints(maxHeight: available),
                 child: SingleChildScrollView(
                   child: Material(
                     color: theme.colorScheme.surface,
@@ -90,6 +116,53 @@ class AiReplyUsageButton extends StatelessWidget {
       },
       transitionBuilder: (context, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),
+    ));
+  }
+
+  void _openSheet(BuildContext context, Size screen) {
+    unawaited(showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screen.height * 0.78),
+            child: Material(
+              color: theme.colorScheme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 4),
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AiReplyUsageCard(recordId: recordId, store: store),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     ));
   }
 }
@@ -153,35 +226,32 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
       color: scheme.onSurface,
     );
     if (record == null) {
-      return SizedBox(
-        width: 296,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.storage_outlined, size: 18, color: scheme.onSurface),
-                  const SizedBox(width: 6),
-                  Text(
-                    ModuStrings.text(context, '本轮消耗额度', 'This reply cost'),
-                    style: titleStyle,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                widget.recordId == null
-                    ? ModuStrings.text(context, '这条回复没有保存用量记录。',
-                        'No usage record was saved for this reply.')
-                    : ModuStrings.text(context, '本轮用量记录暂不可用。',
-                        'The usage record for this reply is unavailable.'),
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
-            ],
-          ),
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.storage_outlined, size: 18, color: scheme.onSurface),
+                const SizedBox(width: 6),
+                Text(
+                  ModuStrings.text(context, '本轮消耗额度', 'This reply cost'),
+                  style: titleStyle,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              widget.recordId == null
+                  ? ModuStrings.text(context, '这条回复没有保存用量记录。',
+                      'No usage record was saved for this reply.')
+                  : ModuStrings.text(context, '本轮用量记录暂不可用。',
+                      'The usage record for this reply is unavailable.'),
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+          ],
         ),
       );
     }
@@ -205,14 +275,12 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
         ? record.requestCount
         : record.requests.length;
 
-    return SizedBox(
-      width: 296,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             Row(
               children: [
                 Icon(Icons.storage_outlined, size: 18, color: scheme.onSurface),
@@ -260,7 +328,7 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
                 style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
             ),
-            const Divider(height: 22),
+            const Divider(height: 16),
             if (groups.isNotEmpty)
               for (final group in groups) _buildGroup(context, group, currency)
             else
@@ -277,7 +345,7 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
                 style: theme.textTheme.labelSmall?.copyWith(color: muted),
               ),
             ],
-            const Divider(height: 22),
+            const Divider(height: 16),
             Row(
               children: [
                 Expanded(
@@ -337,8 +405,7 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
                 key: const ValueKey('ai-reply-usage-budget'),
                 style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -369,10 +436,17 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
           ),
         );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest
+              .withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: Row(
@@ -408,7 +482,8 @@ class _AiReplyUsageCardState extends State<AiReplyUsageCard> {
             ModuStrings.text(context, '金额', 'Amount'),
             formatAiCost(group.cost, currency),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
