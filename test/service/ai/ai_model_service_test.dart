@@ -138,6 +138,58 @@ void main() {
       }
     });
 
+    test('keeps only models that write text from TrustedRouter', () async {
+      final catalog = jsonEncode({
+        'data': [
+          {
+            'id': 'openai/gpt-6.2-sol',
+            'architecture': {'modality': 'image+text->text'},
+          },
+          {
+            'id': 'deepseek/deepseek-v4-flash',
+            'architecture': {'modality': 'text->text'},
+          },
+          {
+            'id': 'openai/text-embedding-3-small',
+            'architecture': {'modality': 'text->embedding'},
+          },
+          {
+            'id': 'openai/whisper-1',
+            'architecture': {'modality': 'audio->transcription'},
+          },
+          {'id': 'vendor/no-modality'},
+        ],
+      });
+      final requested = <http.Request>[];
+      final client = MockClient((request) async {
+        requested.add(request);
+        return http.Response(catalog, 200);
+      });
+
+      expect(
+        await fetchAiModels(
+          url: 'https://api.trustedrouter.com/v1/chat/completions',
+          apiKey: 'secret',
+          client: client,
+        ),
+        [
+          'deepseek/deepseek-v4-flash',
+          'openai/gpt-6.2-sol',
+          'vendor/no-modality',
+        ],
+      );
+      expect(requested.single.url.toString(),
+          'https://api.trustedrouter.com/v1/models');
+      expect(requested.single.headers['X-Title'], 'Modu Reader');
+
+      final other = buildAiModelsRequest(
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        apiKey: 'secret',
+        protocol: AiProtocol.openai,
+      );
+      expect(other.headers, isNot(contains('X-Title')));
+    });
+
     test('rejects invalid provider URLs before making a request', () {
       expect(
         () => buildAiModelsRequest(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:modu_reader/models/ai_provider.dart';
+import 'package:modu_reader/service/ai/ai_services.dart';
 import 'package:http/http.dart' as http;
 
 /// Fetches the list of available model IDs from an OpenAI-compatible /models endpoint.
@@ -87,6 +88,7 @@ AiModelsRequest buildAiModelsRequest({
         headers: {
           'Authorization': 'Bearer $apiKey',
           'Accept': 'application/json',
+          ...aiServiceHeaders(url),
         },
       ),
     AiProtocol.claude => AiModelsRequest(
@@ -142,9 +144,18 @@ Uri _geminiModelsUri(Uri endpoint) {
 
 /// AI/ML API lists image, video, speech and embedding models on the same
 /// /models endpoint; only `openai/chat-completions` entries work with chat.
+/// TrustedRouter does the same and gives each model a modality such as
+/// `text+image->text`; only models that write text are kept.
 /// Other services keep their full list.
 bool _isChatModel(Uri modelsUri, dynamic model) {
-  if (modelsUri.host.toLowerCase() != 'api.aimlapi.com') return true;
+  final host = modelsUri.host.toLowerCase();
+  if (host == 'api.trustedrouter.com') {
+    final architecture = model is Map ? model['architecture'] : null;
+    final modality = architecture is Map ? architecture['modality'] : null;
+    if (modality is! String) return true;
+    return modality.split('->').last.split('+').contains('text');
+  }
+  if (host != 'api.aimlapi.com') return true;
   if (model is! Map || model['type'] == null) return true;
   return model['type'] == 'openai/chat-completions';
 }

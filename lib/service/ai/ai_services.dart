@@ -18,6 +18,13 @@ class AiServiceOption {
   final String defaultModel;
 }
 
+/// Names the app to TrustedRouter. Other services get no extra headers.
+Map<String, String> aiServiceHeaders(String url) {
+  final host = Uri.tryParse(url.trim())?.host.toLowerCase();
+  if (host != 'api.trustedrouter.com') return const {};
+  return const {'X-Title': 'Modu Reader'};
+}
+
 List<AiServiceOption> buildDefaultAiServices() {
   return [
     !EnvVar.enableOpenAiConfig
@@ -77,6 +84,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultUrl: 'https://openrouter.ai/api/v1/chat/completions',
       defaultApiKey: 'YOUR_API_KEY',
       defaultModel: 'openai/gpt-6.2-sol',
+    ),
+    AiServiceOption(
+      identifier: 'trustedrouter',
+      title: 'TrustedRouter',
+      logo: 'assets/images/providers/trustedrouter.png',
+      defaultUrl: 'https://api.trustedrouter.com/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'deepseek/deepseek-v4-flash',
     ),
     AiServiceOption(
       identifier: 'aimlapi',

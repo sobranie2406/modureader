@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:langchain_anthropic/langchain_anthropic.dart';
 import 'package:langchain_google/langchain_google.dart';
 import 'package:langchain_openai/langchain_openai.dart';
+import 'package:modu_reader/service/ai/ai_services.dart';
 
 /// Normalized configuration for LangChain-backed chat providers.
 class LangchainAiConfig {
@@ -106,6 +107,7 @@ class LangchainAiConfig {
       apiKey: apiKey,
       model: model,
       baseUrl: _deriveBaseUrl(url),
+      headers: aiServiceHeaders(url),
       reasoningEffort: reasoningEffort,
       temperature: temperature,
       maxTokens: maxTokens,
