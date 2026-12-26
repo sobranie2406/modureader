@@ -123,6 +123,7 @@ void main() {
     final source = <String, dynamic>{
       'aiProviders': 'secret',
       'webdavInfo': 'password',
+      'remoteS3LibraryConnection': 's3-library-secret',
       'onlineTtsConfig_custom': 'key',
       'translateServiceConfig_baidu': 'key',
       'vectorModelConfig': 'key',

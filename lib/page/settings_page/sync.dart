@@ -414,10 +414,12 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         enabled: true,
         password: password,
       );
-      await RemoteLibrarySettingsSyncService().prepareLocalDatabase(
-        enabled: true,
-        password: password,
-      );
+      for (final s3 in [false, true]) {
+        await RemoteLibrarySettingsSyncService(s3: s3).prepareLocalDatabase(
+          enabled: true,
+          password: password,
+        );
+      }
       await Prefs().saveSyncAiSettingsEncryptionPassword(password);
       Prefs().syncAiSettingsToWebdav = true;
       if (mounted) setState(() {});
@@ -438,11 +440,13 @@ class _SyncSettingState extends ConsumerState<SyncSetting> {
         password: password,
         force: true,
       );
-      await RemoteLibrarySettingsSyncService().prepareLocalDatabase(
-        enabled: true,
-        password: password,
-        force: true,
-      );
+      for (final s3 in [false, true]) {
+        await RemoteLibrarySettingsSyncService(s3: s3).prepareLocalDatabase(
+          enabled: true,
+          password: password,
+          force: true,
+        );
+      }
       await Prefs().saveSyncAiSettingsEncryptionPassword(password);
       if (!mounted) return;
       setState(() {});

@@ -15,8 +15,8 @@ import 's3_signer.dart';
 /// library. Unlike WebDAV, directories are virtual prefixes, not MKCOL objects.
 class S3SyncClient extends SyncClientBase {
   S3SyncClient(Map<String, dynamic> config,
-      {Dio? dio, DateTime Function()? now})
-      : _settings = S3Config(config),
+      {Dio? dio, DateTime Function()? now, bool library = false})
+      : _settings = S3Config(config, library: library),
         _dio = dio ?? Dio(),
         _now = now ?? DateTime.now {
     _dio.options.connectTimeout = const Duration(seconds: 12);
@@ -38,6 +38,7 @@ class S3SyncClient extends SyncClientBase {
   bool get isConfigured => _settings.configured;
   @override
   void updateConfig(Map<String, dynamic> newConfig) {
+    if (_settings.library) throw StateError('Read-only library');
     _settings = S3Config(newConfig);
     _coolUntil = null;
   }
@@ -59,6 +60,9 @@ class S3SyncClient extends SyncClientBase {
   }) async {
     final settings =
         _settings; // Freeze config for the duration of this request.
+    if (settings.library && method != 'GET' && method != 'HEAD') {
+      throw StateError('Read-only library');
+    }
     if (!settings.configured) {
       throw const FormatException('S3 credentials are required');
     }
@@ -172,29 +176,50 @@ class S3SyncClient extends SyncClientBase {
   Future<List<RemoteFile>> readDir(String path) async =>
       (await _list(path)).files;
 
+  void close() => _dio.close(force: true);
+
+  Future<List<RemoteFile>> listLibrary(String path, CancelToken? token) async {
+    if (!_settings.library) throw StateError('Not a library connection');
+    return (await _list(path, cancel: token)).files;
+  }
+
+  Future<Response<ResponseBody>> getLibraryBook(
+      String path, CancelToken token, Map<String, String> headers) {
+    if (!_settings.library) throw StateError('Not a library connection');
+    return _request('GET', _settings.key(path), cancelToken: token, headers: {
+      'accept-encoding': 'identity',
+      if (headers['Range'] != null) 'range': headers['Range']!,
+      if (headers['If-Range'] != null) 'if-match': headers['If-Range']!,
+    });
+  }
+
   Future<({List<RemoteFile> files, bool exists})> _list(String path,
-      {bool probe = false}) async {
+      {bool probe = false, CancelToken? cancel}) async {
     final encoded = _settings.useEncodedListingNames;
     try {
-      return await _listPages(path, probe: probe, requestEncoding: encoded);
+      return await _listPages(path,
+          cancel: cancel, probe: probe, requestEncoding: encoded);
     } on _S3ListingEncodingException {
       if (!encoded) rethrow;
       // Discard all partial pages before retrying with literal XML names.
-      return _listPages(path, probe: probe, requestEncoding: false);
+      return _listPages(path,
+          cancel: cancel, probe: probe, requestEncoding: false);
     }
   }
 
   Future<({List<RemoteFile> files, bool exists})> _listPages(String path,
-      {required bool probe, required bool requestEncoding}) async {
+      {required bool probe,
+      required bool requestEncoding,
+      CancelToken? cancel}) async {
     final raw = _settings.key(path);
-    final prefix = raw.endsWith('/') ? raw : '$raw/';
+    final prefix = raw.isEmpty || raw.endsWith('/') ? raw : '$raw/';
     final seenTokens = <String>{};
     final result = <String, RemoteFile>{};
     var hasMarker = false;
     String? token;
     for (var page = 0; page < 10000; page++) {
       final v2 = _settings.listVersion == 'v2';
-      final response = await _request('GET', null, query: {
+      final response = await _request('GET', null, cancelToken: cancel, query: {
         if (v2) 'list-type': '2',
         'prefix': prefix,
         'delimiter': '/',

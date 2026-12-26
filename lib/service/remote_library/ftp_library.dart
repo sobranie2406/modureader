@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:modu_reader/service/book_transfer.dart';
+import 'package:modu_reader/utils/get_path/get_cache_dir.dart';
 import 'package:flutter/foundation.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
 
@@ -46,7 +48,10 @@ bool _safeUri(Uri uri) {
 }
 
 class FtpLibrary extends RemoteLibrary {
-  FtpLibrary(this.root, {String username = '', String password = ''})
+  FtpLibrary(this.root,
+      {String username = '',
+      String password = '',
+      this.cacheDirectory = getAnxCacheDir})
       : _username = username,
         _password = password {
     if (!_safeUri(root) || !root.path.endsWith('/')) {
@@ -58,6 +63,7 @@ class FtpLibrary extends RemoteLibrary {
   @override
   final Uri root;
   final String _username, _password;
+  final Future<Directory> Function() cacheDirectory;
   final _sessions = <_FtpSession>{};
   bool _closed = false;
 
@@ -165,6 +171,67 @@ class FtpLibrary extends RemoteLibrary {
     });
   }
 
+  Future<bool> _tryRanges(LibraryEntry entry, File partial, CancelToken cancel,
+      void Function(int, int) progress) async {
+    final size = entry.size!;
+    final path = _path(entry.uri);
+    Future<String?> version(_FtpSession session) async {
+      final bytes = await session.command('SIZE $path');
+      if (bytes.code != 213 || bytes.text.trim() != '213 $size') return null;
+      final time = await session.command('MDTM $path');
+      if (time.code != 213 ||
+          !RegExp(r'^213 [0-9]{14}(?:[.][0-9]+)?$')
+              .hasMatch(time.text.trim())) {
+        return null;
+      }
+      return time.text.trim();
+    }
+
+    final stamp = await _run(cancel, version);
+    if (stamp == null) return false;
+    try {
+      await downloadBookParts(
+          uri: entry.uri,
+          identity: _username,
+          versionTag: stamp,
+          cacheDirectory: cacheDirectory,
+          output: partial,
+          size: size,
+          cancel: cancel,
+          progress: progress,
+          stillCurrent: () async => await _run(cancel, version) == stamp,
+          read: (start, end, token, write) => _run(token, (session) async {
+                if (await version(session) != stamp) throw RangeUnavailable();
+                var remaining = end - start + 1;
+                final toEnd = end == size - 1;
+                await session.receive('RETR $path', (stream) async {
+                  await for (final chunk in stream) {
+                    session.checkOpen();
+                    if (toEnd && chunk.length > remaining) {
+                      throw RangeUnavailable();
+                    }
+                    final length = chunk.length.clamp(0, remaining);
+                    await write(Uint8List.sublistView(chunk, 0, length));
+                    remaining -= length;
+                    // FTP has no end offset. Close a non-final data socket early.
+                    if (remaining == 0 && !toEnd) return;
+                  }
+                  if (remaining != 0) throw RangeUnavailable();
+                }, restart: start, partial: !toEnd);
+              }));
+      return true;
+    } on RangeUnavailable {
+      return false;
+    } on FtpLibraryException catch (e) {
+      if (e.failure == FtpFailure.authentication ||
+          e.failure == FtpFailure.notFound) {
+        rethrow;
+      }
+      // Servers may limit concurrent logins or reject REST on a data channel.
+      return false;
+    }
+  }
+
   @override
   Future<void> download(LibraryEntry entry, File target, CancelToken cancel,
       void Function(int received, int total) onProgress) async {
@@ -181,6 +248,19 @@ class FtpLibrary extends RemoteLibrary {
     RandomAccessFile? output;
     var ownsPartial = false;
     try {
+      if ((entry.size ?? 0) >= (32 << 20)) {
+        await checkBookSpace(target.parent, entry.size! * 2);
+        await partial.create(exclusive: true);
+        ownsPartial = true;
+        if (await _tryRanges(entry, partial, cancel, onProgress)) {
+          if (cancel.isCancelled) throw cancel.cancelError!;
+          if (_closed) throw const FtpLibraryException(FtpFailure.connection);
+          await partial.rename(target.path);
+          ownsPartial = false;
+          return;
+        }
+        if (cancel.isCancelled) throw cancel.cancelError!;
+      }
       await _run(cancel, (session) async {
         final path = _path(entry.uri);
         final size = await session.command('SIZE $path');
@@ -192,7 +272,8 @@ class FtpLibrary extends RemoteLibrary {
         if (total > WebdavLibrary.maxBookBytes) {
           throw const FormatException('File too large');
         }
-        await partial.create(exclusive: true);
+        await checkBookSpace(target.parent, total * 2);
+        if (!ownsPartial) await partial.create(exclusive: true);
         ownsPartial = true;
         final file = await partial.open(mode: FileMode.write);
         output = file;
@@ -376,13 +457,17 @@ class _FtpSession {
   }
 
   Future<void> receive(
-      String request, Future<void> Function(Stream<Uint8List>) read) async {
+      String request, Future<void> Function(Stream<Uint8List>) read,
+      {int? restart, bool partial = false}) async {
     final data = await _passiveSocket();
     _data = data;
     try {
+      if (restart != null && (await command('REST $restart')).code != 350) {
+        throw RangeUnavailable();
+      }
       require(await command(request), {125, 150});
       await read(data.timeout(_ioTimeout));
-      require(await _readReply(), {226, 250});
+      if (!partial) require(await _readReply(), {226, 250});
     } finally {
       data.destroy();
       _data = null;

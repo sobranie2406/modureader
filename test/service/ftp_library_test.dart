@@ -1,12 +1,54 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:modu_reader/service/remote_library/webdav_library.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/service/remote_library/ftp_library.dart';
 
 void main() {
+  for (final rest in [true, false]) {
+    test('FTP binary blocks, resume or fallback (REST=$rest)', () async {
+      final server = await _FtpFixture.start();
+      server.large = true;
+      server.rest = rest;
+      addTearDown(server.close);
+      final root = FtpLibrary.parseRoot('127.0.0.1:${server.port}', '/books');
+      final tmp = await Directory.systemTemp.createTemp('ftp-parts');
+      addTearDown(() => tmp.delete(recursive: true));
+      final ftp = FtpLibrary(root, cacheDirectory: () async => tmp);
+      addTearDown(ftp.close);
+      final target = File('${tmp.path}/file.pdf');
+      final entry =
+          LibraryEntry(root.resolve('file.pdf'), 'file.pdf', false, 32 << 20);
+      if (rest) {
+        final cancel = CancelToken();
+        await expectLater(
+            ftp.download(entry, target, cancel, (n, t) {
+              if (n > 1048576) cancel.cancel();
+            }),
+            throwsA(anything));
+        expect(await target.exists(), false);
+        server.commands.clear();
+      }
+      await ftp.download(entry, target, CancelToken(), (n, t) {});
+      expect(await target.length(), 32 << 20);
+      final offsets = server.commands.where((cmd) => cmd.startsWith('REST '));
+      expect(offsets, isNotEmpty);
+      if (rest) {
+        expect(offsets.any((cmd) => !['REST 0', 'REST 16777216'].contains(cmd)),
+            true);
+      }
+      final bytes = await target
+          .openRead((16 << 20) - 1, (16 << 20) + 1)
+          .expand((b) => b)
+          .toList();
+      expect(bytes, [1, 2]);
+    });
+  }
+
   test('accepts an FTP server address and rejects unsafe roots and credentials',
       () {
     expect(FtpLibrary.parseRoot('nas.local:2121', '/有 空格/#书').toString(),
@@ -152,6 +194,7 @@ class _FtpFixture {
 
   final ServerSocket _controlServer;
   final bool legacy, blockDownload, wrongSize;
+  bool large = false, rest = false;
   final commands = <String>[];
   final _connections = <Socket>{};
   final _passiveServers = <ServerSocket>{};
@@ -177,6 +220,7 @@ class _FtpFixture {
         .transform(const LineSplitter());
     Future<Socket>? dataConnection;
     var directory = '/';
+    int restart = 0;
     try {
       control.write('220-Test FTP\r\nBanner text\r\n220 Ready\r\n');
       await for (final command in lines) {
@@ -218,7 +262,19 @@ class _FtpFixture {
             final data = await dataConnection!;
             control.write('150 Data ready\r\n');
             if (command.startsWith('RETR ')) {
-              data.add(book);
+              if (large) {
+                final chunk = Uint8List(65536);
+                for (int pos = restart; pos < (32 << 20);) {
+                  final limit = pos < (16 << 20) ? 16 << 20 : 32 << 20;
+                  final n = (limit - pos).clamp(0, chunk.length);
+                  chunk.fillRange(0, n, pos < (16 << 20) ? 1 : 2);
+                  data.add(Uint8List.sublistView(chunk, 0, n));
+                  await data.flush();
+                  pos += n;
+                }
+              } else {
+                data.add(book);
+              }
               if (blockDownload) {
                 await data.flush();
                 downloadStarted.complete();
@@ -234,6 +290,13 @@ class _FtpFixture {
             await data.close();
             data.destroy();
             control.write('226 Transfer complete\r\n');
+          case 'REST' when rest:
+            restart = int.parse(command.substring(5));
+            control.write('350 Restart accepted\r\n');
+          case 'MDTM' when large:
+            control.write('213 20261031123456\r\n');
+          case 'SIZE' when large:
+            control.write('213 33554432\r\n');
           case 'SIZE':
             control.write('213 ${book.length + (wrongSize ? 1 : 0)}\r\n');
           default:

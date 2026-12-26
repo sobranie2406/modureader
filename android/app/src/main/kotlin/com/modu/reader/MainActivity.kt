@@ -183,6 +183,10 @@ class MainActivity : AudioServiceActivity() {
             INSTALL_INFO_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "availableBytes" -> {
+                    val path = call.arguments as? String
+                    result.success(path?.let { java.io.File(it).usableSpace.takeIf { bytes -> bytes > 0 } })
+                }
                 "getInstallInfo" -> {
                     try {
                         val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -24,9 +24,9 @@ Ordinary book reading does not require AI, cloud sync or online speech. Download
 | TXT / Markdown | Converted to EPUB, then use normal reading, notes and sync | The source is unchanged; Markdown does not execute Mermaid, LaTeX or scripts |
 | Organization | Folders, bulk moves, tags, pins and book-menu actions | A cloud book record is separate from its downloaded body |
 | Cover badges | Original TXT / MD / UMD format when recognized, otherwise stored format; scanned-book classification | Display metadata does not change stored files or synchronization checksums |
-| Remote library | Independent WebDAV browsing, downloads and selectable folder imports including subfolders | Separate from library sync; does not edit server books; cancellation preserves completed imports |
+| Remote library | Read-only WebDAV, FTP and S3 browsing, downloads and selectable folder imports including subfolders | Separate from library sync; does not edit server books; cancellation preserves completed imports |
 
-Text UMD imports preserve chapters, metadata and supported covers, converting to EPUB in a background worker. The file limit is 64 MiB and decoded text is limited to 32 MiB; image/comic UMD is unsupported. Remote listings are parsed in a background worker with a 32 MiB response limit, while book downloads retain the 512 MiB limit.
+Text UMD imports preserve chapters, metadata and supported covers, converting to EPUB in a background worker. The file limit is 64 MiB and decoded text is limited to 32 MiB; image/comic UMD is unsupported. Remote listings are parsed in a background worker with a 32 MiB response limit, while individual book downloads support up to 4 GiB.
 
 Use UTF-8 Markdown. The first level-one heading supplies the title; headings form a table of contents. Common formatting, tables, code and static content are supported. Base64 images can be embedded; adjacent image folders are not read automatically and network images are not downloaded. Use EPUB for complete packaged resources. Markdown files are limited to 64 MiB. See [Markdown books](MARKDOWN_BOOKS.md).
 

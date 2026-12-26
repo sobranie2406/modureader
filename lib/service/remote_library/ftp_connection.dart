@@ -6,7 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum RemoteLibrarySource {
   webdav('WebDAV'),
-  ftp('FTP');
+  ftp('FTP'),
+  s3('S3');
 
   const RemoteLibrarySource(this.label);
   final String label;

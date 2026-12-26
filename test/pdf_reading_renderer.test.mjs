@@ -807,6 +807,58 @@ test('native PDF prefetch warms only the next page without relocating and stops 
     } finally {if(h.renderer.isConnected)h.close()}
 });
 
+test('turning to an in-flight scan uses the same bitmap and sharpens after settling', async()=>{
+    const h=harness(), requests=[]
+    let ready, finish, cancelled=0
+    const started = new Promise(resolve=>ready=resolve)
+    const gate = new Promise(resolve=>finish=resolve)
+    for(const section of h.renderer.book.sections) section.loadFrame=async()=>html
+    h.renderer.book.sections[1].scan=true
+    const oldDpr=globalThis.devicePixelRatio
+    globalThis.devicePixelRatio=3
+    h.source.cancel=()=>{cancelled++}
+    h.source.render=async request=>{
+        if(request.page===1){
+            requests.push(request)
+            if(requests.length===1){ ready(); await gate }
+        }
+        return {blob:new Blob(['png']),width:request.width,height:request.height}
+    }
+    try {
+        await h.renderer.setPdfLayout({version:1,pages:{}},true)
+        await h.renderer.goTo({index:0})
+        await started
+        const before=cancelled, turn=h.renderer.next()
+        finish()
+        await turn
+        assert.equal(cancelled,before)
+        assert.equal(h.renderer.index,1)
+        assert.equal(requests.length,1)
+        assert.equal(requests[0].width,1200)
+        await new Promise(resolve=>setTimeout(resolve,250))
+        assert.equal(requests.length,2)
+    } finally {finish();globalThis.devicePixelRatio=oldDpr;h.close()}
+})
+test('compact PDF keeps a single full-density scan render', async()=>{
+    const h=harness(), requests=[]
+    const oldDpr=globalThis.devicePixelRatio
+    globalThis.devicePixelRatio=2
+    h.renderer.book.compactPdf=true
+    for(const section of h.renderer.book.sections) {
+        section.loadFrame=async()=>html
+        section.scan=true
+    }
+    h.source.render=async request=>{
+        requests.push(request)
+        return {blob:new Blob(['png']),width:request.width,height:request.height}
+    }
+    try {
+        await h.renderer.setPdfLayout({version:1,pages:{}},true)
+        await h.renderer.goTo({index:0})
+        await new Promise(resolve=>setTimeout(resolve,350))
+        assert.deepEqual(requests.map(r=>[r.page,r.width]),[[0,1600],[1,1600]])
+    }finally{globalThis.devicePixelRatio=oldDpr;h.close()}
+})
 test('pending PDF prefetch yields to foreground navigation and cannot commit stale pages', async()=>{
     const h=harness(); let pending, cancelled=0;
     for(const section of h.renderer.book.sections) section.loadFrame=async()=>html;

@@ -369,6 +369,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('S3 library uses an independent read-only form', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    final before = prefs.getKeys();
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: RemoteLibrarySettings())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('S3'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sensitive data sync shares'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('remote-library-s3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Read-only S3 library'), findsWidgets);
+    expect(find.text('Sync prefix'), findsNothing);
+    expect(find.text('Test connection'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(prefs.getKeys(), before);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings save persists the password without enabling sync',
       (tester) async {
     final baselineKeys = (await SharedPreferences.getInstance()).getKeys();

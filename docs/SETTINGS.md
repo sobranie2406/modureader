@@ -42,7 +42,7 @@ Open **Settings** from the home navigation. The app language can follow the syst
 | Offline local model settings | Vector/embedding and OCR models, sources, download/import, selection and deletion |
 | Narrate | Engine, voice, speed and editable narration-style templates |
 | Sync and backup | WebDAV / S3, automatic and encrypted credential sync, database backup and global settings files/links |
-| Remote library settings | Separate WebDAV browsing and book downloads |
+| Remote library settings | Read-only WebDAV, FTP and S3 browsing and downloads |
 | Translation | Engine, target language, AI and DeepL / DeepLX |
 | Experimental features | Plugins, enabled by default; install packages from the signed project catalog |
 | Advanced | Storage, cache, TXT chapter splitting, logs and network |
@@ -281,11 +281,11 @@ Ordinary and PDF readers do not show sync-success messages. After a failed reade
 
 Timed sync during reading is off by default. It requires cloud sync (WebDAV or object storage) and automatic sync, runs during foreground reading and respects Wi-Fi-only settings. The default is 5 minutes, with 1/2/3/5/10/15/30/60-minute choices. Locking or leaving pauses it; returning waits a full interval. Missed intervals are not replayed and requests do not overlap.
 
-**Sync service settings, API keys and passwords** is separate and off by default, and shared by WebDAV and object storage. It requires an independent sync encryption password of at least 12 characters, not your WebDAV password or object-storage key. Sensitive service settings use AES-256-GCM encryption; WebDAV/object-storage connection credentials are excluded. The encryption password is not included in sync data. Books, notes and the whole database do not become encrypted, and lost passwords cannot recover the keys.
+**Sync service settings, API keys and passwords** is separate and off by default, and shared by WebDAV and object storage. It requires an independent sync encryption password of at least 12 characters, not your WebDAV password or object-storage key. Sensitive service settings use AES-256-GCM encryption. Credentials for the synchronization server itself are excluded. The encryption password is not included in sync data. Books, notes and the whole database do not become encrypted, and lost passwords cannot recover the keys.
 
-**Remote library settings** configures a separate browse/download connection; it does not modify that library server's files. Configuration is stored locally, and credentials follow their independent transfer switch. This is distinct from library synchronization.
+**Remote library settings** provides separate read-only WebDAV, FTP and S3 connections. For S3, grant list and object read access. Leave the prefix blank to browse the entire bucket. Testing the connection only lists the directory. The optional sensitive-data sync setting encrypts and transfers WebDAV and S3 library credentials independently of the sync target. FTP settings stay on this device. Use plain FTP only on a trusted network.
 
-In **Remote library**, use the current-folder import button or a folder's menu to include supported books in subfolders, then select the books to download and import. Transfers run sequentially with duplicate checks, progress and cancellation; already imported books remain after cancellation. Directory listings are parsed in a background worker with a 32 MiB response limit. Book downloads retain the 512 MiB limit and their integrity checks.
+In **Remote library**, use the current-folder import button or a folder's menu to include supported books in subfolders, then select the books to download and import. Transfers run sequentially with duplicate checks, progress and cancellation; already imported books remain after cancellation. WebDAV directory responses are limited to 32 MiB. Each book can be up to 4 GiB. Reserve space for two copies during import. WebDAV and S3 need byte ranges and strong ETags to resume from cached parts. FTP needs SIZE, MDTM, REST and multiple connections. It cannot distinguish changes that preserve both file size and modification time. Downloads use two connections starting at 32 MiB and four starting at 128 MiB, falling back to one when necessary.
 
 ## Two backup types
 

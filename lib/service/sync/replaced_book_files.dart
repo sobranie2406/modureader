@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:modu_reader/service/book_transfer.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/sync/private_book_sync_client.dart';
 import 'package:sqflite/sqflite.dart';
@@ -16,7 +17,7 @@ import 'package:modu_reader/service/sync/sync_paths.dart';
 class ReplacedBookFiles {
   static const table = 'modu_replaced_book_files';
   static const recycleRoot = 'modu/replaced-files-v1';
-  static const maxFileBytes = 512 * 1024 * 1024;
+  static const maxFileBytes = maxRemoteBookBytes;
   static const maxFilesPerSync = 3;
   static final _md5 = RegExp(r'^[0-9a-fA-F]{32}$');
 
@@ -217,6 +218,8 @@ class ReplacedBookFiles {
                 nextMd5.toLowerCase()) {
           continue;
         }
+        await next.delete();
+        await checkBookSpace(staging, props.size! * 2);
         final old = File('${staging.path}/old');
         if (!await _downloadBook(path, old, client) ||
             (await md5.bind(old.openRead()).first).toString() !=
@@ -328,6 +331,7 @@ class ReplacedBookFiles {
         props.size! > maxFileBytes) {
       return false;
     }
+    await checkBookSpace(target.parent, props.size!);
     await client.downloadFile(path, target.path);
     return await target.length() == props.size;
   }

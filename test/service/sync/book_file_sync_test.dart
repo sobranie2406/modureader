@@ -6,6 +6,7 @@ import 'package:modu_reader/service/sync/replaced_book_files.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
 import 'package:modu_reader/service/sync/sync_paths.dart';
+import 'package:modu_reader/service/sync/webdav_client.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -26,6 +27,37 @@ class DelayedListingClient extends CleanupClient {
 }
 
 void main() {
+  test('book transfers run in pairs except on rate-limited WebDAV', () async {
+    for (final host in ['example.test', 'dav.jianguoyun.com']) {
+      final dav = WebdavClient(
+          url: 'https://$host', username: 'reader', password: 'test');
+      var active = 0, peak = 0;
+      final completed = <int>[];
+      await forEachBookTransfer(dav, [1, 2, 3], (i) async {
+        active++;
+        if (active > peak) peak = active;
+        await Future<void>.delayed(Duration.zero);
+        active--;
+        completed.add(i);
+      });
+      expect(peak, host == 'example.test' ? 2 : 1);
+      expect(completed, unorderedEquals([1, 2, 3]));
+    }
+  });
+
+  test('a failed PUT drains its peer before aborting the batch', () async {
+    final dav = WebdavClient(
+        url: 'https://example.test', username: 'reader', password: 'test');
+    final completed = <int>[];
+    await expectLater(
+        forEachBookTransfer(dav, [1, 2, 3], (i) async {
+          if (i == 1) throw StateError('failed PUT');
+          await Future<void>.delayed(Duration.zero);
+          completed.add(i);
+        }),
+        throwsStateError);
+    expect(completed, [2]);
+  });
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
   late Directory temp;

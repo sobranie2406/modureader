@@ -8,7 +8,9 @@ import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/settings/sync_secret_field.dart';
 
 class S3SettingsDialog extends StatefulWidget {
-  const S3SettingsDialog({super.key, required this.initial});
+  const S3SettingsDialog(
+      {super.key, required this.initial, this.library = false});
+  final bool library;
   final Map<String, dynamic> initial;
   @override
   State<S3SettingsDialog> createState() => _S3SettingsDialogState();
@@ -62,7 +64,7 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
             text: widget.initial[key] as String? ??
                 (key == 'region'
                     ? 'us-east-1'
-                    : key == 'remoteRoot'
+                    : key == 'remoteRoot' && !widget.library
                         ? 'modu'
                         : ''))
     };
@@ -96,7 +98,7 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
   bool validate() {
     if (!_form.currentState!.validate()) return false;
     try {
-      final config = S3Config(values);
+      final config = S3Config(values, library: widget.library);
       final host = config.endpoint.host;
       String? hint;
       if (addressing == 'path' &&
@@ -136,8 +138,11 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
       }
       return true;
     } catch (_) {
-      setState(() => message = tr("请检查端点、桶名、区域和同步目录。",
-          "Check the endpoint, bucket, region and sync folder."));
+      setState(() => message = widget.library
+          ? tr('请检查端点、桶名、区域和书库前缀。',
+              'Check the endpoint, bucket, region and library prefix.')
+          : tr("请检查端点、桶名、区域和同步目录。",
+              "Check the endpoint, bucket, region and sync folder."));
       return false;
     }
   }
@@ -203,7 +208,9 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
   Widget build(BuildContext context) => PopScope(
       canPop: !busy,
       child: AlertDialog(
-          title: Text(tr('对象存储（S3 兼容）', 'Object storage (S3 compatible)')),
+          title: Text(widget.library
+              ? tr('S3 只读书库', 'Read-only S3 library')
+              : tr('对象存储（S3 兼容）', 'Object storage (S3 compatible)')),
           content: SizedBox(
               width: 540,
               child: SingleChildScrollView(
@@ -262,7 +269,13 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
                                     ? tr('存储桶 Bucket（含 -APPID）',
                                         'Bucket (including -APPID)')
                                     : tr('存储桶 Bucket', 'Bucket')),
-                        field('remoteRoot', tr('同步目录 / 对象前缀', 'Sync prefix')),
+                        field(
+                            'remoteRoot',
+                            widget.library
+                                ? tr('书库前缀（留空浏览整个桶）',
+                                    'Library prefix (blank for entire bucket)')
+                                : tr('同步目录 / 对象前缀', 'Sync prefix'),
+                            optional: widget.library),
                         field(
                             'accessKeyId',
                             provider == 'tencent'
@@ -327,12 +340,16 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
                                     : (v) => setState(() => insecure = v)),
                           ],
                         ),
-                        SettingHelp(
-                            title: Text(ModuStrings.text(
-                                context, "同步目录", "Sync folder")),
-                            description: Text(tr(
-                                "各设备使用相同的桶和目录。切换前请下载只保存在云端的书籍。",
-                                "Use the same bucket and folder on each device. Download cloud-only books before switching."))),
+                        if (widget.library)
+                          Text(tr('仅需列举目录和读取对象的权限。测试连接只读取目录。',
+                              'Allow listing and reading objects. The connection test only lists the folder.'))
+                        else
+                          SettingHelp(
+                              title: Text(ModuStrings.text(
+                                  context, "同步目录", "Sync folder")),
+                              description: Text(tr(
+                                  "各设备使用相同的桶和目录。切换前请下载只保存在云端的书籍。",
+                                  "Use the same bucket and folder on each device. Download cloud-only books before switching."))),
                         if (busy)
                           const Padding(
                               padding: EdgeInsets.all(12),
@@ -357,10 +374,22 @@ class _S3SettingsDialogState extends State<S3SettingsDialog> {
                           message = null;
                         });
                         try {
-                          await S3SyncClient(values).testFullCapabilities();
+                          final client =
+                              S3SyncClient(values, library: widget.library);
+                          try {
+                            if (widget.library) {
+                              await client.ping();
+                            } else {
+                              await client.testFullCapabilities();
+                            }
+                          } finally {
+                            client.close();
+                          }
                           if (mounted) {
-                            setState(() => message = tr('连接、上传、下载校验和删除测试通过。',
-                                'Connection, upload, read-back and deletion passed.'));
+                            setState(() => message = widget.library
+                                ? tr('已成功读取书库目录。', 'Library listing succeeded.')
+                                : tr('连接、上传、下载校验和删除测试通过。',
+                                    'Connection, upload, read-back and deletion passed.'));
                           }
                         } catch (error) {
                           if (mounted) {

@@ -424,7 +424,8 @@ final settingsSearchIndex = <SettingsSearchEntry>[
       localized: (l) => l.readingPageAutoMarkSelection,
       keywords: ['自动标注', '自动划线']),
   SettingsSearchEntry('reading', 'double-click-delete-mark', '双击删除标注',
-      'Double-click to delete a mark', keywords: ['双击', '快速删除', '划线', 'double tap']),
+      'Double-click to delete a mark',
+      keywords: ['双击', '快速删除', '划线', 'double tap']),
   SettingsSearchEntry('reading', 'long-press-select-paragraph', '长按选择整段',
       'Select paragraph on long press',
       keywords: ['长按选段']),
@@ -1171,6 +1172,10 @@ final settingsSearchIndex = <SettingsSearchEntry>[
         '遠程書庫',
         'remote library'
       ]),
+  SettingsSearchEntry(
+      'remoteLibrary', 'remote-library-s3', 'S3 只读书库', 'Read-only S3 library',
+      fallbackKey: 'remote-library-source',
+      keywords: ['S3 书库', 'S3 書庫', 'S3 只讀書庫', '对象存储', 'bucket', 'MinIO']),
   SettingsSearchEntry('remoteLibrary', 'remote-library-settings-frame', '连接配置',
       'Connection settings',
       keywords: ['連接配置', 'connection config', '连接设置', '連接設定', '书库连接', '書庫連接']),

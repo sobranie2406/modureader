@@ -61,9 +61,12 @@ void openSettingsSearchResult(BuildContext context, SettingsSearchEntry target,
   final subpage = target.subpage;
   if (!isMobile || subpage == null) {
     final category = about ? null : settings[index];
-    final Widget sections = target.id == 'remote-library-directory'
-        ? const RemoteLibrarySettings(initialSource: RemoteLibrarySource.ftp)
-        : category?['sections'] ?? const AboutSettings();
+    final Widget sections = target.id == 'remote-library-s3'
+        ? const RemoteLibrarySettings(initialSource: RemoteLibrarySource.s3)
+        : target.id == 'remote-library-directory'
+            ? const RemoteLibrarySettings(
+                initialSource: RemoteLibrarySource.ftp)
+            : category?['sections'] ?? const AboutSettings();
     final detail = SettingsPageBody(
       title: category?['title'] ?? L10n.of(context).appAbout,
       titleBuilder:

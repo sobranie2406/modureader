@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
+import 'package:modu_reader/service/remote_library/s3_library.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -412,28 +413,40 @@ class AiSettingsSyncService {
 /// Older clients and a fresh device's empty AI settings cannot erase this data.
 class RemoteLibrarySettingsSyncService extends AiSettingsSyncService {
   RemoteLibrarySettingsSyncService(
-      {super.databaseProvider, super.preferences, super.cipher});
+      {super.databaseProvider,
+      super.preferences,
+      super.cipher,
+      this.s3 = false});
+  final bool s3;
+  String get _key => s3 ? S3LibraryStore.key : LibraryConnectionStore.key;
+  void _validate(String raw) {
+    if (s3) {
+      S3LibraryStore.decode(raw);
+    } else {
+      LibraryConnectionStore.decode(raw);
+    }
+  }
 
   @override
-  String get recordId => 'remote-library-settings-v1';
+  String get recordId =>
+      s3 ? 'remote-s3-library-settings-v1' : 'remote-library-settings-v1';
   @override
-  bool get hasLocalSettings =>
-      _preferences.containsKey(LibraryConnectionStore.key);
+  bool get hasLocalSettings => _preferences.containsKey(_key);
   @override
   Map<String, Object?> collectPreferences() {
-    final raw = _preferences.getString(LibraryConnectionStore.key)!;
-    LibraryConnectionStore.decode(raw);
-    return {LibraryConnectionStore.key: raw};
+    final raw = _preferences.getString(_key)!;
+    _validate(raw);
+    return {_key: raw};
   }
 
   @override
   Future<void> applyPreferences(Map<String, Object?> values) async {
-    final raw = values[LibraryConnectionStore.key];
+    final raw = values[_key];
     if (values.length != 1 || raw is! String) {
       throw const FormatException('Invalid encrypted library settings');
     }
-    LibraryConnectionStore.decode(raw);
-    final ok = await _preferences.setString(LibraryConnectionStore.key, raw);
+    _validate(raw);
+    final ok = await _preferences.setString(_key, raw);
     if (!ok) throw StateError('Cannot restore library connection');
   }
 }

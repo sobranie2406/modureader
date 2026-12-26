@@ -86,6 +86,7 @@ export class FixedLayout extends HTMLElement {
     #pdfPrefetchTimer
     #pdfPrefetchGeneration = 0
     #pdfPrefetchBusy = false
+    #pdfPendingRaster
     #pdfBudget = new PdfRenderBudget()
     #pdfScroll
     #destroyed = false
@@ -244,14 +245,29 @@ export class FixedLayout extends HTMLElement {
             if (frame.detailUrl) URL.revokeObjectURL(frame.detailUrl)
         }
     }
-    #cancelPdfDetail() {
+    #pdfBaseRequest(page, region, paired = false) {
+        const bounds = this.getBoundingClientRect()
+        const width = paired ? (bounds.width - PDF_SPREAD_GAP) / 2 : bounds.width
+        const density = devicePixelRatio || 1
+        // Ink uses one final bitmap to avoid a second screen refresh.
+        const dpr = this.book.sections[page].scan && !this.book.compactPdf
+            ? Math.min(density, 1.5) : density
+        return { page, region, enhancement: this.#pdfView.enhancement,
+            hideWatermarks: this.#pdfView.display?.hideWatermarks,
+            width: Math.max(1, width * dpr), height: Math.max(1, bounds.height * dpr) }
+    }
+    #cancelPdfDetail(page, panel) {
         clearTimeout(this.#pdfDetailTimer)
         this.#pdfDetailGeneration++
         clearTimeout(this.#pdfPrefetchTimer)
         this.#pdfPrefetchGeneration++
         if (this.#pdfPrefetchBusy) {
-            this.book?.readingRegionRenderer?.cancel()
-            this.book?.cropRegionRenderer?.cancel()
+            const pending = this.#pdfPendingRaster
+            if (!pending || pending.page !== page || pending.panel !== panel) {
+                this.book?.readingRegionRenderer?.cancel()
+                this.book?.cropRegionRenderer?.cancel()
+            }
+            this.#pdfPendingRaster = null
             this.#pdfPrefetchBusy = false
         }
     }
@@ -269,7 +285,7 @@ export class FixedLayout extends HTMLElement {
             if (!active() || !this.readerActive) return
             this.#pdfPrefetchBusy = true
             try {
-                const ahead = this.#pdfBudget.ahead
+                const ahead = this.book.compactPdf ? 1 : this.#pdfBudget.ahead
                 for (let n = 0; n < ahead && target && active() && this.readerActive; n++) {
                     const {page, panel} = target, started = performance.now()
                     if (!this.book.sections[page]?.loadFrame) break
@@ -278,12 +294,13 @@ export class FixedLayout extends HTMLElement {
                     const regions = await resolveReadingRegions(this.#pdfLayout, page, this.book,
                         {hideWatermarks: this.#pdfView.display?.hideWatermarks, active})
                     if (!active()) return
-                    const bounds = this.getBoundingClientRect()
-                    await this.book.readingRegionRenderer.render({page, region: regions[panel],
-                        enhancement: this.#pdfView.enhancement,
-                        hideWatermarks: this.#pdfView.display?.hideWatermarks,
-                        width: Math.max(1, bounds.width * (devicePixelRatio || 1)),
-                        height: Math.max(1, bounds.height * (devicePixelRatio || 1))})
+                    const request = this.#pdfBaseRequest(page, regions[panel])
+                    const promise = this.book.readingRegionRenderer.render(request)
+                    this.#pdfPendingRaster = {page, panel, key: JSON.stringify(request), promise}
+                    try { await promise }
+                    finally {
+                        if (this.#pdfPendingRaster?.promise === promise) this.#pdfPendingRaster = null
+                    }
                     if (!active()) return
                     this.#pdfBudget.record(performance.now() - started)
                     target = adjacentPanel(this.#pdfLayout, this.book.sections.length, page, panel, 1, this.book)
@@ -435,7 +452,8 @@ export class FixedLayout extends HTMLElement {
         const companionCenter = paired && center && reason === 'layout' && this.#pdfCompanion?.index === otherPage
             ? this.#pdfCompanion.center : null
         const generation = ++this.#pdfGeneration
-        this.#cancelPdfDetail()
+        const pending = this.#pdfPendingRaster
+        this.#cancelPdfDetail(page, panel)
         this.#pdfScroll?.suspend()
         this.#pdfBusy = true
         this.#pdfRetry = () => this.#showPdfPanel(page, panel, reason, anchor, center)
@@ -483,12 +501,13 @@ export class FixedLayout extends HTMLElement {
                 }
                 const crop = fallback ? FULL_PAGE : regions[shownPanel]
                 if (!nativeText) {
-                    const bounds = this.getBoundingClientRect(), dpr = devicePixelRatio || 1
-                    const width = paired ? (bounds.width - PDF_SPREAD_GAP) / 2 : bounds.width
-                    const result = await this.book.readingRegionRenderer.render({ page: index, region: crop,
-                        enhancement: this.#pdfView.enhancement,
-                        hideWatermarks: this.#pdfView.display?.hideWatermarks,
-                        width: Math.max(1, width * dpr), height: Math.max(1, bounds.height * dpr) })
+                    const request = this.#pdfBaseRequest(index, crop, paired)
+                    let result
+                    if (pending?.key === JSON.stringify(request)) {
+                        result = await pending.promise.catch(() => null)
+                        checkActive()
+                    }
+                    result ??= await this.book.readingRegionRenderer.render(request)
                     checkActive()
                     frame.raster = {width: result.width, height: result.height}
                     frame.baseUrl = URL.createObjectURL(result.blob)

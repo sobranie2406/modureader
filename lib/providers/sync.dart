@@ -85,8 +85,9 @@ class Sync extends _$Sync {
   Completer<void>? _syncIdle;
   Future<void> _lifecycleSync = Future.value();
   final _localDownloads = LocalBookDownload();
-  int _activeDownloads = 0;
-  bool get hasActiveTransfers => _syncRunning || _activeDownloads > 0;
+  Future<void> _bookFinalization = Future.value();
+  int _activeTransfers = 0;
+  bool get hasActiveTransfers => _syncRunning || _activeTransfers > 0;
   bool _pendingAutomatic = false;
   SyncDirection? _pendingManualDirection;
   final _autoStart = AutoSyncStartGate();
@@ -244,7 +245,7 @@ class Sync extends _$Sync {
   }
 
   void _finishTransfer() {
-    if (_activeDownloads > 0) return;
+    if (_activeTransfers > 0) return;
     changeState(state.copyWith(
       isSyncing: _syncRunning,
       direction: SyncDirection.both,
@@ -750,10 +751,12 @@ class Sync extends _$Sync {
         enabled: Prefs().syncAiSettingsToWebdav,
         password: Prefs().syncAiSettingsEncryptionPassword,
       );
-      await RemoteLibrarySettingsSyncService().prepareLocalDatabase(
-        enabled: Prefs().syncAiSettingsToWebdav,
-        password: Prefs().syncAiSettingsEncryptionPassword,
-      );
+      for (final s3 in [false, true]) {
+        await RemoteLibrarySettingsSyncService(s3: s3).prepareLocalDatabase(
+          enabled: Prefs().syncAiSettingsToWebdav,
+          password: Prefs().syncAiSettingsEncryptionPassword,
+        );
+      }
       await TranslationUsageSyncService().prepareLocalDatabase(
         enabled: Prefs().syncAiSettingsToWebdav,
         password: Prefs().syncAiSettingsEncryptionPassword,
@@ -981,10 +984,13 @@ class Sync extends _$Sync {
     if (restored) {
       ref.read(aiProvidersProvider.notifier).refresh();
     }
-    await RemoteLibrarySettingsSyncService().restoreFromDownloadedDatabase(
-      enabled: Prefs().syncAiSettingsToWebdav,
-      password: Prefs().syncAiSettingsEncryptionPassword,
-    );
+    for (final s3 in [false, true]) {
+      await RemoteLibrarySettingsSyncService(s3: s3)
+          .restoreFromDownloadedDatabase(
+        enabled: Prefs().syncAiSettingsToWebdav,
+        password: Prefs().syncAiSettingsEncryptionPassword,
+      );
+    }
     await TranslationUsageSyncService().restoreFromDownloadedDatabase(
       enabled: Prefs().syncAiSettingsToWebdav,
       password: Prefs().syncAiSettingsEncryptionPassword,
@@ -1026,8 +1032,9 @@ class Sync extends _$Sync {
     if (client != null) {
       final status = ref.read(syncStatusProvider.notifier);
       var completed = false;
-      await status.addUploading(remotePath);
+      _activeTransfers++;
       try {
+        await status.addUploading(remotePath);
         await client.uploadFile(
           localPath,
           remotePath,
@@ -1035,6 +1042,8 @@ class Sync extends _$Sync {
           onProgress: (sent, total) {
             changeState(state.copyWith(
               isSyncing: true,
+              direction: SyncDirection.upload,
+              fileName: localPath.split('/').last,
               count: sent,
               total: total,
             ));
@@ -1042,12 +1051,13 @@ class Sync extends _$Sync {
         );
         completed = true;
       } finally {
+        _activeTransfers--;
         _finishTransfer();
         await status.removeUploading(remotePath, completed: completed);
       }
+    } else {
+      _finishTransfer();
     }
-
-    _finishTransfer();
   }
 
   Future<void> downloadFile(String remotePath, String localPath,
@@ -1057,7 +1067,7 @@ class Sync extends _$Sync {
       throw const SyncFeedbackFailure(SyncFailureCode.notConfigured);
     }
     final client = await _assetTransferClient(configured, remotePath);
-    _activeDownloads++;
+    _activeTransfers++;
     changeState(state.copyWith(isSyncing: true));
     var completed = false;
     try {
@@ -1078,6 +1088,8 @@ class Sync extends _$Sync {
           onProgress: (received, total) {
             changeState(state.copyWith(
               isSyncing: true,
+              direction: SyncDirection.download,
+              fileName: remotePath.split('/').last,
               count: received,
               total: total,
             ));
@@ -1087,7 +1099,7 @@ class Sync extends _$Sync {
       completed = true;
     } finally {
       // Publish completion only after checksum verification and atomic rename.
-      _activeDownloads--;
+      _activeTransfers--;
       _finishTransfer();
       await ref
           .read(syncStatusProvider.notifier)
@@ -1204,7 +1216,7 @@ class Sync extends _$Sync {
 
   Future<void> downloadMultipleBooks(List<int> bookIds) async {
     final books = <Book>[];
-    for (final id in bookIds) {
+    for (final id in bookIds.toSet()) {
       final book = await bookDao.selectBookById(id);
       if (PrivateLibrary.instance.canSyncBook(book)) books.add(book);
     }
@@ -1213,8 +1225,8 @@ class Sync extends _$Sync {
     int successCount = 0;
     int failCount = 0;
 
+    final client = _syncClient;
     try {
-      final client = _syncClient;
       if (client != null) {
         await client.ping();
       } else {
@@ -1226,20 +1238,20 @@ class Sync extends _$Sync {
       return;
     }
 
-    for (final book in books) {
+    await forEachBookTransfer(client, books, (book) async {
       final bookId = book.id;
-      if (!PrivateLibrary.instance.canSyncBook(book)) continue;
+      if (!PrivateLibrary.instance.canSyncBook(book)) return;
       try {
         AnxLog.info('WebDAV: Downloading book ID $bookId: ${book.title}');
         await _downloadBook(book);
         successCount++;
       } on PrivateBookSyncBlocked {
-        continue;
+        return;
       } catch (e) {
         AnxLog.severe('WebDAV: Failed to download book ID $bookId: $e');
         failCount++;
       }
-    }
+    });
 
     final summary = bookDownloadSummary(L10n.of(navigatorKey.currentContext!),
         success: successCount, failed: failCount);
@@ -1291,68 +1303,11 @@ class Sync extends _$Sync {
       final remotePath = SyncPaths.data(book.filePath);
       final localPath = getBasePath(book.filePath);
       await downloadFile(remotePath, localPath, expectedMd5: book.md5);
-      await BookSources.store?.save(book.md5, book.filePath,
-          kind: 'internal', locator: book.filePath);
-      await _cleanupReplacedLocalBooks();
-      try {
-        final client = _syncClient;
-        if (client != null) {
-          await WereadMetadataSync(
-            client: client,
-            cache: await getAnxCacheDir(),
-            durableDirectory: await getAnxDataBasesDir(),
-          ).sync([book]);
-        }
-      } catch (_) {
-        await _pendingSync.request();
-        _retryPendingSyncLater();
-        AnxLog.warning('WeRead metadata transfer deferred');
-      }
-      try {
-        final client = _syncClient;
-        if (client != null) {
-          await BangumiMetadataSync(
-            client: client,
-            cache: await getAnxCacheDir(),
-            durableDirectory: await getAnxDataBasesDir(),
-          ).sync([book]);
-        }
-      } catch (_) {
-        await _pendingSync.request();
-        _retryPendingSyncLater();
-        AnxLog.warning('Bangumi metadata transfer deferred');
-      }
-      try {
-        final client = _syncClient;
-        if (client != null) {
-          await DocumentReflowSync(
-            client: client,
-            cache: await getAnxCacheDir(),
-            durableDirectory: await getAnxDataBasesDir(),
-          ).sync([book]);
-        }
-      } catch (error) {
-        // Keep a successful original download; retry only its optional OCR data.
-        await _pendingSync.request();
-        _retryPendingSyncLater();
-        AnxLog.warning(
-            'Downloaded book OCR cache deferred: ${error.runtimeType}');
-        AnxToast.show(ModuStrings.text(
-            navigatorKey.currentContext!,
-            '书籍已下载，OCR 缓存同步失败，将在下次同步重试。',
-            'Book downloaded. OCR cache transfer will retry on the next sync.'));
-      }
-      if (DocumentReadingMode.supportsImageBook(book.filePath)) {
-        try {
-          await getBookMetadata(io.File(localPath),
-              book: book, classificationOnly: true);
-        } catch (_) {
-          // Advisory detection cannot turn a successful download into a failure.
-          AnxLog.warning(
-              'Downloaded book classification unavailable; manual mode remains available');
-        }
-      }
-      await ref.read(bookListProvider.notifier).refresh();
+      // Metadata, OCR and old-file reclamation share state across books.
+      final ready =
+          _bookFinalization.then((_) => _finishBookDownload(book, localPath));
+      _bookFinalization = ready.catchError((Object _) {});
+      await ready;
     } on PrivateBookSyncBlocked {
       rethrow;
     } catch (e) {
@@ -1363,6 +1318,74 @@ class Sync extends _$Sync {
       AnxLog.severe('Failed to download book: ${syncFailureDiagnostic(e)}');
       rethrow;
     }
+  }
+
+  Future<void> _finishBookDownload(Book book, String localPath) async {
+    if (!PrivateLibrary.instance.canSyncBook(book)) {
+      throw const PrivateBookSyncBlocked();
+    }
+    await BookSources.store?.save(book.md5, book.filePath,
+        kind: 'internal', locator: book.filePath);
+    await _cleanupReplacedLocalBooks();
+    try {
+      final client = _syncClient;
+      if (client != null) {
+        await WereadMetadataSync(
+          client: client,
+          cache: await getAnxCacheDir(),
+          durableDirectory: await getAnxDataBasesDir(),
+        ).sync([book]);
+      }
+    } catch (_) {
+      await _pendingSync.request();
+      _retryPendingSyncLater();
+      AnxLog.warning('WeRead metadata transfer deferred');
+    }
+    try {
+      final client = _syncClient;
+      if (client != null) {
+        await BangumiMetadataSync(
+          client: client,
+          cache: await getAnxCacheDir(),
+          durableDirectory: await getAnxDataBasesDir(),
+        ).sync([book]);
+      }
+    } catch (_) {
+      await _pendingSync.request();
+      _retryPendingSyncLater();
+      AnxLog.warning('Bangumi metadata transfer deferred');
+    }
+    try {
+      final client = _syncClient;
+      if (client != null) {
+        await DocumentReflowSync(
+          client: client,
+          cache: await getAnxCacheDir(),
+          durableDirectory: await getAnxDataBasesDir(),
+        ).sync([book]);
+      }
+    } catch (error) {
+      // Keep a successful original download; retry only its optional OCR data.
+      await _pendingSync.request();
+      _retryPendingSyncLater();
+      AnxLog.warning(
+          'Downloaded book OCR cache deferred: ${error.runtimeType}');
+      AnxToast.show(ModuStrings.text(
+          navigatorKey.currentContext!,
+          '书籍已下载，OCR 缓存同步失败，将在下次同步重试。',
+          'Book downloaded. OCR cache transfer will retry on the next sync.'));
+    }
+    if (DocumentReadingMode.supportsImageBook(book.filePath)) {
+      try {
+        await getBookMetadata(io.File(localPath),
+            book: book, classificationOnly: true);
+      } catch (_) {
+        // Advisory detection cannot turn a successful download into a failure.
+        AnxLog.warning(
+            'Downloaded book classification unavailable; manual mode remains available');
+      }
+    }
+    await ref.read(bookListProvider.notifier).refresh();
   }
 
   Future<bool> isCurrentEmpty() async {

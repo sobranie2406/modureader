@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
+import 'package:modu_reader/service/remote_library/s3_library.dart';
 import 'package:modu_reader/service/sync/ai_settings_sync.dart';
 import 'package:modu_reader/service/sync/row_sync_engine.dart';
 import 'package:modu_reader/service/sync/row_sync_store.dart';
@@ -32,6 +33,36 @@ void main() {
           databaseProvider: () async => db,
           preferences: await SharedPreferences.getInstance());
 
+  test('S3 library uses its own encrypted record and honors opt-in and clear',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    final sync = RemoteLibrarySettingsSyncService(
+        s3: true, databaseProvider: () async => db, preferences: prefs);
+    await S3LibraryStore.save({
+      'endpoint': 'https://storage.test',
+      'bucket': 'ebooks',
+      'accessKeyId': 'id',
+      'secretAccessKey': 'secret-test-library-key',
+      'remoteRoot': ''
+    });
+    expect(await sync.prepareLocalDatabase(enabled: false, password: password),
+        false);
+    expect(await sync.prepareLocalDatabase(enabled: true, password: password),
+        true);
+    expect(jsonEncode(await db.query(aiSettingsSyncTable)),
+        isNot(contains('secret-test-library-key')));
+    await prefs.remove(S3LibraryStore.key);
+    expect(
+        await sync.restoreFromDownloadedDatabase(
+            enabled: true, password: password),
+        true);
+    expect((await S3LibraryStore.load())['bucket'], 'ebooks');
+    expect(prefs.containsKey('s3Info'), false);
+    expect(prefs.containsKey(LibraryConnectionStore.key), false);
+    await S3LibraryStore.save({});
+    expect(await sync.prepareLocalDatabase(enabled: true, password: password),
+        true);
+  });
   test('shared switch off never exports or restores library credentials',
       () async {
     final prefs = await SharedPreferences.getInstance();

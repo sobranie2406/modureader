@@ -2,11 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:modu_reader/service/book_transfer.dart';
+import 'package:modu_reader/utils/get_path/get_cache_dir.dart';
 import 'package:modu_reader/service/book_formats.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xml/xml.dart';
+
+part 'book_ranges.dart';
 
 class LibraryConnection {
   const LibraryConnection(
@@ -179,9 +184,93 @@ abstract class RemoteLibrary {
   }
 }
 
-class WebdavLibrary extends RemoteLibrary {
-  WebdavLibrary(LibraryConnection connection)
-      : root = connection.root,
+abstract class HttpBookLibrary extends RemoteLibrary {
+  Future<Directory> Function() get cacheDirectory;
+  String get cacheIdentity;
+  Future<Response<ResponseBody>> requestBook(
+      Uri uri, CancelToken cancel, Map<String, String> headers);
+
+  Future<Response<ResponseBody>> _fullDownload(Uri uri, CancelToken cancel) =>
+      requestBook(uri, cancel, const {});
+
+  @override
+  Future<void> download(LibraryEntry entry, File target, CancelToken cancel,
+      void Function(int received, int total) onProgress) async {
+    if (!contains(entry.uri)) {
+      throw const FormatException('Outside configured library');
+    }
+    if (!entry.isBook || (entry.size ?? 0) > maxRemoteBookBytes) {
+      throw const FormatException('Unsupported file or file too large');
+    }
+    final partial = File('${target.path}.part');
+    if (await target.exists() || await partial.exists()) {
+      throw StateError('Download staging file already exists');
+    }
+    RandomAccessFile? output;
+    try {
+      final size = entry.size ?? -1;
+      Response<ResponseBody>? response;
+      if (size >= (32 << 20)) {
+        await checkBookSpace(target.parent, size * 2);
+        response = await _downloadRanges(entry, partial, cancel, onProgress);
+        if (response == null) {
+          if (cancel.isCancelled) throw cancel.cancelError!;
+          await partial.rename(target.path);
+          return;
+        }
+      } else {
+        response = await _fullDownload(entry.uri, cancel);
+      }
+      final type = response.headers.value('content-type') ?? '';
+      final total =
+          int.tryParse(response.headers.value('content-length') ?? '') ?? -1;
+      if (response.statusCode != 200 ||
+          type.toLowerCase().contains('text/html') ||
+          total > maxRemoteBookBytes ||
+          response.headers.value('content-range') != null) {
+        await response.data!.stream.listen(null).cancel();
+        throw const FormatException('Not a book or file too large');
+      }
+      try {
+        if (size < (32 << 20) || total > size) {
+          await checkBookSpace(target.parent, (total >= 0 ? total : size) * 2);
+        }
+      } catch (_) {
+        await response.data!.stream.listen(null).cancel();
+        rethrow;
+      }
+      output = await partial.open(mode: FileMode.write);
+      var received = 0;
+      await for (final chunk in response.data!.stream) {
+        if (cancel.isCancelled) throw StateError('Cancelled');
+        received += chunk.length;
+        if (received > maxRemoteBookBytes) {
+          throw const FormatException('File too large');
+        }
+        await output.writeFrom(chunk);
+        onProgress(received, total);
+      }
+      if (cancel.isCancelled ||
+          received == 0 ||
+          (total >= 0 && received != total) ||
+          (total < 0 && size > 0 && received != size)) {
+        throw const FormatException('Incomplete download');
+      }
+      await output.close();
+      output = null;
+      await partial.rename(target.path);
+    } finally {
+      await output?.close();
+      if (await partial.exists()) await partial.delete();
+    }
+  }
+}
+
+class WebdavLibrary extends HttpBookLibrary {
+  WebdavLibrary(LibraryConnection connection,
+      {this.cacheDirectory = getAnxCacheDir})
+      : _username = connection.username,
+        root = connection.root,
         _dio = Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 30),
@@ -197,7 +286,27 @@ class WebdavLibrary extends RemoteLibrary {
   @override
   final Uri root;
   final Dio _dio;
-  static const maxBookBytes = 512 * 1024 * 1024;
+  final String _username;
+  @override
+  final Future<Directory> Function() cacheDirectory;
+  @override
+  String get cacheIdentity => _username;
+  @override
+  Future<Response<ResponseBody>> requestBook(
+      Uri uri, CancelToken cancel, Map<String, String> headers) {
+    _check(uri);
+    return _dio.getUri<ResponseBody>(uri,
+        options: Options(
+            responseType: ResponseType.stream,
+            headers: headers,
+            validateStatus: (code) =>
+                code == 200 ||
+                headers.isNotEmpty &&
+                    const {206, 400, 412, 416, 501}.contains(code)),
+        cancelToken: cancel);
+  }
+
+  static const maxBookBytes = maxRemoteBookBytes;
   static const maxListingBytes = 32 * 1024 * 1024;
 
   @override
@@ -308,56 +417,6 @@ class WebdavLibrary extends RemoteLibrary {
   }
 
   @override
-  Future<void> download(LibraryEntry entry, File target, CancelToken cancel,
-      void Function(int received, int total) onProgress) async {
-    _check(entry.uri);
-    if (!entry.isBook || (entry.size ?? 0) > maxBookBytes) {
-      throw const FormatException('Unsupported file or file too large');
-    }
-    final partial = File('${target.path}.part');
-    if (await target.exists() || await partial.exists()) {
-      throw StateError('Download staging file already exists');
-    }
-    RandomAccessFile? output;
-    try {
-      final response = await _dio.getUri<ResponseBody>(entry.uri,
-          options: Options(
-              responseType: ResponseType.stream,
-              validateStatus: (code) => code == 200),
-          cancelToken: cancel);
-      final type = response.headers.value('content-type') ?? '';
-      final total =
-          int.tryParse(response.headers.value('content-length') ?? '') ?? -1;
-      if (type.toLowerCase().contains('text/html') || total > maxBookBytes) {
-        await response.data!.stream.listen(null).cancel();
-        throw const FormatException('Not a book or file too large');
-      }
-      output = await partial.open(mode: FileMode.write);
-      var received = 0;
-      await for (final chunk in response.data!.stream) {
-        if (cancel.isCancelled) throw StateError('Cancelled');
-        received += chunk.length;
-        if (received > maxBookBytes) {
-          throw const FormatException('File too large');
-        }
-        await output.writeFrom(chunk);
-        onProgress(received, total);
-      }
-      if (cancel.isCancelled ||
-          received == 0 ||
-          (total >= 0 && received != total)) {
-        throw const FormatException('Incomplete download');
-      }
-      await output.close();
-      output = null;
-      await partial.rename(target.path);
-    } finally {
-      await output?.close();
-      if (await partial.exists()) await partial.delete();
-    }
-  }
-
-  @override
   void close() => _dio.close(force: true);
 }
 
@@ -377,6 +436,12 @@ DateTime? _propertyDate(Iterable<XmlElement> properties) {
 }
 
 String libraryError(Object error, bool zh, {bool listing = false}) {
+  if (error is InsufficientBookSpace ||
+      (error is FileSystemException && error.osError?.errorCode == 28)) {
+    return zh
+        ? '可用空间不足，请清理存储后重试。'
+        : 'Not enough free space. Free up storage and retry.';
+  }
   if (error is LibraryListingException) {
     if (error.reason == 'tooLarge') {
       return zh
@@ -417,6 +482,6 @@ String libraryError(Object error, bool zh, {bool listing = false}) {
         : 'Cannot read this folder. Check its path and the server listing format.';
   }
   return zh
-      ? '操作失败：请检查地址、文件格式或大小（最大 512 MiB）后重试。'
-      : 'Operation failed. Check the URL, file format and size (max 512 MiB).';
+      ? '操作失败：请检查地址、文件格式或大小（最大 4 GiB）后重试。'
+      : 'Operation failed. Check the URL, file format and size (max 4 GiB).';
 }

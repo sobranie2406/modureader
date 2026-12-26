@@ -1,8 +1,10 @@
 /// S3-compatible transport options, independent from library/sync state.
 class S3Config {
-  S3Config(Map<String, dynamic> values) : values = Map.unmodifiable(values) {
+  S3Config(Map<String, dynamic> values, {this.library = false})
+      : values = Map.unmodifiable(values) {
     validate();
   }
+  final bool library;
   final Map<String, dynamic> values;
   String text(String key, [String fallback = '']) =>
       (values[key] as String?) ?? fallback;
@@ -12,7 +14,7 @@ class S3Config {
   String get accessKey => text('accessKeyId');
   String get secretKey => text('secretAccessKey');
   String get token => text('sessionToken');
-  String get root => text('remoteRoot', 'modu');
+  String get root => text('remoteRoot', library ? '' : 'modu');
   String get addressing => text('addressing', 'path');
   String get signature => text('signature', 'v4');
   String get listVersion => text('listVersion', 'v2');
@@ -70,8 +72,8 @@ class S3Config {
         !['v1', 'v2'].contains(listVersion)) {
       throw const FormatException('Invalid S3 protocol option');
     }
-    checkPath(root);
-    if (root.isEmpty || root.startsWith('/') || root.endsWith('/')) {
+    if (root.isNotEmpty) checkPath(root);
+    if (!library && root.isEmpty) {
       throw const FormatException(
           'Sync prefix must be a non-empty relative path');
     }
@@ -100,10 +102,18 @@ class S3Config {
       throw const FormatException(
           'Object path is outside the Modu sync directory');
     }
+    if (root.isEmpty) {
+      return path == 'modu' ? '' : '${path.substring(5)}${trailing ? '/' : ''}';
+    }
     return '$root${path.substring(4)}${trailing ? '/' : ''}';
   }
 
   String logicalPath(String key) {
+    if (root.isEmpty) {
+      final path = 'modu/$key';
+      this.key(path);
+      return path;
+    }
     if (key != root && !key.startsWith('$root/')) {
       throw const FormatException('Unexpected object prefix');
     }

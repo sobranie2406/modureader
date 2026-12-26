@@ -7,6 +7,7 @@ import 'package:modu_reader/models/custom_css_profile.dart';
 import 'package:modu_reader/service/book_local_sources.dart';
 import 'package:modu_reader/service/ocr/document_reflow_store.dart';
 import 'package:modu_reader/service/read_only_book_file.dart';
+import 'package:modu_reader/service/remote_library/s3_library.dart';
 import 'package:modu_reader/service/remote_library/ftp_connection.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -382,6 +383,7 @@ bool isCredentialPreference(String key) =>
       'sftpInfo',
       'remoteLibraryConnection',
       FtpConnectionStore.key,
+      S3LibraryStore.key,
       'syncAiSettingsEncryptionPassword',
       'syncAiSettingsToWebdav'
     }.contains(key) ||

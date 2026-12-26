@@ -1,6 +1,7 @@
 import 'matched_reading_transport_check.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'package:modu_reader/service/remote_library/s3_library.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,6 +171,45 @@ class S3Fixture {
 }
 
 void main() {
+  for (final prefix in ['', '书库/Books']) {
+    test(
+        'read-only S3 library lists pages and downloads under "$prefix" without writes',
+        () async {
+      final fixture = S3Fixture();
+      await fixture.start();
+      addTearDown(() => fixture.server.close(force: true));
+      final config = fixture
+          .client({'remoteRoot': prefix.isEmpty ? 'modu' : prefix}).config
+        ..['remoteRoot'] = prefix;
+      final key = prefix.isEmpty ? '' : '$prefix/';
+      fixture.objects.addAll({
+        '${key}A/中文 +#.pdf': [1, 2, 3],
+        '${key}B.txt': [4],
+        '${key}C.epub': [5]
+      });
+      final library = S3Library(config);
+      addTearDown(library.close);
+      final entries = await library.list(library.root);
+      expect(entries.map((e) => e.name), ['A', 'B.txt', 'C.epub']);
+      final book = (await library.list(entries.first.uri)).single;
+      expect(book.name, '中文 +#.pdf');
+      final temp = await Directory.systemTemp.createTemp('s3-library');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File('${temp.path}/test.pdf');
+      await library.download(book, file, CancelToken(), (_, __) {});
+      expect(await file.readAsBytes(), [1, 2, 3]);
+      expect(library.contains(Uri.parse('s3://otherbucket/x')), false);
+      expect(library.contains(library.root.resolve('bad%2Fname')), false);
+      final readonly = S3SyncClient(config, library: true);
+      addTearDown(readonly.close);
+      await readonly.ping();
+      await expectLater(
+          readonly.uploadFile(file.path, 'modu/test.pdf'), throwsStateError);
+      await expectLater(readonly.remove('modu/test.pdf'), throwsStateError);
+      expect(fixture.calls, everyElement(startsWith('GET ')));
+      if (prefix.isEmpty) expect(() => S3Config(config), throwsFormatException);
+    });
+  }
   test('literal listing names are scoped to RainYun only', () {
     for (final host in ['cn-nb1.rains3.com', '19216811.cn-nb1.rains3.com']) {
       expect(

@@ -61,6 +61,7 @@ export const createPdfRegionRenderer = (pdf, {
     createCanvas = createDocumentCanvas,
     encode = encodeDocumentCanvas,
     cacheRaster = false,
+    cacheBytesLimit = 8 * 1024 * 1024,
     highResolution = false,
 } = {}) => {
     let current, currentRequest, currentSignal, currentPromise, tail = Promise.resolve(), generation = 0
@@ -169,9 +170,9 @@ export const createPdfRegionRenderer = (pdf, {
                 const result = { blob, page: pageNumber, width: plan.width, height: plan.height,
                     region: plan.region, sourceRegion: plan.sourceRegion, rotation: plan.rotation,
                     ...(cropDetection ? {cropDetection} : {}) }
-                if (blob.size <= 8 * 1024 * 1024) {
+                if (blob.size <= cacheBytesLimit) {
                     cache.set(key, result); cacheBytes += blob.size
-                    while (cache.size > 4 || cacheBytes > 8 * 1024 * 1024) {
+                    while (cache.size > 4 || cacheBytes > cacheBytesLimit) {
                         const oldest = cache.keys().next().value
                         cacheBytes -= cache.get(oldest).blob.size; cache.delete(oldest)
                     }

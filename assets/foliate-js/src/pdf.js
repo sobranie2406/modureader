@@ -582,7 +582,7 @@ const renderPage = async (page, getImageBlob, frameOnly = false, compact = false
     let url
     try { url = URL.createObjectURL(html) }
     catch (error) { if (!frameOnly) URL.revokeObjectURL(src); throw error }
-    return { url, urls: frameOnly ? [url] : [url, src], bytes: (blob?.size ?? 0) + html.size }
+    return { url, scan: frameOnly && !container.textContent.trim(), urls: frameOnly ? [url] : [url, src], bytes: (blob?.size ?? 0) + html.size }
 }
 
 const makeTOCItem = item => ({
@@ -657,7 +657,11 @@ export const makePDF = async (file, { metadataOnly = false, readerPlatform, comp
     book.regionRenderer = createPdfRegionRenderer(pdf, {cacheRaster: true})
     book.extractPageText = request => extractPdfText(pdf, request)
     // Preview/editor requests must not cancel the visible reading surface.
-    book.readingRegionRenderer = createPdfRegionRenderer(pdf)
+    book.compactPdf = compact
+    book.readingRegionRenderer = createPdfRegionRenderer(pdf, {
+        cacheBytesLimit: compact || (globalThis.navigator?.deviceMemory && navigator.deviceMemory <= 4)
+            ? 4 * 1024 * 1024 : 8 * 1024 * 1024,
+    })
     // Prepared scroll pages must not cancel the visible high-resolution strip.
     book.scrollRegionRenderer = createPdfRegionRenderer(pdf, {
         highResolution: true,
@@ -692,6 +696,7 @@ export const makePDF = async (file, { metadataOnly = false, readerPlatform, comp
                 resource.urls.forEach(url => URL.revokeObjectURL(url))
                 throw new Error('PDF reader closed during rendering')
             }
+            if (frameOnly) book.sections[i].scan = resource.scan
             cache.set(key, resource)
             return resource.url
         })()

@@ -13,11 +13,11 @@ Current guide for Modu 1.2.0+10082. See the [documentation index](README.md), [s
 
 ## Remote library connection or download problems
 
-Use **Settings → Library WebDAV**, which is separate from the existing sync connection. Enter the final directory URL and an account with listing/read access. Prefer HTTPS; the remote-library client refuses redirects, so use the destination URL directly.
+For WebDAV, use **Settings → Remote library settings → WebDAV**, which is separate from the existing sync connection. Enter the final directory URL and an account with listing/read access. Prefer HTTPS; the remote-library client refuses redirects, so use the destination URL directly.
 
 Saving retains the server, username and password locally across restarts, without additional local encryption. Older configurations that did not save a password need it entered and saved once. **Sync → Sync API keys** optionally includes the connection/password in encrypted automatic sync; participating devices need the same sync-encryption password. Clearing the connection propagates to other opted-in devices. It does not delete books or server files.
 
-Only one download runs at a time, up to 512 MiB per file. Leaving the remote-library tab cancels an unfinished download; once import starts, wait for it to finish. Check local free space and never post credentials or private directory URLs.
+Books download one at a time, up to 4 GiB each. Allow space for the download and a second copy during import. Retry an interrupted WebDAV, FTP or S3 download with the same account and file. If the server confirms the same version, Modu can reuse cached ranges. Leaving the remote-library tab cancels an unfinished download; once import starts, wait for it to finish. Check local free space and never post credentials or private directory URLs.
 
 For settings migration, use the top-level **Settings → Global settings backup**, with settings files or `modu:` links. These exports are not encrypted and can contain restorable credentials when included. Global and separate TTS configuration export have no QR export. The encrypted service-settings option belongs to the database ZIP backup, a different backup workflow; see [Settings](SETTINGS.md).
 

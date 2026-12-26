@@ -14,6 +14,7 @@ import 'package:modu_reader/widgets/bookshelf/book_import_picker.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/service/md5_service.dart';
+import 'package:modu_reader/service/remote_library/s3_library.dart';
 import 'package:modu_reader/service/remote_library/ftp_connection.dart';
 import 'package:modu_reader/service/remote_library/ftp_library.dart';
 import 'package:modu_reader/service/remote_library/webdav_library.dart';
@@ -115,6 +116,10 @@ class _RemoteLibraryPageState extends ConsumerState<RemoteLibraryPage> {
             _client = widget.clientFactory?.call(connection) ??
                 WebdavLibrary(connection);
           }
+        case RemoteLibrarySource.s3:
+          final config = await S3LibraryStore.load();
+          if (!mounted || generation != _connectionGeneration) return;
+          if (config.isNotEmpty) _client = S3Library(config);
         case RemoteLibrarySource.ftp:
           final connection = await FtpConnectionStore.load();
           if (!mounted || generation != _connectionGeneration) return;
@@ -186,8 +191,12 @@ class _RemoteLibraryPageState extends ConsumerState<RemoteLibraryPage> {
     if (mounted) AnxToast.show(value, context: context);
   }
 
-  String _libraryError(Object error, {bool listing = false}) =>
-      _source == RemoteLibrarySource.ftp
+  String _libraryError(Object error, {bool listing = false}) => _source ==
+              RemoteLibrarySource.s3 &&
+          listing
+      ? t('无法读取 S3 书库，请检查端点、桶名、前缀和列举权限。',
+          'Cannot list the S3 library. Check the endpoint, bucket, prefix and listing permission.')
+      : _source == RemoteLibrarySource.ftp
           ? ftpLibraryError(error, zh, listing: listing)
           : libraryError(error, zh, listing: listing);
 
