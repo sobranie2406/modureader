@@ -22,6 +22,7 @@ export 'package:modu_reader/models/plugin_manifest.dart'
         kAiInvokeCapability,
         kAiPromptPackCapability,
         kAiPricingCapability,
+        kAiTokenizerCapability,
         kArticleCaptureCapability,
         kArticleExtractCapability,
         kBookActionCapability,
@@ -321,6 +322,12 @@ const List<PluginPermissionSpec> kPluginPermissions = [
       group: PluginPermissionGroup.installOnly,
       zh: '添加或覆盖 AI 计费规则',
       en: 'Add or override AI pricing rules'),
+  PluginPermissionSpec(
+      token: kAiTokenizerCapability,
+      tier: PluginPermissionTier.install,
+      group: PluginPermissionGroup.installOnly,
+      zh: '提供模型 Tokenizer 词表',
+      en: 'Provide a model tokenizer vocabulary'),
   PluginPermissionSpec(
       token: kPluginDeviceSettingsCapability,
       tier: PluginPermissionTier.install,
