@@ -237,11 +237,18 @@ class ReadingTimeDao extends BaseDao {
     );
   }
 
+  /// Returns grouped reading-time records, newest first.
+  ///
+  /// By default records are grouped by book and calendar day (used by the
+  /// plugin statistics API). When [groupByRound] is true, each record
+  /// represents one reading round of a book on a day and includes its
+  /// `round` number (used by the AI reading-history tool).
   Future<List<ReadingTime>> queryReadingHistory({
     int? bookId,
     DateTime? from,
     DateTime? to,
     int? limit,
+    bool groupByRound = false,
   }) async {
     final where = <String>[PrivateLibrary.instance.bookIdPredicate()];
     final whereArgs = <Object?>[];
@@ -273,12 +280,16 @@ class ReadingTimeDao extends BaseDao {
         'MIN(id) AS id',
         'book_id',
         'DATE(date) AS date',
+        if (groupByRound) 'round',
         'SUM(reading_time) AS reading_time'
       ],
-      groupBy: 'book_id, DATE(date)',
+      groupBy:
+          groupByRound ? 'book_id, DATE(date), round' : 'book_id, DATE(date)',
       where: where.isEmpty ? null : where.join(' AND '),
       whereArgs: where.isEmpty ? null : whereArgs,
-      orderBy: 'datetime(date) DESC, id DESC',
+      orderBy: groupByRound
+          ? 'datetime(date) DESC, round DESC, id DESC'
+          : 'datetime(date) DESC, id DESC',
       limit: limit,
     );
   }

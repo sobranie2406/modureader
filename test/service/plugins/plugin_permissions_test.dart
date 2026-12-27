@@ -39,7 +39,11 @@ void main() {
     });
 
     test('install-tier capabilities are never runtime-grantable', () {
-      for (final capability in ['script:run', 'ai:prompt-pack']) {
+      for (final capability in [
+        'script:run',
+        'ai:prompt-pack',
+        'ai:tokenizer'
+      ]) {
         expect(isRuntimePermission(capability), isFalse);
       }
     });

@@ -7,6 +7,24 @@ totals, individual calls and per-request details. Open a provider in
 the rule currently in effect (custom, plugin or built-in) and lets you enter
 your own input/output price.
 
+## Replies and live estimates
+
+Use the arrows below a regenerated answer to switch versions. Each version
+links to its own usage record when available. Cancelling a retry or losing the
+connection leaves the previous answer in history.
+
+In **Settings → AI settings → Cost control**, choose live token counts or
+estimated cost. Actual provider usage takes precedence when available.
+The built-in estimator can learn from reported counts per model. You can
+review and reset this local calibration on the same page.
+
+To use an installed tokenizer, select automatic matching or a specific
+vocabulary. The reader loads only the matching vocabulary. It falls back to
+the built-in estimate when the model does not match or the file cannot load.
+The host reads declarative `.tiktoken` data locally without executing plugin
+code. Counts remain approximate because token splitting and chat templates
+vary across models.
+
 ## What is recorded
 
 Every call made through `aiGenerateStream` is recorded when it finishes,

@@ -14,7 +14,7 @@ class ReadingHistoryTool
       : super(
           name: 'reading_history',
           description:
-              'Retrieve historical reading sessions recorded by the app. Use this to analyse habits or reference when the user last read a book. Supports optional filters for book, date range, and record count. Returns the filtered entries plus totals for duration and count.',
+              'Retrieve historical reading rounds recorded by the app. Each entry is one reading round of a book on a day and includes its round number and readingDuration for that round. Use this to analyse habits or reference when the user last read a book. Supports optional filters for book, date range, and record count. totalReadingDuration sums all returned rounds; totalEntries is the number of rounds.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
@@ -72,6 +72,7 @@ class ReadingHistoryTool
       'to': input.to?.toIso8601String(),
       'totalEntries': records.length,
       'totalReadingDuration': convertSeconds(totalSeconds),
+      'totalRounds': records.length,
       'records': records.map((record) => record.toMap()).toList(),
     };
   }

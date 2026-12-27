@@ -1,4 +1,5 @@
 import 'package:modu_reader/service/ai/ai_services.dart';
+import 'package:modu_reader/service/ai/langchain_ai_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -41,5 +42,28 @@ void main() {
     // fallback selection, stays unchanged.
     expect(services.first.identifier, 'openai');
     expect(services.last.identifier, 'aimlapi');
+  });
+
+  test('includes a TrustedRouter preset without attribution headers', () {
+    final services = buildDefaultAiServices();
+    final trustedRouter = services.firstWhere(
+      (service) => service.identifier == 'trustedrouter',
+    );
+
+    expect(trustedRouter.title, 'TrustedRouter');
+    expect(trustedRouter.logo, 'assets/images/providers/trustedrouter.png');
+    expect(trustedRouter.defaultUrl,
+        'https://api.trustedrouter.com/v1/chat/completions');
+    expect(trustedRouter.defaultApiKey, 'YOUR_API_KEY');
+    expect(trustedRouter.defaultModel, 'deepseek/deepseek-v4-flash');
+    expect(services.first.identifier, 'openai');
+
+    final config = LangchainAiConfig.fromProvider(
+      providerId: trustedRouter.identifier,
+      model: trustedRouter.defaultModel,
+      apiKey: 'secret',
+      url: trustedRouter.defaultUrl,
+    );
+    expect(config.headers, isEmpty);
   });
 }

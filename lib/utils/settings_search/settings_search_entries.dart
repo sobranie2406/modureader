@@ -730,6 +730,23 @@ final settingsSearchIndex = <SettingsSearchEntry>[
         'max tokens',
         'context turns'
       ]),
+  SettingsSearchEntry('ai', 'ai-usage-center', 'AI 调用记录', 'AI usage',
+      keywords: ['AI 用量', '调用明细', 'token usage', '调用费用']),
+  SettingsSearchEntry('ai', 'ai-cost-control', '费用控制', 'Cost control',
+      keywords: [
+        '月度限额',
+        '预算',
+        '实时估算',
+        '估算来源',
+        '分词器',
+        '词表',
+        '校准',
+        'budget',
+        'monthly limit',
+        'live estimate',
+        'tokenizer',
+        'calibration'
+      ]),
   SettingsSearchEntry('ai', 'ai-rpm', 'AI 请求限流（RPM）', 'Rate Limit (RPM)',
       localized: (l) => l.settingsAiRpm,
       keywords: ['請求限流', '频率', '頻率', '请求数', '請求數']),
@@ -1552,8 +1569,12 @@ final settingsSearchIndex = <SettingsSearchEntry>[
       'advanced', 'storage-book-vector-index', '书籍向量索引', 'Book vector index',
       subpage: SettingsSubpage.storage),
   SettingsSearchEntry(
-      'advanced', 'storage-ai-chat-history', 'AI 对话历史', 'AI chat history',
-      subpage: SettingsSubpage.storage),
+      'advanced', 'storage-ai-chat-history', 'AI 对话与用量', 'AI chat & usage',
+      subpage: SettingsSubpage.storage,
+      keywords: ['AI 对话历史', 'AI chat history']),
+  SettingsSearchEntry(
+      'advanced', 'storage-plugins', '插件与词表', 'Plugins & vocabularies',
+      subpage: SettingsSubpage.storage, keywords: ['分词器', 'tokenizer']),
   SettingsSearchEntry(
       'advanced', 'storage-reading-backgrounds', '阅读背景', 'Reading backgrounds',
       subpage: SettingsSubpage.storage),

@@ -2261,6 +2261,34 @@ class Prefs extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What the live estimate shown while a reply streams contains: `tokens`
+  /// (default) or `cost` (estimated spend including the request input).
+  String get aiLiveEstimateMode {
+    final value = prefs.getString('aiLiveEstimateMode');
+    return value == 'cost' ? 'cost' : 'tokens';
+  }
+
+  set aiLiveEstimateMode(String value) {
+    prefs.setString('aiLiveEstimateMode', value == 'cost' ? 'cost' : 'tokens');
+    notifyListeners();
+  }
+
+  /// Where live estimates get their token counts: `builtin` (default, app
+  /// heuristics plus learned calibration), `auto` (match a vocabulary from
+  /// an installed ai:tokenizer plugin by provider/model) or a specific
+  /// `<rule.id>` to force one vocabulary. The old value `tokenizer` is
+  /// treated as `auto` for compatibility.
+  String get aiEstimateSource {
+    final value = prefs.getString('aiEstimateSource');
+    if (value == null || value.isEmpty || value == 'builtin') return 'builtin';
+    return value == 'tokenizer' ? 'auto' : value;
+  }
+
+  set aiEstimateSource(String value) {
+    prefs.setString('aiEstimateSource', value.isEmpty ? 'builtin' : value);
+    notifyListeners();
+  }
+
   String get aiBudgetWarnedMonth =>
       prefs.getString('aiBudgetWarnedMonth') ?? '';
 

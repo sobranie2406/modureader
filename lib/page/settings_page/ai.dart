@@ -4,25 +4,27 @@ import 'package:modu_reader/enums/ai_chat_display_mode.dart';
 import 'package:modu_reader/enums/ai_panel_position.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/page/settings_page/ai_cost_control_page.dart';
 import 'package:modu_reader/page/settings_page/ai_provider_list_page.dart';
 import 'package:modu_reader/page/settings_page/ai_usage_page.dart';
 import 'package:modu_reader/page/settings_page/ai_reading_skills.dart';
 import 'package:modu_reader/page/settings_page/settings_page.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
-import 'package:modu_reader/service/ai/ai_budget.dart';
 import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
-import 'package:modu_reader/service/ai/ai_usage_record.dart';
-import 'package:modu_reader/service/ai/ai_usage_store.dart';
+import 'package:flutter/services.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
 import 'package:modu_reader/widgets/common/anx_segmented_button.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
 import 'package:modu_reader/widgets/settings/settings_title.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AISettings extends ConsumerStatefulWidget {
-  const AISettings({super.key});
+  const AISettings({super.key, this.estimateCalibrator});
+
+  /// Test hook; defaults to the app-wide estimate calibrator.
+  final AiEstimateCalibrator? estimateCalibrator;
 
   @override
   ConsumerState<AISettings> createState() => _AISettingsState();
@@ -127,9 +129,19 @@ class _AISettingsState extends ConsumerState<AISettings> {
       SettingsSection(
         title: Text(ModuStrings.text(context, '费用控制', 'Cost control')),
         tiles: [
-          CustomSettingsTile(
-            key: const ValueKey('ai-budget-settings'),
-            child: const _AiBudgetSettingsTile(),
+          SettingsTile.navigation(
+            key: const ValueKey('ai-cost-control'),
+            leading: const Icon(Icons.tune_outlined),
+            title: Text(ModuStrings.text(context, '费用控制', 'Cost control')),
+            descriptionAsHelp: false,
+            description: Text(ModuStrings.text(context, '月度限额、实时估算与估算来源',
+                'Monthly limit, live estimate and estimate source')),
+            onPressed: (context) => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AiCostControlPage(
+                    estimateCalibrator: widget.estimateCalibrator),
+              ),
+            ),
           ),
         ],
       ),
@@ -310,210 +322,6 @@ class _AISettingsState extends ConsumerState<AISettings> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _AiBudgetSettingsTile extends StatefulWidget {
-  const _AiBudgetSettingsTile();
-
-  @override
-  State<_AiBudgetSettingsTile> createState() => _AiBudgetSettingsTileState();
-}
-
-class _AiBudgetSettingsTileState extends State<_AiBudgetSettingsTile> {
-  late final AiUsageStore _store;
-  late final TextEditingController _amountController;
-  bool _enabled = false;
-  String _currency = 'CNY';
-  bool _enforce = true;
-
-  static final TextInputFormatter _amountFormatter =
-      TextInputFormatter.withFunction((oldValue, newValue) {
-    if (newValue.text.isEmpty ||
-        RegExp(r'^\d{0,7}(\.\d{0,2})?$').hasMatch(newValue.text)) {
-      return newValue;
-    }
-    return oldValue;
-  });
-
-  @override
-  void initState() {
-    super.initState();
-    _store = AiUsageStore.instance;
-    final prefs = Prefs();
-    _enabled = prefs.aiBudgetEnabled;
-    _currency = prefs.aiBudgetCurrency;
-    _enforce = prefs.aiBudgetEnforce;
-    final amount = prefs.aiBudgetAmount;
-    _amountController = TextEditingController(
-      text: amount > 0 ? _formatAmount(amount) : '',
-    );
-    _store.addListener(_handleStoreChanged);
-    _loadStore();
-  }
-
-  Future<void> _loadStore() async {
-    try {
-      await _store.ensureLoaded();
-    } catch (_) {
-      // The store keeps an empty view when storage is unavailable.
-    }
-    if (mounted) setState(() {});
-  }
-
-  void _handleStoreChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_handleStoreChanged);
-    _amountController.dispose();
-    super.dispose();
-  }
-
-  String _formatAmount(double value) {
-    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
-    return value.toString();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final budget = const AiBudgetService().evaluate(store: _store);
-    final otherSpending = aiBudgetOtherCurrenciesText(budget);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  ModuStrings.text(context, '月度费用限额', 'Monthly spending limit'),
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              Switch(
-                key: const ValueKey('ai-budget-enabled'),
-                value: _enabled,
-                onChanged: (value) {
-                  setState(() => _enabled = value);
-                  Prefs().aiBudgetEnabled = value;
-                },
-              ),
-            ],
-          ),
-          if (_enabled) ...[
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('ai-budget-amount'),
-                    controller: _amountController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [_amountFormatter],
-                    decoration: InputDecoration(
-                      labelText:
-                          ModuStrings.text(context, '每月限额', 'Monthly limit'),
-                      prefixText: aiCurrencySymbol(_currency),
-                      errorText: _enabled && budget.amount <= 0
-                          ? ModuStrings.text(context, '请输入金额', 'Enter an amount')
-                          : null,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (value) {
-                      final parsed = double.tryParse(value.trim()) ?? 0;
-                      Prefs().aiBudgetAmount = parsed;
-                      setState(() {});
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AnxSegmentedButton<String>(
-                    key: const ValueKey('ai-budget-currency'),
-                    showSelectedIcon: false,
-                    segments: const [
-                      SegmentButtonItem(value: 'CNY', label: 'CNY · ¥'),
-                      SegmentButtonItem(value: 'USD', label: 'USD · \$'),
-                      SegmentButtonItem(value: 'EUR', label: 'EUR · €'),
-                    ],
-                    selected: {_currency},
-                    onSelectionChanged: (selection) {
-                      if (selection.isEmpty) return;
-                      setState(() => _currency = selection.first);
-                      Prefs().aiBudgetCurrency = _currency;
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              key: const ValueKey('ai-budget-enforce'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(ModuStrings.text(
-                  context, '达到上限后暂停 AI 调用', 'Pause AI calls at the limit')),
-              value: _enforce,
-              onChanged: (value) {
-                setState(() => _enforce = value);
-                Prefs().aiBudgetEnforce = value;
-              },
-            ),
-            if (budget.configured) ...[
-              const SizedBox(height: 4),
-              LinearProgressIndicator(
-                value: budget.ratio.clamp(0.0, 1.0).toDouble(),
-                color: budget.reachedLimit
-                    ? scheme.error
-                    : budget.reachedWarn
-                        ? Colors.orange
-                        : scheme.primary,
-                backgroundColor: scheme.surfaceContainerHighest,
-                minHeight: 6,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${ModuStrings.format(
-                  context,
-                  '本月已用 {spent} / {limit}',
-                  'Spent {spent} / {limit}',
-                  values: {
-                    'spent': formatAiCost(budget.spent, budget.currency),
-                    'limit': formatAiCost(budget.amount, budget.currency),
-                  },
-                )}${otherSpending.isEmpty ? '' : ModuStrings.format(context, ' · 另有 {other}', ' · plus {other}', values: {'other': otherSpending})}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: budget.reachedLimit
-                      ? scheme.error
-                      : budget.reachedWarn
-                          ? Colors.orange
-                          : scheme.onSurfaceVariant,
-                ),
-              ),
-              if (budget.reachedLimit) ...[
-                const SizedBox(height: 2),
-                Text(
-                  budget.enforce
-                      ? ModuStrings.text(
-                          context, '已达限额，AI 调用已暂停', 'Limit reached; AI calls paused')
-                      : ModuStrings.text(
-                          context, '已达本月限额', 'Limit reached'),
-                  style:
-                      theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-                ),
-              ],
-            ],
-          ],
-        ],
       ),
     );
   }

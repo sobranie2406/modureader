@@ -77,6 +77,47 @@ void main() {
     );
   });
 
+  test('a declared vocabulary can exceed the standard file limit', () async {
+    const path = 'assets/tokenizer.tiktoken';
+    final data = StringBuffer();
+    for (var i = 0; data.length <= PluginLimits.standardFileBytes; i++) {
+      data.writeln('${base64.encode(utf8.encode('token-$i'))} $i');
+    }
+    final file = await writePluginZip(temp, {
+      'manifest.json': manifestJson(capabilities: [
+        'ai:tokenizer'
+      ], contributes: [
+        {
+          'kind': 'ai:tokenizer',
+          'schema': 1,
+          'id': 'model',
+          'tokenizers': [
+            {
+              'models': ['example'],
+              'vocab': path
+            }
+          ],
+        }
+      ]),
+      path: data.toString(),
+    });
+    final package = await reader().read(file);
+    addTearDown(package.dispose);
+    expect(
+        await File(p.join(package.staging.path, path)).length(), data.length);
+  });
+
+  test('ordinary plugin files retain the 1 MiB limit', () async {
+    final file = await writePluginZip(temp, {
+      ...samplePackageFiles(),
+      'assets/undeclared.tiktoken': 'x' * (PluginLimits.standardFileBytes + 1),
+    });
+    await expectLater(
+        reader().read(file),
+        throwsA(isA<PluginInstallError>()
+            .having((e) => e.code, 'code', PluginErrorCode.packageTooLarge)));
+  });
+
   test('rejects a file larger than the per-file limit', () async {
     final file = await writePluginZip(temp, {
       ...samplePackageFiles(),

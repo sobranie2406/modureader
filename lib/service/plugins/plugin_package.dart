@@ -42,7 +42,7 @@ class PluginPackage {
 ///
 /// Everything is limits-first: declared uncompressed sizes are checked before
 /// decompression, paths are rejected before touching the filesystem, and the
-/// manifest is parsed only after the whole package passed validation.
+/// manifest is parsed after header validation and before extracting assets.
 class PluginPackageReader {
   PluginPackageReader({
     PluginPaths? paths,
@@ -116,6 +116,36 @@ class PluginPackageReader {
             entry: name);
       }
     }
+    final header = archive.fileHeaders
+        .where((entry) => entry.filename == 'manifest.json')
+        .firstOrNull;
+    if (header == null) {
+      throw const PluginInstallError(
+          PluginErrorCode.missingManifest, 'Package has no manifest.json.');
+    }
+    if (header.uncompressedSize! > PluginLimits.maxManifestBytes) {
+      throw PluginInstallError(PluginErrorCode.manifestTooLarge,
+          'manifest.json exceeds ${PluginLimits.maxManifestBytes} bytes.');
+    }
+    final manifestBytes = _boundedContent(header);
+    final manifestText = _decodeUtf8(manifestBytes);
+    final manifest = PluginManifest.parse(manifestText,
+        allowedCapabilities: allowedCapabilities);
+    final vocabularies = manifest.tokenizerVocabularies;
+    final hasVocab =
+        archive.fileHeaders.any((e) => vocabularies.contains(e.filename));
+    if (!hasVocab &&
+        (compressedBytes > PluginLimits.standardPackageBytes ||
+            declaredTotal > PluginLimits.standardExtractedBytes)) {
+      throw const PluginInstallError(PluginErrorCode.packageTooLarge,
+          'Plugin exceeds the standard package size limit.');
+    }
+    for (final entry in archive.fileHeaders) {
+      if (entry.uncompressedSize! > PluginLimits.standardFileBytes &&
+          !vocabularies.contains(entry.filename)) {
+        throw PluginInstallError.tooLarge(entry.filename);
+      }
+    }
     if (declaredTotal > 0 &&
         declaredTotal / compressedBytes > PluginLimits.maxCompressionRatio) {
       throw const PluginInstallError(PluginErrorCode.suspiciousCompressionRatio,
@@ -142,7 +172,8 @@ class PluginPackageReader {
         if (!_isInside(staging.path, target.path)) {
           throw PluginInstallError.invalidPath(name);
         }
-        final fileBytes = _boundedContent(entry);
+        final fileBytes =
+            identical(entry, header) ? manifestBytes : _boundedContent(entry);
         if (fileBytes.length > PluginLimits.maxFileBytes) {
           throw PluginInstallError.tooLarge(name);
         }
@@ -155,20 +186,6 @@ class PluginPackageReader {
         await target.parent.create(recursive: true);
         await target.writeAsBytes(fileBytes, flush: true);
       }
-
-      final manifestFile = File(p.join(staging.path, 'manifest.json'));
-      if (!await manifestFile.exists()) {
-        throw const PluginInstallError(
-            PluginErrorCode.missingManifest, 'Package has no manifest.json.');
-      }
-      final manifestBytes = await manifestFile.readAsBytes();
-      if (manifestBytes.length > PluginLimits.maxManifestBytes) {
-        throw PluginInstallError(PluginErrorCode.manifestTooLarge,
-            'manifest.json exceeds ${PluginLimits.maxManifestBytes} bytes.');
-      }
-      final manifestText = _decodeUtf8(manifestBytes);
-      final manifest = PluginManifest.parse(manifestText,
-          allowedCapabilities: allowedCapabilities);
 
       return PluginPackage(
         manifest: manifest,

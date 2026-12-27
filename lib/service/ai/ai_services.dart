@@ -79,6 +79,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultModel: 'openai/gpt-6.2-sol',
     ),
     AiServiceOption(
+      identifier: 'trustedrouter',
+      title: 'TrustedRouter',
+      logo: 'assets/images/providers/trustedrouter.png',
+      defaultUrl: 'https://api.trustedrouter.com/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'deepseek/deepseek-v4-flash',
+    ),
+    AiServiceOption(
       identifier: 'aimlapi',
       title: 'AI/ML API',
       logo: 'assets/images/providers/aimlapi.png',

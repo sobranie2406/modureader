@@ -17,12 +17,23 @@ import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/hint_key.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/ai_provider.dart';
+import 'package:modu_reader/enums/ai_reasoning_effort.dart';
+import 'package:modu_reader/models/popup_output_style.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
 import 'package:modu_reader/widgets/ai/ai_budget_progress_bar.dart';
+import 'package:modu_reader/widgets/ai/ai_reply_usage_popover.dart';
 import 'package:modu_reader/providers/ai_chat.dart';
 import 'package:modu_reader/providers/ai_history.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/service/ai/ai_services.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
+import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing.dart';
+import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
+import 'package:modu_reader/service/ai/ai_provider_usage.dart';
+import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
+import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/skill_message_label.dart';
 import 'package:modu_reader/service/ai/dictionary_confirmation.dart';
@@ -100,6 +111,7 @@ class AiChatStream extends ConsumerStatefulWidget {
   final bool embedded;
   final bool inlineResults;
   final bool showSkillControls;
+
   /// Home AI page only: list reading/selection/knowledge conversations next
   /// to the home history. They open without leaving the home page.
   final bool showAllScopesHistory;
@@ -125,8 +137,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
           screen: widget.draftScreen);
   String get _draftScreen =>
       widget.draftScreen ?? (_isKnowledge ? 'knowledge' : widget.scope.name);
-  bool get _homeHistory => widget.showAllScopesHistory &&
-      widget.scope == AiChatScope.library;
+  bool get _homeHistory =>
+      widget.showAllScopesHistory && widget.scope == AiChatScope.library;
   bool get _isDetached =>
       _scope == AiChatScope.library &&
       ref.read(aiChatProvider(AiChatScope.library).notifier).isDetachedHistory;
@@ -488,6 +500,82 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     ref.read(aiProvidersProvider.notifier).setSelectedProvider(providerId);
   }
 
+  String _effortLabel(BuildContext context, AiReasoningEffort effort) {
+    return switch (effort) {
+      AiReasoningEffort.auto => ModuStrings.text(context, '自动', 'Auto'),
+      AiReasoningEffort.none => ModuStrings.text(context, '关闭', 'Off'),
+      AiReasoningEffort.low => ModuStrings.text(context, '低', 'Low'),
+      AiReasoningEffort.medium => ModuStrings.text(context, '中', 'Medium'),
+      AiReasoningEffort.high => ModuStrings.text(context, '高', 'High'),
+    };
+  }
+
+  Widget _buildEffortButton(AiProvider provider) {
+    final theme = Theme.of(context);
+    final level = _effortLabel(context, provider.reasoningEffort);
+    final isAuto = provider.reasoningEffort == AiReasoningEffort.auto;
+    return Builder(
+      builder: (buttonContext) => IconButton(
+        key: const ValueKey('ai-model-effort-menu'),
+        tooltip: ModuStrings.format(
+          context,
+          '思考强度：{level}',
+          'Reasoning effort: {level}',
+          values: {'level': level},
+        ),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        visualDensity: VisualDensity.compact,
+        iconSize: 16,
+        onPressed: _isStreaming
+            ? null
+            : () => _showEffortMenu(buttonContext, provider),
+        icon: Icon(
+          isAuto ? Icons.psychology_alt_outlined : Icons.psychology_alt,
+          size: 16,
+          color: isAuto
+              ? theme.colorScheme.onSurfaceVariant
+              : theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEffortMenu(
+      BuildContext buttonContext, AiProvider provider) async {
+    final renderBox = buttonContext.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+    final selected = await showMenu<AiReasoningEffort>(
+      context: buttonContext,
+      popUpAnimationStyle: AppMotion.style,
+      position: RelativeRect.fromLTRB(
+        offset.dx,
+        offset.dy + size.height,
+        offset.dx + size.width,
+        offset.dy + size.height + 1,
+      ),
+      items: [
+        for (final effort in AiReasoningEffort.values)
+          PopupMenuItem<AiReasoningEffort>(
+            value: effort,
+            child: Row(
+              children: [
+                Expanded(child: Text(_effortLabel(buttonContext, effort))),
+                if (effort == provider.reasoningEffort)
+                  const Icon(Icons.check, size: 16),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (selected == null || selected == provider.reasoningEffort) return;
+    ref
+        .read(aiProvidersProvider.notifier)
+        .updateProvider(provider.copyWith(reasoningEffort: selected));
+  }
+
   AiProvider? _providerById(List<AiProvider> providers, String id) {
     for (final p in providers) {
       if (p.id == id) return p;
@@ -581,8 +669,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                 child: TextButton.icon(
                   key: const ValueKey('ai-history-back-home'),
                   icon: const Icon(Icons.arrow_back, size: 16),
-                  label: Text(ModuStrings.text(context, '返回主界面历史',
-                      'Back to home history')),
+                  label: Text(ModuStrings.text(
+                      context, '返回主界面历史', 'Back to home history')),
                   onPressed: () {
                     _cancelStreaming();
                     ref.read(aiChatProvider(_scope).notifier).clear();
@@ -632,23 +720,22 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                   final all = items
                       .where((entry) => entry.messages.isNotEmpty)
                       .toList(growable: false);
-                  final reading = all
-                      .where(_isReadingHistoryEntry)
-                      .toList(growable: false);
+                  final reading =
+                      all.where(_isReadingHistoryEntry).toList(growable: false);
                   final home = all
                       .where((entry) => !_isReadingHistoryEntry(entry))
                       .toList(growable: false);
                   scopedItems = [
                     ...reading,
-                    ...home.where((entry) =>
-                        entry.effectiveHistoryKey == _historyKey),
-                    ...home.where((entry) =>
-                        entry.effectiveHistoryKey != _historyKey),
+                    ...home.where(
+                        (entry) => entry.effectiveHistoryKey == _historyKey),
+                    ...home.where(
+                        (entry) => entry.effectiveHistoryKey != _historyKey),
                   ];
                 } else {
                   scopedItems = items
-                      .where((entry) =>
-                          entry.effectiveHistoryKey == _historyKey)
+                      .where(
+                          (entry) => entry.effectiveHistoryKey == _historyKey)
                       .toList(growable: false);
                 }
                 if (scopedItems.isEmpty && !(_homeHistory && detached)) {
@@ -720,9 +807,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                         ? ModuStrings.text(context, 'AI 知识', 'AI Knowledge')
                         : ModuStrings.text(context, '阅读对话', 'Reading chat'),
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onPrimaryContainer),
+                        color:
+                            Theme.of(context).colorScheme.onPrimaryContainer),
                   ),
                 ),
               ),
@@ -780,7 +866,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
 
   /// Source line for a reading/selection/knowledge conversation shown on the
   /// home page. Falls back to the service/model when it has no book.
-  String _readingHistorySubtitle(AiProvider? provider, AiChatHistoryEntry entry) {
+  String _readingHistorySubtitle(
+      AiProvider? provider, AiChatHistoryEntry entry) {
     final key = entry.effectiveHistoryKey;
     final bookId = entry.readingRequest?.bookId;
     final String? source;
@@ -789,8 +876,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     } else if (entry.scope == AiChatScope.reader.storageKey ||
         entry.scope == AiChatScope.selection.storageKey) {
       source = bookId != null
-          ? ModuStrings.text(context, '阅读对话 · 书籍 #$bookId',
-              'Reading chat · Book #$bookId')
+          ? ModuStrings.text(
+              context, '阅读对话 · 书籍 #$bookId', 'Reading chat · Book #$bookId')
           : ModuStrings.text(context, '阅读对话', 'Reading chat');
     } else {
       source = null;
@@ -879,7 +966,8 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     AiChatHistoryEntry entry,
   ) async {
     final deletingCurrent =
-        ref.read(aiChatProvider(_scope).notifier).currentSessionId == entry.id &&
+        ref.read(aiChatProvider(_scope).notifier).currentSessionId ==
+                entry.id &&
             (entry.scope == _scope.storageKey ||
                 entry.effectiveHistoryKey == _historyKey ||
                 _isDetached);
@@ -908,9 +996,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     if (_homeHistory && _isDetached) {
       // Clearing from a detached reading chat clears only that entry's own
       // original history key, never the home conversations.
-      final key = ref
-          .read(aiChatProvider(_scope).notifier)
-          .currentHistoryKey;
+      final key = ref.read(aiChatProvider(_scope).notifier).currentHistoryKey;
       ref.read(aiChatProvider(_scope).notifier).clear();
       _clearSelectionOptions();
       if (key != null) {
@@ -1069,14 +1155,21 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
           return;
         }
         requestFailed = true;
-        controller.addError(error, stack);
+        if (isRegenerate && mounted) {
+          setState(() => _messageStream = null);
+          AnxToast.show(error.toString().replaceFirst('Bad state: ', ''));
+        } else {
+          controller.addError(error, stack);
+        }
         if (!controller.isClosed) {
           controller.close();
         }
         if (mounted) {
           setState(() {
             _isStreaming = false;
-            if (inputController.text.isEmpty) inputController.text = message;
+            if (!isRegenerate && inputController.text.isEmpty) {
+              inputController.text = message;
+            }
           });
         }
       },
@@ -1170,6 +1263,50 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     AnxToast.show(L10n.of(context).notesPageCopied);
   }
 
+  void _selectReplyVersion(int index, int version) {
+    if (_isStreaming) return;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    unawaited(notifier.selectReplyVersion(index, version));
+    if (_messageStream != null) {
+      setState(() => _messageStream = null);
+    }
+  }
+
+  Widget _buildReplyVersionSwitcher(
+      int index, List<AiReplyVersion> versions, int selected) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final canSwitch = !_isStreaming && versions.length > 1;
+    final current = selected.clamp(0, versions.length - 1);
+    return Row(
+      key: ValueKey('ai-reply-version-switcher-$index'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _VersionArrowButton(
+          key: ValueKey('ai-reply-version-prev-$index'),
+          icon: Icons.chevron_left,
+          tooltip: ModuStrings.text(context, '上一版本', 'Previous version'),
+          onPressed: canSwitch && current > 0
+              ? () => _selectReplyVersion(index, current - 1)
+              : null,
+        ),
+        Text(
+          '${current + 1} / ${versions.length}',
+          key: ValueKey('ai-reply-version-label-$index'),
+          style: theme.textTheme.bodySmall?.copyWith(color: muted),
+        ),
+        _VersionArrowButton(
+          key: ValueKey('ai-reply-version-next-$index'),
+          icon: Icons.chevron_right,
+          tooltip: ModuStrings.text(context, '下一版本', 'Next version'),
+          onPressed: canSwitch && current < versions.length - 1
+              ? () => _selectReplyVersion(index, current + 1)
+              : null,
+        ),
+      ],
+    );
+  }
+
   void _cancelStreaming() {
     if (!_isStreaming) return;
     _scrollController.stopFollowing();
@@ -1179,9 +1316,14 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     _messageSubscription = null;
     _messageController?.close();
     _messageController = null;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    final restoringRegeneration = notifier.isRegenerating;
+    unawaited(notifier.restoreAfterCancelledRegenerate());
     setState(() {
       _isStreaming = false;
-      // Retain the closed stream's last snapshot and its current viewport.
+      // A cancelled regeneration returns to the previously selected reply.
+      // Otherwise retain the closed stream's last snapshot and its viewport.
+      if (restoringRegeneration) _messageStream = null;
     });
   }
 
@@ -1480,7 +1622,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                           children: [
                             Flexible(child: aiService),
                             if (currentProvider != null)
+                              _buildEffortButton(currentProvider),
+                            if (currentProvider != null)
                               IconButton(
+                                key: const ValueKey('ai-model-picker-button'),
                                 icon: const Icon(Icons.tune, size: 16),
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
@@ -1490,14 +1635,24 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                                     context: context,
                                     provider: currentProvider,
                                     currentModel: currentProvider.model,
+                                    currentEffort:
+                                        currentProvider.reasoningEffort,
                                   );
-                                  if (selected != null &&
-                                      selected != currentProvider.model) {
+                                  if (selected == null) return;
+                                  final model = selected.model.isEmpty
+                                      ? currentProvider.model
+                                      : selected.model;
+                                  if (model != currentProvider.model ||
+                                      selected.reasoningEffort !=
+                                          currentProvider.reasoningEffort) {
                                     ref
                                         .read(aiProvidersProvider.notifier)
                                         .updateProvider(
                                           currentProvider.copyWith(
-                                              model: selected),
+                                            model: model,
+                                            reasoningEffort:
+                                                selected.reasoningEffort,
+                                          ),
                                         );
                                   }
                                 },
@@ -1669,18 +1824,99 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                                           ),
                                   if (!compact &&
                                       widget.showSkillControls &&
-                                      _showSkillPrompts &&
                                       !_isReaderSkills)
-                                    _buildSkillPicker(context),
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        ignoring: !_showSkillPrompts,
+                                        child: Align(
+                                          alignment: Alignment.topCenter,
+                                          child: AnimatedSwitcher(
+                                            duration: AppMotion.duration(
+                                                const Duration(
+                                                    milliseconds: 220)),
+                                            reverseDuration: AppMotion.duration(
+                                                const Duration(
+                                                    milliseconds: 180)),
+                                            switchInCurve: Curves.easeOutCubic,
+                                            switchOutCurve: Curves.easeInCubic,
+                                            layoutBuilder: (currentChild,
+                                                    previousChildren) =>
+                                                Stack(
+                                              alignment: Alignment.topCenter,
+                                              children: [
+                                                ...previousChildren,
+                                                if (currentChild != null)
+                                                  currentChild,
+                                              ],
+                                            ),
+                                            transitionBuilder:
+                                                (child, animation) =>
+                                                    FadeTransition(
+                                              opacity: animation,
+                                              child: SizeTransition(
+                                                sizeFactor: animation,
+                                                alignment: Alignment.topCenter,
+                                                child: child,
+                                              ),
+                                            ),
+                                            child: _showSkillPrompts
+                                                ? KeyedSubtree(
+                                                    key: const ValueKey(
+                                                        'ai-skill-picker-open'),
+                                                    child: SizedBox(
+                                                      width: double.infinity,
+                                                      child: _buildSkillPicker(
+                                                          context),
+                                                    ),
+                                                  )
+                                                : const SizedBox.shrink(
+                                                    key: ValueKey(
+                                                        'ai-skill-picker-closed')),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ])),
                                 if (!compact &&
                                     widget.showSkillControls &&
-                                    _isReaderSkills &&
-                                    _showSkillPrompts)
-                                  SizedBox(
-                                    height: (constraints.maxHeight * 0.4)
-                                        .clamp(0.0, 280.0),
-                                    child: _buildSkillPicker(context),
+                                    _isReaderSkills)
+                                  AnimatedSwitcher(
+                                    duration: AppMotion.duration(
+                                        const Duration(milliseconds: 240)),
+                                    reverseDuration: AppMotion.duration(
+                                        const Duration(milliseconds: 200)),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    layoutBuilder:
+                                        (currentChild, previousChildren) =>
+                                            Stack(
+                                      alignment: Alignment.bottomCenter,
+                                      children: [
+                                        ...previousChildren,
+                                        if (currentChild != null) currentChild,
+                                      ],
+                                    ),
+                                    transitionBuilder: (child, animation) =>
+                                        SizeTransition(
+                                      sizeFactor: animation,
+                                      alignment: Alignment.bottomCenter,
+                                      child: FadeTransition(
+                                        opacity: animation,
+                                        child: child,
+                                      ),
+                                    ),
+                                    child: _showSkillPrompts
+                                        ? SizedBox(
+                                            key: const ValueKey(
+                                                'ai-skill-picker-open'),
+                                            height:
+                                                (constraints.maxHeight * 0.4)
+                                                    .clamp(0.0, 280.0),
+                                            child: _buildSkillPicker(context),
+                                          )
+                                        : const SizedBox.shrink(
+                                            key: ValueKey(
+                                                'ai-skill-picker-closed')),
                                   ),
                               ],
                             )),
@@ -1763,6 +1999,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
         break;
       }
     }
+    final chatNotifier = ref.read(aiChatProvider(_scope).notifier);
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _scrollController.handleMetricsNotification,
       child: NotificationListener<ScrollNotification>(
@@ -1780,6 +2017,10 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
             final isStreaming = _isStreaming && index == messages.length - 1;
             return _buildMessageItem(message, index, isStreaming,
                 skillLabel: labels[index],
+                usageRecordId: chatNotifier.usageRecordIdAt(index),
+                replyVersions: chatNotifier.replyVersionsAt(index),
+                selectedReplyVersion:
+                    chatNotifier.selectedReplyVersionAt(index),
                 replyStartKey:
                     index == latestReplyIndex ? _replyStartKey : null);
           },
@@ -1793,6 +2034,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     int index,
     bool isStreaming, {
     String? skillLabel,
+    String? usageRecordId,
+    List<AiReplyVersion> replyVersions = const [],
+    int selectedReplyVersion = 0,
     GlobalKey? replyStartKey,
   }) {
     final isUser = message is HumanChatMessage;
@@ -1860,8 +2104,9 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                 children: [
                   isUser
                       ? _buildCollapsibleText(content, isLongMessage)
-                      : _buildAssistantTimeline(parsed, isStreaming,
-                          replyStartKey: replyStartKey),
+                      : _cappedReplyText(_buildAssistantTimeline(
+                          parsed, isStreaming,
+                          replyStartKey: replyStartKey)),
                   if (canSearchOnline && !_isStreaming)
                     Padding(
                       key: const ValueKey('dictionary-web-confirmation-hint'),
@@ -1874,6 +2119,7 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                   if (!isUser)
                     Wrap(
                       alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (canSearchOnline)
                           TextButton(
@@ -1895,17 +2141,36 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
                           ),
                         if (identical(message, lastAssistantMessage))
                           TextButton(
+                            key: const ValueKey('ai-regenerate-message'),
                             onPressed: _regenerateLastMessage,
                             child: Text(L10n.of(context).aiRegenerate),
                           ),
+                        if (replyVersions.length > 1)
+                          _buildReplyVersionSwitcher(
+                              index, replyVersions, selectedReplyVersion),
                         TextButton(
+                          key: const ValueKey('ai-copy-message'),
                           onPressed:
                               isStreaming || parsed.copyableAnswer.isEmpty
                                   ? null
                                   : () => _copyMessageContent(content),
                           child: Text(L10n.of(context).commonCopy),
                         ),
+                        AiReplyUsageButton(
+                          recordId: usageRecordId,
+                          enabled: !isStreaming,
+                        ),
                       ],
+                    ),
+                  if (identical(message, lastAssistantMessage))
+                    SizedBox(
+                      height: 28,
+                      child: isStreaming
+                          ? Align(
+                              alignment: Alignment.centerRight,
+                              child: _buildLiveUsageHint(context, parsed),
+                            )
+                          : null,
                     ),
                 ],
               ),
@@ -1915,6 +2180,146 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
         ],
       ),
     );
+  }
+
+  /// AI replies follow their own size setting. On systems with very large font
+  /// scaling, cap the rendered size of reply content at the scaled size of the
+  /// app's body text (with a 1.5x ceiling) so reply paragraphs do not dwarf
+  /// other app text.
+  Widget _cappedReplyText(Widget child) {
+    final media = MediaQuery.of(context);
+    final systemScale = media.textScaler.scale(1.0);
+    if (systemScale <= 1.0) return child;
+    final baseSize = _usesPopupOutput
+        ? (PopupOutputStyle.read().size ?? _fontSize)
+        : _fontSize;
+    if (baseSize <= 0) return child;
+    final cappedSystemScale = systemScale > 1.5 ? 1.5 : systemScale;
+    final target = 14.0 * cappedSystemScale;
+    final effective = (target / baseSize).clamp(1.0, systemScale).toDouble();
+    if (effective >= systemScale - 0.001) return child;
+    return MediaQuery(
+      data: media.copyWith(textScaler: TextScaler.linear(effective)),
+      child: child,
+    );
+  }
+
+  String _timelineReplyText(List<ParsedReasoningEntry> timeline) {
+    final buffer = StringBuffer();
+    for (final entry in visibleAnswerTimeline(timeline)) {
+      if (entry.type == ParsedReasoningEntryType.reply && entry.text != null) {
+        buffer.write(entry.text);
+      }
+    }
+    return buffer.toString();
+  }
+
+  int _countLiveTokens(String text, AiProvider? provider,
+      {required bool reasoning}) {
+    if (text.isEmpty) return 0;
+    if (provider == null) return AiTokenEstimator.estimateText(text);
+    final source = Prefs().isInitialized ? Prefs().aiEstimateSource : 'builtin';
+    if (source != 'builtin') {
+      final forcedRuleId = source == 'auto' ? null : source;
+      final exact = AiTokenizerRegistry.instance.countTokens(
+        text,
+        providerId: provider.id,
+        model: provider.model,
+        forcedRuleId: forcedRuleId,
+      );
+      if (exact != null) return exact;
+    }
+    return AiEstimateCalibrator.instance.estimateOutputTokens(
+      providerId: provider.id,
+      protocol: provider.protocol.code,
+      model: provider.model,
+      baseTokens: AiTokenEstimator.estimateText(text),
+      reasoning: reasoning,
+    );
+  }
+
+  Widget _buildLiveUsageHint(BuildContext context, ParsedReasoning parsed) {
+    final providers = ref
+        .read(aiProvidersProvider)
+        .where((provider) => provider.enabled)
+        .toList(growable: false);
+    final liveProvider = _currentProvider(providers);
+    final thinkTokens = _countLiveTokens(
+        _timelineReplyText(parsed.reasoningTimeline), liveProvider,
+        reasoning: true);
+    final replyTokens = _countLiveTokens(
+        _timelineReplyText(parsed.answerTimeline), liveProvider,
+        reasoning: false);
+    final replying = replyTokens > 0;
+    final phase = replying
+        ? ModuStrings.text(context, '正在回复...', 'Replying...')
+        : ModuStrings.text(context, '正在思考...', 'Thinking...');
+    String estimate;
+    final mode = Prefs().isInitialized ? Prefs().aiLiveEstimateMode : 'tokens';
+    if (mode == 'cost') {
+      final liveCost = _estimateLiveCost(
+        thinkTokens: thinkTokens,
+        replyTokens: replyTokens,
+      );
+      estimate = liveCost == null
+          ? ModuStrings.text(context, '~未定价', '~unpriced')
+          : '~${formatAiCost(liveCost.cost, liveCost.currency)}';
+    } else {
+      estimate = '~${replying ? replyTokens : thinkTokens} token';
+    }
+    return Text(
+      '$phase $estimate',
+      key: const ValueKey('ai-live-usage-estimate'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+    );
+  }
+
+  ({double cost, String currency})? _estimateLiveCost({
+    required int thinkTokens,
+    required int replyTokens,
+  }) {
+    final providers = ref
+        .read(aiProvidersProvider)
+        .where((provider) => provider.enabled)
+        .toList(growable: false);
+    final provider = _currentProvider(providers);
+    if (provider == null) return null;
+    final engine = const AiPricingEngine();
+    final rule = engine.resolveRule(
+      providerId: provider.id,
+      protocol: provider.protocol.code,
+      model: provider.model,
+      baseUrl: provider.url,
+      preferredRuleId: provider.pricingRuleId,
+      pluginRules: AiPricingRegistry.instance.pluginRules,
+      customPricing: provider.pricing,
+      builtinRules: aiBuiltinPricingRules,
+    );
+    if (rule == null) return null;
+    final notifier = ref.read(aiChatProvider(_scope).notifier);
+    final input = notifier.liveInputTokens ?? 0;
+    final cached = notifier.liveCachedInputTokens;
+    final uncached = input - cached < 0 ? 0 : input - cached;
+    final tokens = AiTokenBreakdown(
+      uncachedInputTokens: uncached,
+      cacheReadTokens: cached,
+      cacheWriteTokens: const {},
+      outputTokens: replyTokens,
+      reasoningTokens: thinkTokens,
+      totalTokens: input + replyTokens + thinkTokens,
+    );
+    final cost = engine.price(
+      tokens: tokens,
+      requestTime: DateTime.now(),
+      rule: rule,
+    );
+    if (cost == null) return null;
+    return (cost: cost.total, currency: cost.currency);
   }
 
   Widget _buildAssistantTimeline(ParsedReasoning parsed, bool isStreaming,
@@ -2080,6 +2485,32 @@ class AiChatStreamState extends ConsumerState<AiChatStream> {
     }
 
     return _CollapsibleText(text: text, fontSize: _fontSize);
+  }
+}
+
+class _VersionArrowButton extends StatelessWidget {
+  const _VersionArrowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 18),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+    );
   }
 }
 

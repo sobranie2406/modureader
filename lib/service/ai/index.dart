@@ -64,6 +64,7 @@ Stream<String> aiGenerateStream(
   CancelableLangchainRunner? requestRunner,
   AiCallPurpose purpose = AiCallPurpose.chat,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
 }) {
   if (useAgent) {
     assert(ref != null, 'ref must be provided when useAgent is true');
@@ -88,7 +89,8 @@ Stream<String> aiGenerateStream(
               allowedToolIds: allowedToolIds,
               registry: registry,
               purpose: purpose,
-              usageStore: usageStore)
+              usageStore: usageStore,
+              onUsageRecord: onUsageRecord)
           .listen(controller.add, onError: controller.addError, onDone: () {
         // StreamController invokes onCancel even for a normally closed stream.
         // Do not invalidate pending coalesced text or the final history write.
@@ -116,8 +118,15 @@ Stream<String> _generateStream({
   required LangchainAiRegistry registry,
   required AiCallPurpose purpose,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
 }) async* {
   AnxLog.info('aiGenerateStream called identifier: $identifier');
+  // A retry must not replace the selected answer with a diagnostic.
+  String failure(String message) {
+    if (regenerate) throw StateError(message);
+    return message;
+  }
+
   final budgetStore = usageStore ?? AiUsageStore.instance;
   AiBudgetStatus? budget;
   try {
@@ -130,7 +139,7 @@ Stream<String> _generateStream({
     final message = _budgetBlockedMessage(budget);
     // Automated consumers must not cache or narrate a warning as an answer.
     if (purpose == AiCallPurpose.chat || purpose == AiCallPurpose.dictionary) {
-      yield message;
+      yield failure(message);
       return;
     }
     throw StateError(message);
@@ -145,7 +154,7 @@ Stream<String> _generateStream({
     try {
       final apiKey = AiKeyRotator.getNextKey(providerOverride);
       if (apiKey == null) {
-        yield _notConfiguredMessage();
+        yield failure(_notConfiguredMessage());
         return;
       }
       config = LangchainAiConfig.fromProvider(
@@ -165,6 +174,7 @@ Stream<String> _generateStream({
       );
       await _throttleIfNeeded(runner);
       yield* _executeStream(
+        failure: failure,
         runner: runner,
         model: pipeline.model,
         pipeline: pipeline,
@@ -184,11 +194,13 @@ Stream<String> _generateStream({
           pricingRuleId: providerOverride.pricingRuleId,
         ),
         usageStore: usageStore,
+        onUsageRecord: onUsageRecord,
       );
     } catch (error, stack) {
+      if (regenerate && error is StateError) rethrow;
       final mapped = _mapError(error);
       AnxLog.severe('AI provider test error: $mapped\n$stack');
-      yield mapped;
+      yield failure(mapped);
     }
     return;
   }
@@ -232,6 +244,7 @@ Stream<String> _generateStream({
             await _throttleIfNeeded(runner);
             var successful = false;
             yield* _executeStream(
+              failure: failure,
               runner: runner,
               model: model,
               pipeline: pipeline,
@@ -251,6 +264,7 @@ Stream<String> _generateStream({
                 pricingRuleId: provider.pricingRuleId,
               ),
               usageStore: usageStore,
+              onUsageRecord: onUsageRecord,
               onFinished: (value) => successful = value,
             );
 
@@ -263,11 +277,12 @@ Stream<String> _generateStream({
             return;
           }
         }
-        yield _notConfiguredMessage();
+        yield failure(_notConfiguredMessage());
         return;
       } catch (e) {
+        if (regenerate && e is StateError) rethrow;
         AnxLog.warning('Failed to use configured AI provider: $e');
-        yield _mapError(e);
+        yield failure(_mapError(e));
         return;
       }
     }
@@ -323,6 +338,7 @@ Stream<String> _generateStream({
             await _throttleIfNeeded(runner);
             var successful = false;
             yield* _executeStream(
+              failure: failure,
               runner: runner,
               model: model,
               pipeline: pipeline,
@@ -342,6 +358,7 @@ Stream<String> _generateStream({
                 pricingRuleId: provider.pricingRuleId,
               ),
               usageStore: usageStore,
+              onUsageRecord: onUsageRecord,
               onFinished: (value) => successful = value,
             );
 
@@ -359,12 +376,13 @@ Stream<String> _generateStream({
             return;
           }
         }
-        yield _notConfiguredMessage();
+        yield failure(_notConfiguredMessage());
         return;
       }
     } catch (e) {
+      if (regenerate && e is StateError) rethrow;
       AnxLog.warning('Failed to use configured no-ref AI provider: $e');
-      yield _mapError(e);
+      yield failure(_mapError(e));
       return;
     }
   }
@@ -374,7 +392,7 @@ Stream<String> _generateStream({
   final savedConfig = Prefs().getAiConfig(selectedIdentifier);
   if (savedConfig.isEmpty &&
       (overrideConfig == null || overrideConfig.isEmpty)) {
-    yield _notConfiguredMessage();
+    yield failure(_notConfiguredMessage());
     return;
   }
 
@@ -402,6 +420,7 @@ Stream<String> _generateStream({
 
   await _throttleIfNeeded(runner);
   yield* _executeStream(
+    failure: failure,
     runner: runner,
     model: model,
     pipeline: pipeline,
@@ -423,6 +442,7 @@ Stream<String> _generateStream({
       pricing: null,
     ),
     usageStore: usageStore,
+    onUsageRecord: onUsageRecord,
   );
 }
 
@@ -458,6 +478,7 @@ int _providerContextTurns(AiProvider provider) {
 
 /// Execute the AI stream with the given model and pipeline
 Stream<String> _executeStream({
+  required String Function(String) failure,
   required CancelableLangchainRunner runner,
   required BaseChatModel model,
   required LangchainPipeline pipeline,
@@ -465,6 +486,7 @@ Stream<String> _executeStream({
   required bool useAgent,
   required _AiCallContext callContext,
   AiUsageStore? usageStore,
+  void Function(AiUsageRecord record)? onUsageRecord,
   void Function(bool successful)? onFinished,
 }) async* {
   var successful = false;
@@ -480,13 +502,14 @@ Stream<String> _executeStream({
   void collectRequestUsage(AiUsageSnapshot usage) {
     requestSnapshots.add(usage);
   }
+
   try {
     if (runner.isCancelled) return;
     late Stream<String> stream;
     if (useAgent && pipeline.tools.isNotEmpty) {
       final inputMessage = _latestUserMessage(sanitizedMessages);
       if (inputMessage == null) {
-        yield 'No user input provided';
+        yield failure('No user input provided');
         return;
       }
 
@@ -532,7 +555,7 @@ Stream<String> _executeStream({
     failed = true;
     final mapped = _mapError(error);
     AnxLog.severe('AI error: $mapped\n$stack');
-    yield mapped;
+    yield failure(mapped);
   } finally {
     try {
       if (!modelOwnedByRunner) model.close();
@@ -602,6 +625,11 @@ Stream<String> _executeStream({
         await (usageStore ?? AiUsageStore.instance).add(record);
       } catch (error) {
         AnxLog.warning('Failed to persist AI usage record: $error');
+      }
+      try {
+        onUsageRecord?.call(record);
+      } catch (error) {
+        AnxLog.warning('Failed to deliver AI usage record: $error');
       }
       _maybeNotifyBudget(usageStore ?? AiUsageStore.instance);
     }

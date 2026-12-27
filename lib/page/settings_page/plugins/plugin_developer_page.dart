@@ -199,15 +199,15 @@ class _PluginDeveloperPageState extends State<PluginDeveloperPage> {
   Future<void> _error(Object error) {
     final unsupportedContributions = error is PluginInstallError &&
         error.code == PluginErrorCode.capabilityUnavailable &&
-        error.message ==
-            'Development mode supports scriptAction and bookAction only; aiSkill and selectionAction are not supported.';
+        error.message.startsWith('Development mode supports ') &&
+        error.message.contains('aiSkill and selectionAction are not supported');
     return showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
               title: Text(t('调试操作失败', 'Debug action failed')),
               content: Text(unsupportedContributions
-                  ? t('本机调试仅支持 scriptAction 和 bookAction，请移除 aiSkill、selectionAction 后重新打包。',
-                      'Local debugging supports scriptAction and bookAction only. Remove aiSkill and selectionAction, then package it again.')
+                  ? t('本机调试仅支持 scriptAction、bookAction 和 ai:tokenizer，请移除 aiSkill、selectionAction 后重新打包。',
+                      'Local debugging supports scriptAction, bookAction and ai:tokenizer only. Remove aiSkill and selectionAction, then package it again.')
                   : PluginHost.describeError(error)),
               actions: [
                 TextButton(

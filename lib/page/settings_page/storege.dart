@@ -269,10 +269,16 @@ class _StorageSettingsState extends ConsumerState<StorageSettings>
                     'storage-book-vector-index'
                   ),
                   (
-                    'AI 对话历史',
-                    'AI chat history',
+                    'AI 对话与用量',
+                    'AI chat & usage',
                     storageInfoAsync.value?.aiHistorySize,
                     'storage-ai-chat-history'
+                  ),
+                  (
+                    '插件与词表',
+                    'Plugins & vocabularies',
+                    storageInfoAsync.value?.pluginSize,
+                    'storage-plugins'
                   ),
                   (
                     '阅读背景',

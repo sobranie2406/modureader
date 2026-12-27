@@ -79,6 +79,7 @@ class PluginPacker {
             'The plugin directory has more than ${PluginLimits.maxEntries} files.');
       }
     }
+    final vocabularies = manifest.tokenizerVocabularies;
     files.sort((a, b) => a.path.compareTo(b.path));
 
     final archive = Archive();
@@ -90,7 +91,11 @@ class PluginPacker {
           p.relative(file.path, from: source.path).replaceAll('\\', '/');
       final bytes = relative == 'manifest.json'
           ? manifestBytes
-          : await _read(file, PluginLimits.maxFileBytes);
+          : await _read(
+              file,
+              vocabularies.contains(relative)
+                  ? PluginLimits.maxFileBytes
+                  : PluginLimits.standardFileBytes);
       total += bytes.length;
       if (total > PluginLimits.maxExtractedBytes) {
         throw const PluginPackError(
@@ -102,12 +107,20 @@ class PluginPacker {
             ..lastModTime = modified.millisecondsSinceEpoch ~/ 1000);
     }
 
+    final hasVocab = digests.keys.any(vocabularies.contains);
+    if (!hasVocab && total > PluginLimits.standardExtractedBytes) {
+      throw const PluginPackError(
+          'The plugin directory exceeds the size limit.');
+    }
     final encoded = ZipEncoder().encode(archive, modified: modified);
     if (encoded == null) {
       throw const PluginPackError('Failed to encode the package.');
     }
     final bytes = Uint8List.fromList(encoded);
-    if (bytes.length > PluginLimits.maxPackageBytes) {
+    if (bytes.length >
+        (hasVocab
+            ? PluginLimits.maxPackageBytes
+            : PluginLimits.standardPackageBytes)) {
       throw const PluginPackError('The packed package exceeds the size limit.');
     }
     return PackedPlugin(

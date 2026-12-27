@@ -116,6 +116,16 @@ void main() {
       expect(visible('narrate-notifications'), AnxPlatform.isAndroid);
     });
 
+    test('finds cost control and tokenizer storage by their setting keys', () {
+      expect(searchSettings('插件与词表').map((e) => e.id),
+          contains('storage-plugins'));
+      if (!EnvVar.enableAIFeature) return;
+      expect(
+          searchSettings('估算来源').map((e) => e.id), contains('ai-cost-control'));
+      expect(searchSettings('AI 调用记录').map((e) => e.id),
+          contains('ai-usage-center'));
+    });
+
     test('entry ids are unique', () {
       final ids = settingsSearchIndex.map((e) => e.id).toList();
       expect(ids.toSet().length, ids.length);

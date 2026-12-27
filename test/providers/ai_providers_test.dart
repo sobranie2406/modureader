@@ -149,6 +149,40 @@ void main() {
     expect(Prefs().selectedAiService, 'deepseek');
   });
 
+  test('adds the TrustedRouter preset without changing an existing selection',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': 'deepseek',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'deepseek',
+          'title': 'DeepSeek',
+          'url': 'https://api.deepseek.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': true,
+          'isBuiltin': true,
+          'model': 'deepseek-v4-flash',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+    final trustedRouter =
+        providers.firstWhere((provider) => provider.id == 'trustedrouter');
+
+    expect(trustedRouter.title, 'TrustedRouter');
+    expect(
+        trustedRouter.url, 'https://api.trustedrouter.com/v1/chat/completions');
+    expect(trustedRouter.protocol.name, 'openai');
+    expect(trustedRouter.model, 'deepseek/deepseek-v4-flash');
+    expect(trustedRouter.apiKeys, isEmpty);
+    expect(providers.first.id, 'deepseek');
+    expect(Prefs().selectedAiService, 'deepseek');
+  });
+
   test('disabling the selected provider selects another enabled provider',
       () async {
     SharedPreferences.setMockInitialValues({});

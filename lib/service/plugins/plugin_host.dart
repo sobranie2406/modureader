@@ -86,7 +86,8 @@ class PluginHost extends ChangeNotifier {
     _reader = reader ?? PluginPackageReader(paths: _paths);
     this.trust.bindCatalogDirectory(
         Directory(p.join(_paths.root.path, '.catalog-proofs')));
-    _contributions = contributions ?? PluginContributions.standard();
+    _contributions =
+        contributions ?? PluginContributions.standard(paths: _paths);
   }
 
   static PluginHost? _instance;
@@ -951,9 +952,10 @@ class PluginHost extends ChangeNotifier {
         (manifest.contributions.isEmpty ||
             manifest.contributions.any((c) =>
                 c is! ScriptActionContribution &&
-                c is! BookActionContribution))) {
+                c is! BookActionContribution &&
+                c is! AiTokenizerContribution))) {
       throw const PluginInstallError(PluginErrorCode.capabilityUnavailable,
-          'Development mode supports scriptAction and bookAction only; aiSkill and selectionAction are not supported.');
+          'Development mode supports scriptAction, bookAction and ai:tokenizer only; aiSkill and selectionAction are not supported.');
     }
     // Script networking uses the bounded host proxy; dictionary contributions
     // still need their separate lookup integration.

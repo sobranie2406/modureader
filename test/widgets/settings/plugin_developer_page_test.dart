@@ -387,7 +387,7 @@ void main() {
     session.active = true;
     session.previewError = const PluginInstallError(
         PluginErrorCode.capabilityUnavailable,
-        'Development mode supports scriptAction and bookAction only; aiSkill and selectionAction are not supported.');
+        'Development mode supports scriptAction, bookAction and ai:tokenizer only; aiSkill and selectionAction are not supported.');
     await pump(
         tester,
         PluginDeveloperPage(
@@ -397,7 +397,7 @@ void main() {
     await openImport(tester);
     expect(
         find.text(
-            '本机调试仅支持 scriptAction 和 bookAction，请移除 aiSkill、selectionAction 后重新打包。'),
+            '本机调试仅支持 scriptAction、bookAction 和 ai:tokenizer，请移除 aiSkill、selectionAction 后重新打包。'),
         findsOneWidget);
     expect(find.textContaining('capabilityUnavailable'), findsNothing);
   });

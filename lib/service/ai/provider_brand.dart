@@ -15,7 +15,8 @@ enum ProviderBrand {
   doubao,
   grok,
   siliconflow,
-  aimlapi;
+  aimlapi,
+  trustedrouter;
 
   String get asset => 'assets/images/providers/$name.png';
 }
@@ -42,6 +43,7 @@ const _brandDomains = {
   ProviderBrand.doubao: ['doubao.com'],
   ProviderBrand.grok: ['x.ai', 'grok.com'],
   ProviderBrand.aimlapi: ['aimlapi.com'],
+  ProviderBrand.trustedrouter: ['trustedrouter.com'],
 };
 
 const _brandNames = {
@@ -59,6 +61,7 @@ const _brandNames = {
   ProviderBrand.doubao: ['doubao', '豆包'],
   ProviderBrand.grok: ['grok', 'xai', 'x.ai'],
   ProviderBrand.aimlapi: ['ai/ml api', 'aimlapi'],
+  ProviderBrand.trustedrouter: ['trustedrouter'],
 };
 
 /// Includes imported/custom providers. Prefer the actual service's host (so an

@@ -17,6 +17,9 @@ class StorageInfoModel {
   final int aiHistorySize;
   final int backgroundSize;
 
+  /// Installed plugin packages, including tokenizer vocabularies.
+  final int pluginSize;
+
   StorageInfoModel({
     required this.databaseSize,
     required this.booksSize,
@@ -29,6 +32,7 @@ class StorageInfoModel {
     this.indexSize = 0,
     this.aiHistorySize = 0,
     this.backgroundSize = 0,
+    this.pluginSize = 0,
   });
 
   String get databaseSizeStr => formatSize(databaseSize);
@@ -51,7 +55,8 @@ class StorageInfoModel {
       ocrModelSize +
       indexSize +
       aiHistorySize +
-      backgroundSize);
+      backgroundSize +
+      pluginSize);
   String get dataFilesSizeStr => formatSize(booksSize + fontSize + coverSize);
 
   String formatSize(int bytes) {

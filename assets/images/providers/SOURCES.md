@@ -29,9 +29,11 @@ use a generic icon, not the OpenAI logo merely because their protocol is compati
 | doubao.png | https://www.doubao.com/ | https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/favicon/new-doubao/192x192.png |
 | grok.png | https://grok.com/ | https://grok.com/images/android-chrome-192x192.png |
 | aimlapi.png | https://aimlapi.com/ | https://cdn.prod.website-files.com/65b8f36fa600366bc7cf9a67/6af63c1a7a0da0c33dd3cda9_aimlapi-apple-touch-20261113.png |
+| trustedrouter.png | https://trustedrouter.com/ | https://trustedrouter.com/static/apple-touch-icon.png |
 
 DeepSeek's ICO was decoded to PNG with macOS `sips`, without resizing or altering
 its design. SiliconFlow's `.ico` URL returns PNG bytes, saved unchanged. All other
 PNG files are saved as served (Claude's server currently returns 32×32).
 The AI/ML API apple-touch icon was retrieved from its official site on 2026-12-10
-and saved unchanged.
+and saved unchanged. The TrustedRouter apple-touch icon was retrieved from its
+official site on 2026-12-26 and saved unchanged.

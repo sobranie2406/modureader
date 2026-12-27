@@ -142,9 +142,21 @@ Uri _geminiModelsUri(Uri endpoint) {
 
 /// AI/ML API lists image, video, speech and embedding models on the same
 /// /models endpoint; only `openai/chat-completions` entries work with chat.
+/// TrustedRouter does the same and gives each model a modality such as
+/// `text+image->text`; keep models that accept and return text.
 /// Other services keep their full list.
 bool _isChatModel(Uri modelsUri, dynamic model) {
-  if (modelsUri.host.toLowerCase() != 'api.aimlapi.com') return true;
+  final host = modelsUri.host.toLowerCase();
+  if (host == 'api.trustedrouter.com') {
+    final architecture = model is Map ? model['architecture'] : null;
+    final modality = architecture is Map ? architecture['modality'] : null;
+    if (modality is! String) return true;
+    final sides = modality.toLowerCase().split('->');
+    return sides.length == 2 &&
+        sides.every(
+            (side) => side.split('+').any((part) => part.trim() == 'text'));
+  }
+  if (host != 'api.aimlapi.com') return true;
   if (model is! Map || model['type'] == null) return true;
   return model['type'] == 'openai/chat-completions';
 }

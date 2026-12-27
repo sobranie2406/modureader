@@ -12,6 +12,11 @@ import 'package:modu_reader/providers/chapter_content_bridge.dart';
 import 'package:modu_reader/providers/current_reading.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
 import 'package:modu_reader/service/ai/ai_call_purpose.dart';
+import 'package:modu_reader/service/ai/ai_estimate_calibrator.dart';
+import 'package:modu_reader/service/ai/answer_presentation.dart';
+import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
+import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
+import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
 import 'package:modu_reader/service/ai/dictionary_lookup.dart';
 import 'package:modu_reader/service/ai/dictionary_confirmation.dart';
@@ -52,6 +57,13 @@ class AiChat extends _$AiChat {
   ReadingRequestSnapshot? _lastReadingRequest;
   String? _historyKey;
   late final AiChatScope _scope;
+  final Map<int, List<AiReplyVersion>> _replyVersions = {};
+  final Map<int, int> _selectedReplyVersion = {};
+  final Map<int, String> _usageRecordIds = {};
+  int? _regeneratingIndex;
+  int? _liveInputTokens;
+  int _liveCachedInputTokens = 0;
+
   /// A reader/selection/knowledge history entry opened from the home AI page.
   /// Follow-ups continue here without opening the book or exposing reader
   /// tools; the entry keeps its original scope and history key on disk.
@@ -61,6 +73,12 @@ class AiChat extends _$AiChat {
   FutureOr<List<ChatMessage>> build(AiChatScope scope) async {
     _scope = scope;
     _currentSessionId = null;
+    _replyVersions.clear();
+    _selectedReplyVersion.clear();
+    _usageRecordIds.clear();
+    _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _liveCachedInputTokens = 0;
     void privacyChanged() {
       final source = _privateSourceBook;
       if (!_privateConversation &&
@@ -103,6 +121,12 @@ class AiChat extends _$AiChat {
     if (sessionId != null) {
       _currentSessionId = sessionId;
     }
+    _replyVersions.clear();
+    _selectedReplyVersion.clear();
+    _usageRecordIds.clear();
+    _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _liveCachedInputTokens = 0;
     state = AsyncData(history);
   }
 
@@ -122,8 +146,7 @@ class AiChat extends _$AiChat {
     CancelableLangchainRunner? requestRunner,
   }) async* {
     final accessBook = widgetRef.read(currentReadingProvider).book;
-    final detached =
-        _scope == AiChatScope.library ? _detachedEntry : null;
+    final detached = _scope == AiChatScope.library ? _detachedEntry : null;
     if (detached == null) {
       // Library tools can include private sources without one current book.
       _privateConversation = _privateConversation ||
@@ -193,12 +216,54 @@ class AiChat extends _$AiChat {
       webSearch = true;
     }
 
-    final previousMessages = List<ChatMessage>.from(state.value ?? const []);
+    final originalMessages = state.value ?? const <ChatMessage>[];
+    final previousMessages = List<ChatMessage>.from(originalMessages);
+    int? regenerateIndex;
     if (isRegenerate) {
       final lastHuman =
           previousMessages.lastIndexWhere((m) => m is HumanChatMessage);
       if (lastHuman >= 0) {
+        regenerateIndex = lastHuman + 1;
         previousMessages.removeRange(lastHuman, previousMessages.length);
+      }
+    }
+    final baseEntry = detached ?? entry;
+    final replyVersions = <int, List<AiReplyVersion>>{
+      for (final versionEntry
+          in (baseEntry?.replyVersions ?? _replyVersions).entries)
+        versionEntry.key: List<AiReplyVersion>.from(versionEntry.value),
+    };
+    final selectedReplyVersion = <int, int>{
+      ...(baseEntry?.selectedReplyVersion ?? _selectedReplyVersion),
+    };
+    final usageRecordIds = <int, String>{
+      ...(baseEntry?.usageRecordIds ?? _usageRecordIds)
+    };
+    if (regenerateIndex != null) {
+      final currentMessages = state.value ?? const <ChatMessage>[];
+      final previousReply = regenerateIndex < currentMessages.length
+          ? currentMessages[regenerateIndex]
+          : null;
+      final existing = replyVersions[regenerateIndex];
+      if (existing == null || existing.isEmpty) {
+        if (previousReply is AIChatMessage &&
+            previousReply.contentAsString.isNotEmpty) {
+          replyVersions[regenerateIndex] = [
+            AiReplyVersion(
+              content: previousReply.contentAsString,
+              usageRecordId: usageRecordIds[regenerateIndex],
+              model: baseEntry?.model ?? model,
+              serviceId: baseEntry?.serviceId ?? serviceId,
+              createdAt: baseEntry?.updatedAt ?? now,
+              completed: baseEntry?.completed ?? true,
+            ),
+          ];
+          selectedReplyVersion[regenerateIndex] = 0;
+        }
+      } else {
+        final selected = selectedReplyVersion[regenerateIndex] ?? 0;
+        selectedReplyVersion[regenerateIndex] =
+            selected.clamp(0, existing.length - 1);
       }
     }
     final messages = <ChatMessage>[
@@ -318,6 +383,61 @@ class AiChat extends _$AiChat {
           ? messages
           : [ChatMessage.system(knowledgeContext), ...messages];
     }
+    final protocolCode = selectedProvider?.protocol.code ?? '';
+    final estimateSource =
+        Prefs().isInitialized ? Prefs().aiEstimateSource : 'builtin';
+    final usePluginTokenizer = estimateSource != 'builtin';
+    final forcedRuleId = estimateSource == 'builtin' || estimateSource == 'auto'
+        ? null
+        : estimateSource;
+    await AiEstimateCalibrator.instance.ensureLoaded();
+    final tokenizerRule = usePluginTokenizer
+        ? AiTokenizerRegistry.instance.resolveRule(
+            providerId: serviceId,
+            model: model,
+            forcedRuleId: forcedRuleId,
+          )
+        : null;
+    if (tokenizerRule != null) {
+      await AiTokenizerRegistry.instance.warmUp(tokenizerRule);
+    }
+    final exactInputTokens = usePluginTokenizer
+        ? AiTokenizerRegistry.instance.countMessages(
+            requestMessages,
+            providerId: serviceId,
+            model: model,
+            forcedRuleId: forcedRuleId,
+          )
+        : null;
+    final rawInputTokens =
+        exactInputTokens ?? AiTokenEstimator.estimateMessages(requestMessages);
+    final previousPromptTokens = originalMessages.isEmpty
+        ? null
+        : AiEstimateCalibrator.instance.lastPromptTokens(
+            providerId: serviceId,
+            protocol: protocolCode,
+            model: model,
+          );
+    final estimatedInput = AiEstimateCalibrator.instance.estimateInputTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+      baseTokens: rawInputTokens,
+    );
+    _liveInputTokens = estimatedInput;
+    _liveCachedInputTokens = previousPromptTokens == null
+        ? 0
+        : AiEstimateCalibrator.instance.cacheHitTokens(
+            providerId: serviceId,
+            protocol: protocolCode,
+            model: model,
+            currentInputTokens: estimatedInput,
+            now: DateTime.fromMillisecondsSinceEpoch(now),
+          );
+    AnxLog.info('[AI estimate] input source='
+        '${!usePluginTokenizer ? 'builtin(disabled)' : exactInputTokens != null ? forcedRuleId == null ? 'tokenizer(auto)' : 'tokenizer(forced)' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
+        'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
+        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens');
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -372,6 +492,9 @@ class AiChat extends _$AiChat {
         model: model,
         readingRequest: readingRequest,
         skillLabels: skillLabels,
+        replyVersions: replyVersions,
+        selectedReplyVersion: selectedReplyVersion,
+        usageRecordIds: usageRecordIds,
       );
     } else {
       draftEntry = (entry ??
@@ -397,14 +520,37 @@ class AiChat extends _$AiChat {
         readingRequest: readingRequest,
         skillLabels: skillLabels,
         historyKey: key,
+        replyVersions: replyVersions,
+        selectedReplyVersion: selectedReplyVersion,
+        usageRecordIds: usageRecordIds,
       );
     }
 
-    if (!_privateConversation) await historyNotifier.upsert(draftEntry);
+    // Leave the last complete answer on disk until regeneration succeeds.
+    // Closing the view or quitting mid-request must not save an empty draft.
+    final replacingReply =
+        regenerateIndex != null && regenerateIndex < originalMessages.length;
+    if (!replacingReply && !_privateConversation) {
+      await historyNotifier.upsert(draftEntry);
+    }
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
       return;
     }
+    _replyVersions
+      ..clear()
+      ..addAll({
+        for (final versionEntry in replyVersions.entries)
+          versionEntry.key: List<AiReplyVersion>.from(versionEntry.value),
+      });
+    _selectedReplyVersion
+      ..clear()
+      ..addAll(selectedReplyVersion);
+    _usageRecordIds
+      ..clear()
+      ..addAll(usageRecordIds);
+    _regeneratingIndex = regenerateIndex;
+    if (detached != null && !replacingReply) _detachedEntry = draftEntry;
     _lastReadingRequest = readingRequest;
     _historyKey = key;
     state = AsyncData(updatedMessages);
@@ -417,6 +563,11 @@ class AiChat extends _$AiChat {
 
     String assistantResponse = "";
     var latestMessages = updatedMessages;
+    AiUsageRecord? capturedUsage;
+    void captureUsage(AiUsageRecord record) {
+      capturedUsage = record;
+    }
+
     try {
       // The provider closes its runner on completion. Keep that separate from
       // user cancellation so the final dictionary answer can still be saved.
@@ -441,6 +592,7 @@ class AiChat extends _$AiChat {
             ref: widgetRef,
             requestRunner: child,
             purpose: AiCallPurpose.dictionary,
+            onUsageRecord: captureUsage,
           );
         } finally {
           finished.complete();
@@ -459,34 +611,38 @@ class AiChat extends _$AiChat {
               allowedToolIds: const {},
               ref: widgetRef,
               requestRunner: requestRunner,
+              onUsageRecord: captureUsage,
             )
           : skillRequest?.webSearch == true
-          ? dictionaryWebLookup(
-              messages: requestMessages,
-              selectedText: skillRequest?.selectionText,
-              generate: dictionaryGenerate,
-              search: (term) => DictionaryWebSearch()
-                  .search(term, cancelled: requestRunner?.whenCancelled),
-              isCancelled: () => requestRunner?.isCancelled == true,
-            )
-          : readingRequest?.skillId == aiDictionarySkillId && dictionaryInitial
-              ? dictionaryLookup(
+              ? dictionaryWebLookup(
                   messages: requestMessages,
+                  selectedText: skillRequest?.selectionText,
                   generate: dictionaryGenerate,
+                  search: (term) => DictionaryWebSearch()
+                      .search(term, cancelled: requestRunner?.whenCancelled),
                   isCancelled: () => requestRunner?.isCancelled == true,
                 )
-              : aiGenerateStream(
-                  requestMessages,
-                  identifier: serviceId,
-                  regenerate: isRegenerate,
-                  useAgent:
-                      skillRequest?.useAgent ?? homeRequest?.useAgent ?? true,
-                  allowedToolIds: skillRequest?.allowedToolIds ??
-                      homeRequest?.allowedToolIds,
-                  ref: widgetRef,
-                  requestRunner: requestRunner,
-                  purpose: AiCallPurpose.chat,
-                );
+              : readingRequest?.skillId == aiDictionarySkillId &&
+                      dictionaryInitial
+                  ? dictionaryLookup(
+                      messages: requestMessages,
+                      generate: dictionaryGenerate,
+                      isCancelled: () => requestRunner?.isCancelled == true,
+                    )
+                  : aiGenerateStream(
+                      requestMessages,
+                      identifier: serviceId,
+                      regenerate: isRegenerate,
+                      useAgent: skillRequest?.useAgent ??
+                          homeRequest?.useAgent ??
+                          true,
+                      allowedToolIds: skillRequest?.allowedToolIds ??
+                          homeRequest?.allowedToolIds,
+                      ref: widgetRef,
+                      requestRunner: requestRunner,
+                      purpose: AiCallPurpose.chat,
+                      onUsageRecord: captureUsage,
+                    );
       await for (final chunk in coalesceSnapshots(responseStream)) {
         // A fresh selection may start while an old provider is still closing.
         // Its late output must not replace the new conversation or its history.
@@ -509,22 +665,84 @@ class AiChat extends _$AiChat {
           _currentSessionId != sessionId) {
         return;
       }
+      if (replacingReply && assistantResponse.trim().isEmpty) {
+        throw StateError('Empty AI response');
+      }
+      final completedAt = DateTime.now().millisecondsSinceEpoch;
+      if (regenerateIndex != null) {
+        final versions = List<AiReplyVersion>.from(
+            _replyVersions[regenerateIndex] ?? const <AiReplyVersion>[]);
+        versions.add(AiReplyVersion(
+          content: latestMessages[regenerateIndex].contentAsString,
+          usageRecordId: capturedUsage?.id,
+          model: model,
+          serviceId: serviceId,
+          createdAt: completedAt,
+          completed: true,
+        ));
+        replyVersions[regenerateIndex] = versions;
+        selectedReplyVersion[regenerateIndex] = versions.length - 1;
+      }
+      if (capturedUsage == null) {
+        usageRecordIds.remove(latestMessages.length - 1);
+      } else {
+        usageRecordIds[latestMessages.length - 1] = capturedUsage!.id;
+      }
       final completedEntry = draftEntry.copyWith(
         messages: List<ChatMessage>.from(latestMessages),
-        updatedAt: DateTime.now().millisecondsSinceEpoch,
+        updatedAt: completedAt,
         completed: true,
         model: model,
+        replyVersions: replyVersions,
+        selectedReplyVersion: selectedReplyVersion,
+        usageRecordIds: usageRecordIds,
       );
       if (!_privateConversation) await historyNotifier.upsert(completedEntry);
+      if (_currentSessionId != sessionId) return;
+      _replyVersions
+        ..clear()
+        ..addAll({
+          for (final versionEntry in replyVersions.entries)
+            versionEntry.key: List<AiReplyVersion>.from(versionEntry.value),
+        });
+      _selectedReplyVersion
+        ..clear()
+        ..addAll(selectedReplyVersion);
+      _usageRecordIds
+        ..clear()
+        ..addAll(usageRecordIds);
+      _regeneratingIndex = null;
+      if (detached != null) _detachedEntry = completedEntry;
+      final usage = capturedUsage;
+      if (usage != null) {
+        await _learnCalibration(
+          usage: usage,
+          content: latestMessages[latestMessages.length - 1].contentAsString,
+          providerId: serviceId,
+          protocol: protocolCode,
+          model: model,
+          rawInputTokens: rawInputTokens,
+          previousPromptTokens: previousPromptTokens ?? 0,
+        );
+      }
     } catch (_) {
       if (_currentSessionId != sessionId) return;
+      _regeneratingIndex = null;
+      if (replacingReply) {
+        state = AsyncData(originalMessages);
+        rethrow;
+      }
       final failedEntry = draftEntry.copyWith(
         messages: List<ChatMessage>.from(latestMessages),
         updatedAt: DateTime.now().millisecondsSinceEpoch,
         completed: false,
         model: model,
+        replyVersions: replyVersions,
+        selectedReplyVersion: selectedReplyVersion,
+        usageRecordIds: usageRecordIds,
       );
       if (!_privateConversation) await historyNotifier.upsert(failedEntry);
+      if (detached != null) _detachedEntry = failedEntry;
       rethrow;
     }
   }
@@ -825,6 +1043,12 @@ class AiChat extends _$AiChat {
     _privateConversation = false;
     _privateSourceBook = null;
     _restoredHistory = false;
+    _replyVersions.clear();
+    _selectedReplyVersion.clear();
+    _usageRecordIds.clear();
+    _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _liveCachedInputTokens = 0;
   }
 
   void loadHistoryEntry(AiChatHistoryEntry entry) {
@@ -835,6 +1059,21 @@ class AiChat extends _$AiChat {
     _currentSessionId = entry.id;
     _lastReadingRequest = entry.readingRequest;
     _historyKey = entry.effectiveHistoryKey;
+    _replyVersions
+      ..clear()
+      ..addAll({
+        for (final versionEntry in entry.replyVersions.entries)
+          versionEntry.key: List<AiReplyVersion>.from(versionEntry.value),
+      });
+    _selectedReplyVersion
+      ..clear()
+      ..addAll(entry.selectedReplyVersion);
+    _usageRecordIds
+      ..clear()
+      ..addAll(entry.usageRecordIds);
+    _regeneratingIndex = null;
+    _liveInputTokens = null;
+    _liveCachedInputTokens = 0;
     state = AsyncData(List<ChatMessage>.from(entry.messages));
   }
 
@@ -850,6 +1089,164 @@ class AiChat extends _$AiChat {
   bool get isDetachedHistory => _detachedEntry != null;
   String? get currentDictionarySelection =>
       dictionarySelectionFromRequest(_lastReadingRequest);
+
+  /// Saved regenerated replies for the assistant message at [index].
+  List<AiReplyVersion> replyVersionsAt(int index) =>
+      List.unmodifiable(_replyVersions[index] ?? const <AiReplyVersion>[]);
+
+  /// Selected version inside [replyVersionsAt] for the message at [index].
+  int selectedReplyVersionAt(int index) => _selectedReplyVersion[index] ?? 0;
+
+  /// Local usage record id for the assistant message at [index], if any.
+  String? usageRecordIdAt(int index) => _usageRecordIds[index];
+
+  /// True while a regenerated reply is still streaming.
+  bool get isRegenerating => _regeneratingIndex != null;
+
+  /// Estimated input tokens of the request currently streaming (system
+  /// prompt, conversation context and the new message). Null before a request.
+  int? get liveInputTokens => _liveInputTokens;
+
+  /// Prefix tokens the current request can reuse from the prompt cache,
+  /// estimated from observed hit rates (learned per model).
+  int get liveCachedInputTokens => _liveCachedInputTokens;
+
+  String _timelineReplyText(List<ParsedReasoningEntry> timeline) {
+    final buffer = StringBuffer();
+    for (final entry in visibleAnswerTimeline(timeline)) {
+      if (entry.type == ParsedReasoningEntryType.reply && entry.text != null) {
+        buffer.write(entry.text);
+      }
+    }
+    return buffer.toString();
+  }
+
+  Future<void> _learnCalibration({
+    required AiUsageRecord usage,
+    required String content,
+    required String providerId,
+    required String protocol,
+    required String model,
+    required int rawInputTokens,
+    required int previousPromptTokens,
+  }) async {
+    try {
+      final parsed = parseReasoningContent(content);
+      await AiEstimateCalibrator.instance.learn(AiCalibrationSample(
+        providerId: providerId,
+        protocol: protocol,
+        model: model,
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        reasoningTokens: usage.reasoningTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        baseInputTokens: rawInputTokens,
+        baseReplyTokens: AiTokenEstimator.estimateText(
+            _timelineReplyText(parsed.answerTimeline)),
+        baseReasoningTokens: AiTokenEstimator.estimateText(
+            _timelineReplyText(parsed.reasoningTimeline)),
+        previousPromptTokens: previousPromptTokens,
+        timestamp: usage.timestamp,
+        promptEstimated: usage.promptEstimated,
+        completionEstimated: usage.completionEstimated,
+      ));
+    } catch (error) {
+      AnxLog.warning('AI estimate calibration update failed: $error');
+    }
+  }
+
+  /// Shows another saved version of the reply at [index]. Only the visible
+  /// answer changes; later turns and the saved history are kept in sync.
+  Future<void> selectReplyVersion(int index, int versionIndex) async {
+    final versions = _replyVersions[index];
+    final messages = state.asData?.value;
+    if (versions == null ||
+        messages == null ||
+        index < 0 ||
+        index >= messages.length ||
+        versionIndex < 0 ||
+        versionIndex >= versions.length) {
+      return;
+    }
+    final updated = List<ChatMessage>.from(messages);
+    updated[index] =
+        assistantMessageFromDisplayContent(versions[versionIndex].content);
+    _selectedReplyVersion[index] = versionIndex;
+    final recordId = versions[versionIndex].usageRecordId;
+    if (recordId != null && recordId.isNotEmpty) {
+      _usageRecordIds[index] = recordId;
+    } else {
+      _usageRecordIds.remove(index);
+    }
+    state = AsyncData(updated);
+    await _persistVersionState(
+        completed: index == messages.length - 1
+            ? versions[versionIndex].completed
+            : null);
+  }
+
+  /// A cancelled regeneration never becomes a version: put the previously
+  /// selected reply back and keep the saved conversation consistent.
+  Future<void> restoreAfterCancelledRegenerate() async {
+    final index = _regeneratingIndex;
+    _regeneratingIndex = null;
+    if (index == null) return;
+    final versions = _replyVersions[index];
+    final messages = state.asData?.value;
+    if (versions == null ||
+        versions.isEmpty ||
+        messages == null ||
+        index < 0 ||
+        index >= messages.length) {
+      return;
+    }
+    final selected =
+        (_selectedReplyVersion[index] ?? 0).clamp(0, versions.length - 1);
+    _selectedReplyVersion[index] = selected;
+    final recordId = versions[selected].usageRecordId;
+    if (recordId != null && recordId.isNotEmpty) {
+      _usageRecordIds[index] = recordId;
+    } else {
+      _usageRecordIds.remove(index);
+    }
+    final updated = List<ChatMessage>.from(messages);
+    updated[index] =
+        assistantMessageFromDisplayContent(versions[selected].content);
+    state = AsyncData(updated);
+    // The selected answer is already on disk. No draft was written.
+  }
+
+  Future<void> _persistVersionState({bool? completed}) async {
+    final sessionId = _currentSessionId;
+    if (sessionId == null || _privateConversation) return;
+    final messages = state.asData?.value;
+    if (messages == null) return;
+    var entry = _detachedEntry;
+    if (entry == null) {
+      final entries = ref.read(aiHistoryProvider).asData?.value ??
+          const <AiChatHistoryEntry>[];
+      for (final item in entries) {
+        if (item.id == sessionId) {
+          entry = item;
+          break;
+        }
+      }
+    }
+    if (entry == null) return;
+    final updated = entry.copyWith(
+      messages: List<ChatMessage>.from(messages),
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      completed: completed ?? entry.completed,
+      replyVersions: {
+        for (final versionEntry in _replyVersions.entries)
+          versionEntry.key: List<AiReplyVersion>.from(versionEntry.value),
+      },
+      selectedReplyVersion: Map<int, int>.from(_selectedReplyVersion),
+      usageRecordIds: Map<int, String>.from(_usageRecordIds),
+    );
+    if (_detachedEntry != null) _detachedEntry = updated;
+    await ref.read(aiHistoryProvider.notifier).upsert(updated);
+  }
 
   String _ensureSessionId() {
     return _currentSessionId ??= _generateSessionId();

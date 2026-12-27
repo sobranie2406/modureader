@@ -33,6 +33,7 @@ void main() {
       'https://www.doubao.com/': ProviderBrand.doubao,
       'https://api.x.ai/v1': ProviderBrand.grok,
       'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
+      'https://api.trustedrouter.com/v1': ProviderBrand.trustedrouter,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -48,6 +49,7 @@ void main() {
       '硅基流动': ProviderBrand.siliconflow,
       'DeepSeek (OpenAI compatible)': ProviderBrand.deepseek,
       'AI/ML API': ProviderBrand.aimlapi,
+      'TrustedRouter': ProviderBrand.trustedrouter,
     }.entries) {
       expect(
           resolveProviderBrand(
