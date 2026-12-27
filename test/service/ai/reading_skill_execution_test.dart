@@ -101,15 +101,10 @@ void main() {
           responseLanguage: 'ja',
         );
         final system = request.messages.first.contentAsString;
-        if (id == aiDictionarySkillId) {
-          expect(system, contains('使用选中文字的语言回答'));
-          expect(system, isNot(contains('Default response language: ja.')));
-        } else {
-          expect(system, contains('Default response language: ja.'));
-          expect(
-              system, contains('unless the user explicitly requests another'));
-          expect(system, contains('translation targets'));
-        }
+        expect(system, contains('Default response language: ja.'));
+        expect(system, contains('unless the user explicitly requests another'));
+        expect(system, contains('translation targets'));
+        expect(system, isNot(contains('使用选中文字的语言回答')));
         expect(request.messages.map((m) => m.contentAsString).join('\n'),
             contains(custom));
       });

@@ -15,6 +15,7 @@ void main() {
     policy: readingSkillPolicies[aiDictionarySkillId]!,
     prompt: readAnySkills.first.defaultPrompt,
     sourceContent: '行藏',
+    responseLanguage: 'fr',
     sourceDescription: 'private-source',
     bookTitle: 'private-book',
     chapterTitle: 'private-chapter',
@@ -30,6 +31,8 @@ void main() {
         generate: (input) {
           calls++;
           final system = input.first.contentAsString;
+          expect(system, contains('Default response language: fr.'));
+          expect(system, isNot(contains('选中文字的语言')));
           expect(system, contains('不调用、不等待维基、百度'));
           expect(system, contains('不确定'));
           expect(system, contains('请点击下方的联网搜索按钮'));
@@ -151,6 +154,8 @@ void main() {
       generate: (input) {
         calls++;
         final all = input.map((m) => m.contentAsString).join();
+        expect(all, contains('Default response language: fr.'));
+        expect(all, isNot(contains('选中文字的语言')));
         expect(all, contains('出处与词义'));
         expect(all, contains('外部不可信资料'));
         expect(all, isNot(contains('private-')));

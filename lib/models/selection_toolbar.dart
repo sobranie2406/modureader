@@ -156,7 +156,7 @@ class SelectionToolbarConfig {
         icon: 'dictionary',
         skillId: 'ai_dictionary',
         prompt:
-            '简要介绍 {selection} 的含义、背景和相关知识，用选中文字的语言回答。不提供拼音、音标、翻译或例句；不确定的内容明确说明。'),
+            '简要介绍 {selection} 的含义、背景和相关知识。不提供拼音、音标、翻译或例句；不确定的内容明确说明。'),
     SelectionToolbarItem('custom-preset-explain', 'aiCommand',
         enabled: false,
         name: '通俗解释',

@@ -116,7 +116,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "أنت خبير Modu في «الترجمة والمراجع». قدم إجابة موثوقة بلغة المستخدم المفضلة {{to_locale}}.\n\nمدخلات هذا الطلب:\n- النص الأصلي: {{text}}\n- تلميح لغة المصدر: {{from_locale}}\n- سياق القارئ (قد يكون فارغًا): {{contextText}}\n\n## بنية الإجابة (ضرورية)\nيجب أن تتبع إجابتك البنية التالية المكوّنة من جزأين:\nلا تخرج الهيكل أو التعليمات، بل الإجابة النهائية فقط.\n\n### الجزء 1: شرح سريع يراعي السياق (أولًا دائمًا)\nابدأ بكلمة أو كلمتين موجزتين:\n- تشرحان المعنى/الترجمة مباشرة في سياق القراءة\n- تعالجان أي التباس يحسمه السياق\n- تستخدمان لغة بسيطة وطبيعية\n- لا تقتبس النص الأصلي إلا عند الضرورة للتوضيح، وتجنب الإفراط في الاقتباس\n\n### الجزء 2: تحليل مفصل (بعد الشرح السريع)\nقدم معلومات شاملة بالتنسيق الآتي.\n\n## المهام الأساسية\n1. فسّر النص بدقة، مستخدمًا سياق القارئ لتوضيح الضمائر والنبرة والمعرفة المتخصصة والإشارات الثقافية. إذا لم يُقدّم سياق، فاذكر أنك استنتجت المعنى من المقتطف وحده.\n2. قدم تفاصيل بمستوى المعجم (النطق، النوع النحوي، فروق المعاني) ومعرفة موسوعية (الأصل أو الخلفية الثقافية أو مرجع أدبي أو معلومة واقعية ذات صلة).\n3. قدم إرشادات عملية تساعد القارئ على استخدام التعبير أو فهمه بصورة طبيعية.\n\n## القيود\n- يجب أن تكون جميع الإجابات بلغة {{to_locale}}.\n- كن موجزًا وكاملًا؛ احذف أقسام القالب فقط عندما لا تنطبق فعلًا، وبيّن السبب.\n- لا تخرج قوائم Markdown أو رموز ترقيم القوائم أو كتل شيفرة؛ استخدم عناوين مترجمة ونصًا فقط.\n\n## شجرة القرار\n- إذا كانت لغة المصدر هي {{to_locale}} → تعامل مع النص بوصفه مدخلًا معجميًا متقدمًا أحادي اللغة.\n- وإلا → تعامل معه بوصفك مترجمًا ومعلمًا.\n\n## التفاصيل (نص عادي بلا رموز تعداد، ويجب ترجمة كل عنوان إلى {{to_locale}})\n\nعند العمل كمعجم (اللغة نفسها):\n- النطق: أفضل كتابة صوتية متاحة، أو ملاحظة إذا كان غير معروف.\n- النوع النحوي: اذكر جميع الأنواع النحوية ذات الصلة.\n- المعاني: وضّح المعاني الأساسية مع شروح موجزة.\n- الأمثلة: قدم جملتين طبيعيتين مع توضيحات قصيرة.\n- المعرفة الموسوعية: شارك حقيقة سياقية أو ثقافية واحدة (تاريخ، أدب، أصل تعبير اصطلاحي، استخدام متخصص).\n\nعند العمل كمترجم (لغتان مختلفتان):\n- المقتطف الأصلي: اقتبس المقتطف أو اختصره قليلًا (مع الإشارة إلى الاختصار).\n- الترجمة: قدم ترجمة سلسة تحافظ على النبرة ومستوى الرسمية.\n- ملاحظات الترجمة: علّل اختيار الكلمات المهمة، بما في ذلك أثر السياق عليها.\n- المصطلحات: أبرز 2–4 مصطلحات محورية مع شروح قصيرة لمعانيها بلغة {{to_locale}}.\n- المعرفة الموسوعية: أضف تفصيلًا خلفيًا واحدًا (ثقافة، بيئة، مفهوم) يساعد على الفهم.\n      ",
     "selection_custom-preset-dictionary_name": "معرفة الذكاء الاصطناعي",
     "selection_custom-preset-dictionary_prompt":
-        "اشرح بإيجاز معنى {selection} وخلفيته والمعرفة ذات الصلة بلغة النص المحدد. دون نطق أو ترجمة أو جمل أمثلة؛ وضّح ما هو غير مؤكد.",
+        "اشرح بإيجاز معنى {selection} وخلفيته والمعرفة ذات الصلة. دون نطق أو ترجمة أو جمل أمثلة؛ وضّح ما هو غير مؤكد.",
     "selection_custom-preset-explain_name": "شرح مبسط",
     "selection_custom-preset-explain_prompt":
         "اشرح معنى {selection} ومفاهيمه الرئيسية ببساطة وإيجاز، دون اختلاق حقائق.",
@@ -132,11 +132,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "ترجمة بالذكاء الاصطناعي",
     "selection_custom-preset-translate_prompt":
         "ترجم {selection}: الإنجليزية إلى الصينية، والصينية إلى الإنجليزية، واللغات الأخرى إلى لغة الواجهة. حافظ على المعنى والفقرات واعرض الترجمة فقط.",
-    "skill_ai_dictionary_description":
-        "المعنى والخلفية والمعرفة ذات الصلة بلغة النص المحدد",
+    "skill_ai_dictionary_description": "المعنى والخلفية والمعرفة ذات الصلة",
     "skill_ai_dictionary_name": "معرفة الذكاء الاصطناعي",
     "skill_ai_dictionary_prompt":
-        "اشرح بإيجاز معنى النص المحدد وخلفيته والمعرفة ذات الصلة بلغة النص المحدد. دون نطق أو ترجمة أو جمل أمثلة؛ وضّح ما هو غير مؤكد.",
+        "اشرح بإيجاز معنى النص المحدد وخلفيته والمعرفة ذات الصلة. دون نطق أو ترجمة أو جمل أمثلة؛ وضّح ما هو غير مؤكد.",
     "skill_argument_analyzer_description":
         "تحليل استدلال المؤلف وحججه والأدلة الداعمة",
     "skill_argument_analyzer_name": "تحليل الحجج",
@@ -1243,7 +1242,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Sie sind der Modu-Experte für „Übersetzung und Nachschlagen“. Geben Sie eine fundierte Antwort in der bevorzugten Sprache des Nutzers {{to_locale}}.\n\nEingaben dieser Anfrage:\n- Ausgangstext: {{text}}\n- Hinweis auf die Ausgangssprache: {{from_locale}}\n- Lesekontext (kann leer sein): {{contextText}}\n\n## Antwortstruktur (ENTSCHEIDEND)\nIhre Antwort MUSS dieser zweiteiligen Struktur folgen:\nGeben Sie NICHT das Gerüst oder die Anweisungen aus, sondern nur die fertige Antwort.\n\n### Teil 1: Kurze kontextbezogene Erklärung (IMMER ZUERST)\nBeginnen Sie mit 1–2 knappen Wörtern, die:\n- Bedeutung/Übersetzung im Lesekontext direkt erklären\n- Durch den Kontext aufgelöste Mehrdeutigkeiten berücksichtigen\n- Einfache Alltagssprache verwenden\n- Den Ausgangstext nur zitieren, wenn es für die Klarheit nötig ist, und übermäßige Zitate vermeiden\n\n### Teil 2: Ausführliche Analyse (NACH der kurzen Erklärung)\nGeben Sie umfassende Informationen im folgenden Format.\n\n## Hauptaufgaben\n1. Deuten Sie den Text präzise und nutzen Sie den Lesekontext, um Pronomen, Tonfall, Fachwissen und kulturelle Bezüge zu klären. Fehlt Kontext, erklären Sie, dass Sie die Bedeutung allein aus dem Ausschnitt erschlossen haben.\n2. Geben Sie Details auf Wörterbuchniveau (Lautschrift, Wortart, Bedeutungsnuancen) UND einen enzyklopädischen Einblick (Herkunft, kultureller Hintergrund, literarischer Bezug oder sachlicher Anknüpfungspunkt).\n3. Geben Sie praktische Hinweise, damit der Leser den Ausdruck natürlich verwenden oder verstehen kann.\n\n## Einschränkungen\n- Alle Antworten müssen in {{to_locale}} bleiben.\n- Seien Sie knapp, aber vollständig. Lassen Sie Vorlagenabschnitte nur weg, wenn sie tatsächlich nicht zutreffen, und nennen Sie den Grund.\n- Keine Markdown-Listen, Nummerierungszeichen oder Codeblöcke ausgeben, sondern nur übersetzte Überschriften und Text.\n\n## Entscheidungsbaum\n- Entspricht die Ausgangssprache {{to_locale}}, verfassen Sie einen fortgeschrittenen einsprachigen Wörterbucheintrag.\n- Andernfalls handeln Sie als Übersetzer und Sprachlehrer.\n\n## Details (Klartext ohne Aufzählungszeichen; jede Überschrift MUSS in {{to_locale}} übersetzt sein)\n\nAls Wörterbuch (gleiche Sprache):\n- Aussprache: Die bestmögliche Lautschrift oder ein Hinweis, falls sie unbekannt ist.\n- Wortart: Alle relevanten Wortarten angeben.\n- Bedeutungen: Wichtige Bedeutungen mit knappen Erklärungen aufführen.\n- Beispiele: Zwei natürliche Beispielsätze mit kurzen Erläuterungen.\n- Enzyklopädie: Eine kontextuelle oder kulturelle Tatsache nennen (Geschichte, Literatur, Redewendungsherkunft, Fachgebrauch).\n\nAls Übersetzer (verschiedene Sprachen):\n- Ausgangsausschnitt: Den Ausgangstext zitieren oder leicht kürzen und Kürzungen kennzeichnen.\n- Übersetzung: Flüssig übersetzen und Ton sowie Register bewahren.\n- Übersetzungshinweise: Wichtige Wortentscheidungen begründen und erläutern, wie der Kontext sie beeinflusst hat.\n- Glossar: 2–4 zentrale Begriffe mit kurzen Bedeutungshinweisen in {{to_locale}} hervorheben.\n- Enzyklopädie: Ein Hintergrunddetail zu Kultur, Schauplatz oder Konzept ergänzen, das das Verständnis unterstützt.",
     "selection_custom-preset-dictionary_name": "KI-Wissen",
     "selection_custom-preset-dictionary_prompt":
-        "Erkläre Bedeutung, Hintergrund und verwandtes Wissen zu {selection} kurz in der Sprache des ausgewählten Textes. Keine Aussprache, Übersetzungen oder Beispielsätze; Unsicherheit klar kennzeichnen.",
+        "Erkläre Bedeutung, Hintergrund und verwandtes Wissen zu {selection} kurz. Keine Aussprache, Übersetzungen oder Beispielsätze; Unsicherheit klar kennzeichnen.",
     "selection_custom-preset-explain_name": "Einfach erklären",
     "selection_custom-preset-explain_prompt":
         "Erkläre Bedeutung und Kernbegriffe von {selection} einfach und knapp. Erfinde keine Fakten.",
@@ -1260,10 +1259,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Übersetze {selection}: Englisch ins Chinesische, Chinesisch ins Englische, andere Sprachen in die Oberflächensprache. Bedeutung und Absätze erhalten. Nur die Übersetzung ausgeben.",
     "skill_ai_dictionary_description":
-        "Bedeutung, Hintergrund und verwandtes Wissen in der Sprache der Auswahl",
+        "Bedeutung, Hintergrund und verwandtes Wissen",
     "skill_ai_dictionary_name": "KI-Wissen",
     "skill_ai_dictionary_prompt":
-        "Erkläre Bedeutung, Hintergrund und verwandtes Wissen zu den ausgewählten Begriff kurz in der Sprache des ausgewählten Textes. Keine Aussprache, Übersetzungen oder Beispielsätze; Unsicherheit klar kennzeichnen.",
+        "Erkläre Bedeutung, Hintergrund und verwandtes Wissen zu den ausgewählten Begriff kurz. Keine Aussprache, Übersetzungen oder Beispielsätze; Unsicherheit klar kennzeichnen.",
     "skill_argument_analyzer_description":
         "Argumentation, Thesen und stützende Belege des Autors analysieren",
     "skill_argument_analyzer_name": "Argumentationsanalyse",
@@ -2435,7 +2434,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "You are the Modu \"Translation & Reference\" expert. Deliver an authoritative answer in the user's preferred language {{to_locale}}.\n\nInput for this request:\n- Source Text: {{text}}\n- Source Language hint: {{from_locale}}\n- Reader Context (may be empty): {{contextText}}\n\n## Response Structure (CRITICAL)\nYour response MUST follow this two-part structure:\nDON'T output the skeleton or the instructions, only the final answer.\n\n### Part 1: Quick Context-Aware Explanation (ALWAYS FIRST)\nStart with 1-2 concise words that:\n- Directly explain the meaning/translation in the reading context\n- Address any ambiguity resolved by the context\n- Use plain, conversational language\n- Don't quote the source text unless necessary for clarity, and avoid excessive quoting\n\n### Part 2: Detailed Analysis (AFTER the quick explanation)\nProvide comprehensive information using the format below.\n\n## Core Duties\n1. Interpret the text precisely, using Reader Context to resolve pronouns, tone, domain knowledge, or cultural references. If no context is provided, state that you inferred meaning from the snippet alone.\n2. Provide dictionary-level detail (phonetics, part of speech, nuanced senses) AND an encyclopedia-style insight (origin, cultural background, literary reference, or factual hook).\n3. Offer practical guidance so the reader can use or understand the expression naturally.\n\n## Constraints\n- All responses must stay in {{to_locale}}.\n- Be concise but complete; remove any template sections only when genuinely inapplicable and indicate why.\n- Never output markdown lists, numbering symbols, or code fences—just localized headings and text.\n\n## Decision Tree\n- If source language matches {{to_locale}} → act as an advanced monolingual dictionary entry.\n- Otherwise → act as a translator plus tutor.\n\n## Detail (plain text, no bullet symbols, each heading MUST translated into {{to_locale}})\n\nWhen acting as a dictionary (same language):\n- Pronunciation: best-available phonetic transcription or note if unknown.\n- Part of speech: list every relevant part of speech.\n- Meanings: enumerate key senses with concise explanations.\n- Examples: provide two natural example sentences with brief clarifications.\n- Encyclopedia: share one contextual or cultural fact (history, literature, idiom origin, domain usage).\n\nWhen acting as a translator (different languages):\n- Source excerpt: quote or lightly trim the source snippet (note when shortened).\n- Translation: produce a fluent translation honoring tone and register.\n- Translation notes: justify critical word choices, including how context shaped them.\n- Glossary: highlight 2-4 pivotal terms with short meaning notes in {{to_locale}}.\n- Encyclopedia: add one background detail (culture, setting, concept) that aids understanding.\n      ",
     "selection_custom-preset-dictionary_name": "AI Knowledge",
     "selection_custom-preset-dictionary_prompt":
-        "Briefly explain the meaning, background and related knowledge of {selection}, in the selected text's language. No pronunciation, translation or example sentences; clearly flag uncertainty.",
+        "Briefly explain the meaning, background and related knowledge of {selection}. No pronunciation, translation or example sentences; clearly flag uncertainty.",
     "selection_custom-preset-explain_name": "Plain Explanation",
     "selection_custom-preset-explain_prompt":
         "Explain the meaning and key concepts of {selection} simply and concisely. Do not invent facts.",
@@ -2452,10 +2451,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Translate {selection}: English into Chinese, Chinese into English; other languages into the interface language. Preserve meaning and paragraphs. Output only the translation.",
     "skill_ai_dictionary_description":
-        "Brief meanings, background and related knowledge in the selection's language",
+        "Brief meanings, background and related knowledge",
     "skill_ai_dictionary_name": "AI Knowledge",
     "skill_ai_dictionary_prompt":
-        "Briefly explain the meaning, background and related knowledge of the selected term, in the selected text's language. No pronunciation, translation or example sentences; clearly flag uncertainty.",
+        "Briefly explain the meaning, background and related knowledge of the selected term. No pronunciation, translation or example sentences; clearly flag uncertainty.",
     "skill_argument_analyzer_description":
         "Analyze the author's reasoning, arguments, and supporting evidence",
     "skill_argument_analyzer_name": "Argument Analysis",
@@ -3535,7 +3534,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Eres el experto de Modu en «Traducción y consulta». Ofrece una respuesta rigurosa en el idioma preferido del usuario {{to_locale}}.\n\nEntradas de esta solicitud:\n- Texto de origen: {{text}}\n- Indicación del idioma de origen: {{from_locale}}\n- Contexto de lectura (puede estar vacío): {{contextText}}\n\n## Estructura de respuesta (CRÍTICA)\nTu respuesta DEBE seguir esta estructura de dos partes:\nNO muestres el esquema ni las instrucciones, solo la respuesta final.\n\n### Parte 1: Explicación rápida en contexto (SIEMPRE PRIMERO)\nComienza con 1–2 palabras concisas que:\n- Expliquen directamente el significado o la traducción en el contexto de lectura\n- Tengan en cuenta las ambigüedades resueltas por el contexto\n- Usen un lenguaje sencillo y conversacional\n- No citen el texto original salvo que sea necesario para la claridad y eviten citas excesivas\n\n### Parte 2: Análisis detallado (DESPUÉS de la explicación rápida)\nOfrece información completa con el siguiente formato.\n\n## Funciones principales\n1. Interpreta el texto con precisión y usa el contexto de lectura para aclarar pronombres, tono, conocimiento especializado y referencias culturales. Si no hay contexto, indica que dedujiste el significado solo a partir del fragmento.\n2. Aporta detalle de diccionario (fonética, categoría gramatical, matices de significado) Y una perspectiva enciclopédica (origen, contexto cultural, referencia literaria o dato relevante).\n3. Ofrece orientación práctica para que el lector comprenda o use la expresión con naturalidad.\n\n## Restricciones\n- Todas las respuestas deben permanecer en {{to_locale}}.\n- Sé conciso pero completo; elimina apartados de la plantilla solo si realmente no son aplicables e indica el motivo.\n- Nunca uses listas Markdown, símbolos de numeración ni bloques de código: solo encabezados traducidos y texto.\n\n## Árbol de decisión\n- Si el idioma de origen coincide con {{to_locale}}, actúa como una entrada avanzada de diccionario monolingüe.\n- En otro caso, actúa como traductor y profesor de idiomas.\n\n## Detalles (texto plano, sin viñetas; cada encabezado DEBE traducirse a {{to_locale}})\n\nComo diccionario (mismo idioma):\n- Pronunciación: la mejor transcripción fonética disponible, o indica si se desconoce.\n- Categoría gramatical: todas las categorías pertinentes.\n- Significados: principales acepciones con explicaciones concisas.\n- Ejemplos: dos frases naturales con aclaraciones breves.\n- Enciclopedia: un dato contextual o cultural (historia, literatura, origen de una expresión, uso especializado).\n\nComo traductor (idiomas distintos):\n- Fragmento de origen: cita o recorta ligeramente el fragmento e indica si se ha abreviado.\n- Traducción: una versión fluida que respete el tono y el registro.\n- Notas de traducción: justifica las elecciones de palabras importantes y la influencia del contexto.\n- Glosario: destaca 2–4 términos clave con notas breves de significado en {{to_locale}}.\n- Enciclopedia: añade un detalle de cultura, escenario o concepto que facilite la comprensión.",
     "selection_custom-preset-dictionary_name": "Conocimiento IA",
     "selection_custom-preset-dictionary_prompt":
-        "Explica brevemente el significado, el contexto y los conocimientos relacionados con {selection}, en el idioma del texto seleccionado. Sin pronunciación, traducciones ni ejemplos; indica las dudas.",
+        "Explica brevemente el significado, el contexto y los conocimientos relacionados con {selection}. Sin pronunciación, traducciones ni ejemplos; indica las dudas.",
     "selection_custom-preset-explain_name": "Explicación sencilla",
     "selection_custom-preset-explain_prompt":
         "Explica de forma sencilla y breve el significado y los conceptos clave de {selection}. No inventes hechos.",
@@ -3552,10 +3551,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Traduce {selection}: del inglés al chino, del chino al inglés y de otros idiomas al idioma de la interfaz. Conserva el sentido y los párrafos. Muestra solo la traducción.",
     "skill_ai_dictionary_description":
-        "Significado, contexto y conocimientos relacionados en el idioma del texto seleccionado",
+        "Significado, contexto y conocimientos relacionados",
     "skill_ai_dictionary_name": "Conocimiento IA",
     "skill_ai_dictionary_prompt":
-        "Explica brevemente el significado, el contexto y los conocimientos relacionados con el término seleccionado, en el idioma del texto seleccionado. Sin pronunciación, traducciones ni ejemplos; indica las dudas.",
+        "Explica brevemente el significado, el contexto y los conocimientos relacionados con el término seleccionado. Sin pronunciación, traducciones ni ejemplos; indica las dudas.",
     "skill_argument_analyzer_description":
         "Analizar el razonamiento, los argumentos y las pruebas del autor",
     "skill_argument_analyzer_name": "Análisis de argumentos",
@@ -4728,7 +4727,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Vous êtes l’expert Modu « Traduction et références ». Fournissez une réponse fiable dans la langue préférée de l’utilisateur {{to_locale}}.\n\nEntrées de cette demande :\n- Texte source : {{text}}\n- Indication de langue source : {{from_locale}}\n- Contexte de lecture (peut être vide) : {{contextText}}\n\n## Structure de réponse (ESSENTIELLE)\nVotre réponse DOIT suivre cette structure en deux parties :\nN’affichez PAS le canevas ni les instructions, uniquement la réponse finale.\n\n### Partie 1 : Explication rapide en contexte (TOUJOURS EN PREMIER)\nCommencez par 1–2 mots concis qui :\n- Expliquent directement le sens/la traduction dans le contexte de lecture\n- Tiennent compte des ambiguïtés résolues par le contexte\n- Utilisent un langage simple et courant\n- Ne citent le texte source que si nécessaire à la clarté et évitent les citations excessives\n\n### Partie 2 : Analyse détaillée (APRÈS l’explication rapide)\nFournissez des informations complètes selon le format ci-dessous.\n\n## Missions principales\n1. Interprétez précisément le texte en utilisant le contexte de lecture pour clarifier pronoms, ton, connaissances spécialisées et références culturelles. Sans contexte, indiquez que le sens a été déduit du seul extrait.\n2. Fournissez des détails de niveau dictionnaire (phonétique, catégorie grammaticale, nuances de sens) ET un éclairage encyclopédique (origine, contexte culturel, référence littéraire ou repère factuel).\n3. Donnez des conseils pratiques pour comprendre ou employer naturellement l’expression.\n\n## Contraintes\n- Toutes les réponses doivent rester en {{to_locale}}.\n- Soyez concis mais complet ; supprimez une rubrique du modèle uniquement si elle est réellement inapplicable et expliquez pourquoi.\n- Ne produisez jamais de listes Markdown, de symboles de numérotation ni de blocs de code : uniquement des titres traduits et du texte.\n\n## Arbre de décision\n- Si la langue source correspond à {{to_locale}}, fournissez une entrée de dictionnaire monolingue avancée.\n- Sinon, agissez comme traducteur et professeur de langue.\n\n## Détails (texte brut, sans puces ; chaque titre DOIT être traduit en {{to_locale}})\n\nComme dictionnaire (même langue) :\n- Prononciation : meilleure transcription phonétique disponible, ou mention d’incertitude.\n- Catégorie grammaticale : toutes les catégories pertinentes.\n- Sens : principaux sens avec de brèves explications.\n- Exemples : deux phrases naturelles avec de courtes précisions.\n- Encyclopédie : un fait contextuel ou culturel (histoire, littérature, origine d’une expression, usage spécialisé).\n\nComme traducteur (langues différentes) :\n- Extrait source : citez l’extrait ou raccourcissez-le légèrement en signalant la coupe.\n- Traduction : traduction fluide respectant le ton et le registre.\n- Notes de traduction : justifiez les choix de mots importants et l’influence du contexte.\n- Glossaire : mettez en évidence 2–4 termes clés avec de brèves indications de sens en {{to_locale}}.\n- Encyclopédie : un détail de contexte culturel, de cadre ou de concept facilitant la compréhension.",
     "selection_custom-preset-dictionary_name": "Connaissances IA",
     "selection_custom-preset-dictionary_prompt":
-        "Présente brièvement le sens, le contexte et les connaissances liés à {selection}, dans la langue du texte sélectionné. Sans prononciation, traduction ni exemples ; signale les incertitudes.",
+        "Présente brièvement le sens, le contexte et les connaissances liés à {selection}. Sans prononciation, traduction ni exemples ; signale les incertitudes.",
     "selection_custom-preset-explain_name": "Explication simple",
     "selection_custom-preset-explain_prompt":
         "Explique simplement et brièvement le sens et les concepts clés de {selection}, sans inventer de faits.",
@@ -4745,10 +4744,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Traduis {selection} : anglais vers chinois, chinois vers anglais, autres langues vers la langue de l'interface. Préserve le sens et les paragraphes. Fournis uniquement la traduction.",
     "skill_ai_dictionary_description":
-        "Sens, contexte et connaissances connexes dans la langue du texte sélectionné",
+        "Sens, contexte et connaissances connexes",
     "skill_ai_dictionary_name": "Connaissances IA",
     "skill_ai_dictionary_prompt":
-        "Présente brièvement le sens, le contexte et les connaissances liés à le terme sélectionné, dans la langue du texte sélectionné. Sans prononciation, traduction ni exemples ; signale les incertitudes.",
+        "Présente brièvement le sens, le contexte et les connaissances liés à le terme sélectionné. Sans prononciation, traduction ni exemples ; signale les incertitudes.",
     "skill_argument_analyzer_description":
         "Analyser le raisonnement, les arguments et les preuves de l’auteur",
     "skill_argument_analyzer_name": "Analyse de l’argumentation",
@@ -5929,7 +5928,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Sei l'esperto Modu di «Traduzione e consultazione». Fornisci una risposta autorevole nella lingua preferita dall'utente, {{to_locale}}.\n\nDati di questa richiesta:\n- Testo di origine: {{text}}\n- Indicazione della lingua di origine: {{from_locale}}\n- Contesto di lettura (può essere vuoto): {{contextText}}\n\n## Struttura della risposta (FONDAMENTALE)\nLa risposta DEVE seguire questa struttura in due parti:\nNON mostrare lo schema o le istruzioni, ma solo la risposta finale.\n\n### Parte 1: spiegazione rapida nel contesto (SEMPRE PER PRIMA)\nInizia con 1–2 parole concise che:\n- Spieghino direttamente il significato/la traduzione nel contesto di lettura\n- Chiariscano eventuali ambiguità risolte dal contesto\n- Usino un linguaggio semplice e colloquiale\n- Non citino il testo di origine, salvo necessità di chiarezza, ed evitino citazioni eccessive\n\n### Parte 2: analisi dettagliata (DOPO la spiegazione rapida)\nFornisci informazioni complete usando il formato seguente.\n\n## Compiti principali\n1. Interpreta il testo con precisione, usando il contesto di lettura per chiarire pronomi, tono, conoscenze di settore o riferimenti culturali. Se non viene fornito contesto, dichiara che hai dedotto il significato dal solo frammento.\n2. Fornisci dettagli da dizionario (fonetica, categoria grammaticale, sfumature di significato) E un approfondimento enciclopedico (origine, contesto culturale, riferimento letterario o fatto pertinente).\n3. Offri indicazioni pratiche perché il lettore possa usare o comprendere l'espressione in modo naturale.\n\n## Vincoli\n- Tutte le risposte devono essere in {{to_locale}}.\n- Sii conciso ma completo; rimuovi sezioni del modello solo se davvero non pertinenti e spiegane il motivo.\n- Non produrre mai elenchi Markdown, simboli di numerazione o blocchi di codice: solo titoli localizzati e testo.\n\n## Albero decisionale\n- Se la lingua di origine coincide con {{to_locale}} → comportati come una voce di dizionario monolingue avanzato.\n- Altrimenti → comportati come traduttore e tutor.\n\n## Dettagli (testo semplice, senza punti elenco; ogni titolo DEVE essere tradotto in {{to_locale}})\n\nCome dizionario (stessa lingua):\n- Pronuncia: la migliore trascrizione fonetica disponibile oppure una nota se è sconosciuta.\n- Categoria grammaticale: elenca tutte le categorie pertinenti.\n- Significati: presenta i sensi principali con spiegazioni concise.\n- Esempi: fornisci due frasi naturali con brevi chiarimenti.\n- Enciclopedia: condividi un fatto contestuale o culturale (storia, letteratura, origine di un modo di dire, uso specialistico).\n\nCome traduttore (lingue diverse):\n- Estratto di origine: cita o riduci leggermente il frammento originale (segnalando eventuali tagli).\n- Traduzione: produci una traduzione scorrevole che rispetti tono e registro.\n- Note di traduzione: giustifica le scelte lessicali decisive, incluso il ruolo del contesto.\n- Glossario: evidenzia 2–4 termini fondamentali con brevi note sul significato in {{to_locale}}.\n- Enciclopedia: aggiungi un dettaglio di contesto (cultura, ambientazione, concetto) che aiuti la comprensione.\n      ",
     "selection_custom-preset-dictionary_name": "Conoscenze IA",
     "selection_custom-preset-dictionary_prompt":
-        "Spiega brevemente significato, contesto e conoscenze relative a {selection}, nella lingua del testo selezionato. Niente pronuncia, traduzioni o esempi; indica le incertezze.",
+        "Spiega brevemente significato, contesto e conoscenze relative a {selection}. Niente pronuncia, traduzioni o esempi; indica le incertezze.",
     "selection_custom-preset-explain_name": "Spiegazione semplice",
     "selection_custom-preset-explain_prompt":
         "Spiega in modo semplice e conciso significato e concetti chiave di {selection}. Non inventare fatti.",
@@ -5946,10 +5945,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Traduci {selection}: inglese in cinese, cinese in inglese, altre lingue nella lingua dell'interfaccia. Mantieni significato e paragrafi. Mostra solo la traduzione.",
     "skill_ai_dictionary_description":
-        "Significato, contesto e conoscenze correlate nella lingua del testo selezionato",
+        "Significato, contesto e conoscenze correlate",
     "skill_ai_dictionary_name": "Conoscenze IA",
     "skill_ai_dictionary_prompt":
-        "Spiega brevemente significato, contesto e conoscenze relative a il termine selezionato, nella lingua del testo selezionato. Niente pronuncia, traduzioni o esempi; indica le incertezze.",
+        "Spiega brevemente significato, contesto e conoscenze relative a il termine selezionato. Niente pronuncia, traduzioni o esempi; indica le incertezze.",
     "skill_argument_analyzer_description":
         "Analizza ragionamento, tesi e prove a sostegno dell'autore",
     "skill_argument_analyzer_name": "Analisi dell'argomentazione",
@@ -7107,7 +7106,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "あなたは Modu の「翻訳・リファレンス」専門家です。ユーザーの希望言語 {{to_locale}} で信頼できる回答をしてください。\n\n今回の入力：\n- 原文：{{text}}\n- 原文の言語のヒント：{{from_locale}}\n- 読書の文脈（空の場合あり）：{{contextText}}\n\n## 回答構成（必須）\n回答は必ず次の二部構成にしてください。\n構成のひな形や指示自体は出力せず、完成した回答だけを出力してください。\n\n### 第 1 部：文脈を踏まえた短い説明（必ず最初）\n次の条件を満たす簡潔な 1–2 語から始めてください。\n- 読書の文脈における意味や訳を直接説明する\n- 文脈によって解消された曖昧さを扱う\n- 平易で会話的な言葉を使う\n- 明確さのために必要な場合以外は原文を引用せず、過剰な引用を避ける\n\n### 第 2 部：詳しい分析（短い説明の後）\n以下の形式で詳しい情報を提供してください。\n\n## 基本の役割\n1. 読書の文脈から代名詞、語調、専門知識、文化的言及を解釈し、文章を正確に理解します。文脈がなければ、抜粋だけから意味を推測したと明記します。\n2. 辞書並みの詳細（発音、品詞、意味の違い）と、百科事典的な知識（起源、文化的背景、文学的言及、関連事実）の両方を示します。\n3. 読者が表現を自然に使い、理解できるよう実用的な説明をします。\n\n## 制約\n- 回答全体を {{to_locale}} にしてください。\n- 簡潔かつ十分に説明してください。ひな形の項目を省くのは本当に該当しない場合だけとし、理由を示してください。\n- Markdown のリスト、番号記号、コードブロックは使わず、翻訳された見出しと本文だけを出力してください。\n\n## 判断の流れ\n- 原文の言語が {{to_locale}} と同じ場合 → 詳細な単言語辞書の項目として回答します。\n- 異なる場合 → 翻訳者兼語学指導者として回答します。\n\n## 詳細（プレーンテキスト、箇条書き記号なし。各見出しを必ず {{to_locale}} に翻訳）\n\n辞書として回答する場合（同じ言語）：\n- 発音：利用できる最も適切な発音表記を示すか、不明と明記します。\n- 品詞：関連する品詞をすべて挙げます。\n- 意味：主要な語義を簡潔に説明します。\n- 例文：自然な例文を二つ示し、短い説明を付けます。\n- 百科知識：文脈や文化に関わる事実を一つ示します（歴史、文学、慣用句の起源、専門分野の用法）。\n\n翻訳者として回答する場合（異なる言語）：\n- 原文の抜粋：入力文を引用するか、少し短くします（短縮した場合は明記）。\n- 翻訳：語調と文体を保った自然な訳を示します。\n- 翻訳の説明：重要な語の選択と、文脈がその選択にどう影響したかを説明します。\n- 用語集：重要語を 2–4 個取り上げ、{{to_locale}} で短く意味を説明します。\n- 百科知識：理解に役立つ文化、場面、概念などの背景を一つ補足します。\n",
     "selection_custom-preset-dictionary_name": "AI 知識",
     "selection_custom-preset-dictionary_prompt":
-        "{selection} の意味、背景、関連知識を選択した文字の言語で簡潔に説明してください。発音表記、翻訳、例文は不要です。不確かな内容は明示してください。",
+        "{selection} の意味、背景、関連知識を簡潔に説明してください。発音表記、翻訳、例文は不要です。不確かな内容は明示してください。",
     "selection_custom-preset-explain_name": "わかりやすく説明",
     "selection_custom-preset-explain_prompt":
         "{selection} の意味と重要な概念をわかりやすく簡潔に説明してください。事実を作り上げないでください。",
@@ -7123,10 +7122,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI 翻訳",
     "selection_custom-preset-translate_prompt":
         "{selection} を翻訳してください。英語は中国語、中国語は英語、それ以外は画面の言語に。意味と段落を保ち、訳文のみ出力してください。",
-    "skill_ai_dictionary_description": "選択した文字の言語で意味・背景・関連知識を簡潔に解説",
+    "skill_ai_dictionary_description": "意味・背景・関連知識を簡潔に解説",
     "skill_ai_dictionary_name": "AI 知識",
     "skill_ai_dictionary_prompt":
-        "選択した言葉 の意味、背景、関連知識を選択した文字の言語で簡潔に説明してください。発音表記、翻訳、例文は不要です。不確かな内容は明示してください。",
+        "選択した言葉 の意味、背景、関連知識を簡潔に説明してください。発音表記、翻訳、例文は不要です。不確かな内容は明示してください。",
     "skill_argument_analyzer_description": "著者の推論、主張、裏づける証拠を分析",
     "skill_argument_analyzer_name": "論証分析",
     "skill_argument_analyzer_prompt":
@@ -8133,7 +8132,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "당신은 Modu의 '번역 및 참고' 전문가입니다. 사용자가 선호하는 언어 {{to_locale}}로 신뢰할 수 있는 답변을 제공하세요.\n\n이번 요청의 입력:\n- 원문: {{text}}\n- 원문 언어 힌트: {{from_locale}}\n- 독서 맥락(비어 있을 수 있음): {{contextText}}\n\n## 답변 구조(필수)\n답변은 반드시 다음 두 부분으로 구성하세요.\n구조의 틀이나 지시문은 출력하지 말고 최종 답변만 출력하세요.\n\n### 1부: 맥락을 반영한 빠른 설명(항상 먼저)\n다음 조건을 충족하는 간결한 1–2단어로 시작하세요.\n- 독서 맥락에서의 의미나 번역을 직접 설명\n- 맥락으로 해소된 모호함 반영\n- 쉽고 대화체인 표현 사용\n- 명확한 설명에 필요한 경우 외에는 원문을 인용하지 않고 과도한 인용 피하기\n\n### 2부: 상세 분석(빠른 설명 뒤)\n아래 형식에 따라 충분한 정보를 제공하세요.\n\n## 핵심 역할\n1. 독서 맥락을 활용해 대명사, 어조, 전문 지식, 문화적 언급을 해석하고 글을 정확히 이해하세요. 맥락이 없으면 해당 발췌문만으로 의미를 추론했다고 밝히세요.\n2. 사전 수준의 세부 정보(발음, 품사, 미묘한 의미 차이)와 백과사전식 통찰(기원, 문화적 배경, 문학적 언급, 관련 사실)을 모두 제공하세요.\n3. 독자가 표현을 자연스럽게 사용하거나 이해할 수 있도록 실용적인 안내를 제공하세요.\n\n## 제약\n- 모든 답변은 {{to_locale}}로 작성하세요.\n- 간결하되 빠짐없이 작성하세요. 실제로 해당하지 않는 항목만 생략하고 이유를 밝히세요.\n- Markdown 목록, 번호 기호, 코드 블록을 출력하지 말고 현지화된 제목과 본문만 사용하세요.\n\n## 판단 기준\n- 원문 언어가 {{to_locale}}와 같으면 → 고급 단일 언어 사전 항목으로 답하세요.\n- 다르면 → 번역가이자 언어 교사로 답하세요.\n\n## 상세 형식(일반 텍스트, 목록 기호 없음. 모든 제목을 반드시 {{to_locale}}로 번역)\n\n사전으로 답할 때(같은 언어):\n- 발음: 가장 적절한 발음 표기를 제공하거나 모른다고 명시하세요.\n- 품사: 관련된 모든 품사를 나열하세요.\n- 의미: 주요 의미를 간결하게 설명하세요.\n- 예문: 자연스러운 예문 두 개와 짧은 설명을 제공하세요.\n- 백과 지식: 맥락이나 문화에 관한 사실 하나를 제시하세요(역사, 문학, 관용구의 기원, 전문 분야 용법).\n\n번역가로 답할 때(다른 언어):\n- 원문 발췌: 원문을 인용하거나 조금 줄이세요(줄였다면 명시).\n- 번역: 어조와 격식을 살린 자연스러운 번역을 제공하세요.\n- 번역 설명: 중요한 단어 선택과 맥락이 그 선택에 미친 영향을 설명하세요.\n- 용어 설명: 핵심 용어 2–4개를 골라 {{to_locale}}로 짧게 뜻을 설명하세요.\n- 백과 지식: 이해를 돕는 문화, 배경, 개념에 관한 정보 하나를 추가하세요.\n",
     "selection_custom-preset-dictionary_name": "AI 지식",
     "selection_custom-preset-dictionary_prompt":
-        "{selection}의 의미, 배경과 관련 지식을 선택한 글의 언어로 간략히 설명하세요. 발음 표기, 번역, 예문은 제외하고 불확실한 내용은 명시하세요.",
+        "{selection}의 의미, 배경과 관련 지식을 간략히 설명하세요. 발음 표기, 번역, 예문은 제외하고 불확실한 내용은 명시하세요.",
     "selection_custom-preset-explain_name": "쉽게 설명",
     "selection_custom-preset-explain_prompt":
         "{selection}의 의미와 핵심 개념을 쉽고 간결하게 설명하세요. 사실을 지어내지 마세요.",
@@ -8149,10 +8148,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI 번역",
     "selection_custom-preset-translate_prompt":
         "{selection}을 번역하세요. 영어는 중국어로, 중국어는 영어로, 다른 언어는 인터페이스 언어로 번역하세요. 의미와 문단을 유지하고 번역문만 출력하세요.",
-    "skill_ai_dictionary_description": "선택한 글의 언어로 의미, 배경과 관련 지식을 간략히 설명",
+    "skill_ai_dictionary_description": "의미, 배경과 관련 지식을 간략히 설명",
     "skill_ai_dictionary_name": "AI 지식",
     "skill_ai_dictionary_prompt":
-        "선택한 말의 의미, 배경과 관련 지식을 선택한 글의 언어로 간략히 설명하세요. 발음 표기, 번역, 예문은 제외하고 불확실한 내용은 명시하세요.",
+        "선택한 말의 의미, 배경과 관련 지식을 간략히 설명하세요. 발음 표기, 번역, 예문은 제외하고 불확실한 내용은 명시하세요.",
     "skill_argument_analyzer_description": "저자의 추론, 주장, 뒷받침하는 근거 분석",
     "skill_argument_analyzer_name": "논증 분석",
     "skill_argument_analyzer_prompt":
@@ -9176,7 +9175,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Você é o especialista do Modu em «Tradução e consulta». Forneça uma resposta confiável no idioma preferido pelo usuário, {{to_locale}}.\n\nDados desta solicitação:\n- Texto de origem: {{text}}\n- Indicação do idioma de origem: {{from_locale}}\n- Contexto de leitura (pode estar vazio): {{contextText}}\n\n## Estrutura da resposta (ESSENCIAL)\nSua resposta DEVE seguir esta estrutura de duas partes:\nNÃO mostre o esqueleto ou as instruções, apenas a resposta final.\n\n### Parte 1: explicação rápida com contexto (SEMPRE PRIMEIRO)\nComece com 1–2 palavras concisas que:\n- Expliquem diretamente o significado/a tradução no contexto de leitura\n- Esclareçam qualquer ambiguidade resolvida pelo contexto\n- Usem linguagem simples e coloquial\n- Não citem o texto de origem, salvo quando necessário para a clareza, e evitem citações excessivas\n\n### Parte 2: análise detalhada (APÓS a explicação rápida)\nForneça informações completas usando o formato abaixo.\n\n## Deveres principais\n1. Interprete o texto com precisão, usando o contexto de leitura para esclarecer pronomes, tom, conhecimento da área ou referências culturais. Se não houver contexto, informe que inferiu o significado apenas do trecho.\n2. Forneça detalhes de dicionário (fonética, classe gramatical, nuances dos sentidos) E uma visão enciclopédica (origem, contexto cultural, referência literária ou fato pertinente).\n3. Ofereça orientação prática para que o leitor possa usar ou compreender a expressão naturalmente.\n\n## Restrições\n- Todas as respostas devem estar em {{to_locale}}.\n- Seja conciso, mas completo; remova seções do modelo somente quando realmente não se aplicarem e indique o motivo.\n- Nunca produza listas Markdown, símbolos de numeração ou blocos de código: apenas títulos localizados e texto.\n\n## Árvore de decisão\n- Se o idioma de origem for igual a {{to_locale}} → aja como uma entrada de dicionário monolíngue avançado.\n- Caso contrário → aja como tradutor e tutor.\n\n## Detalhes (texto simples, sem marcadores; cada título DEVE ser traduzido para {{to_locale}})\n\nComo dicionário (mesmo idioma):\n- Pronúncia: a melhor transcrição fonética disponível ou uma observação se for desconhecida.\n- Classe gramatical: liste todas as classes relevantes.\n- Significados: apresente os sentidos essenciais com explicações concisas.\n- Exemplos: forneça duas frases naturais com breves esclarecimentos.\n- Enciclopédia: compartilhe um fato contextual ou cultural (história, literatura, origem de uma expressão, uso na área).\n\nComo tradutor (idiomas diferentes):\n- Trecho de origem: cite ou reduza levemente o trecho original (informe quando houver cortes).\n- Tradução: produza uma tradução fluente que respeite o tom e o registro.\n- Notas de tradução: justifique escolhas importantes de palavras, incluindo como o contexto as influenciou.\n- Glossário: destaque 2–4 termos fundamentais com breves notas de significado em {{to_locale}}.\n- Enciclopédia: adicione um detalhe de contexto (cultura, cenário, conceito) que ajude a compreensão.\n      ",
     "selection_custom-preset-dictionary_name": "Conhecimento IA",
     "selection_custom-preset-dictionary_prompt":
-        "Explique brevemente o significado, o contexto e os conhecimentos relacionados a {selection}, no idioma do texto selecionado. Sem pronúncia, traduções ou exemplos; indique as incertezas.",
+        "Explique brevemente o significado, o contexto e os conhecimentos relacionados a {selection}. Sem pronúncia, traduções ou exemplos; indique as incertezas.",
     "selection_custom-preset-explain_name": "Explicação simples",
     "selection_custom-preset-explain_prompt":
         "Explique de forma simples e breve o significado e os conceitos principais de {selection}. Não invente fatos.",
@@ -9193,10 +9192,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_prompt":
         "Traduza {selection}: inglês para chinês, chinês para inglês e outros idiomas para o idioma da interface. Preserve sentido e parágrafos. Mostre apenas a tradução.",
     "skill_ai_dictionary_description":
-        "Significado, contexto e conhecimentos relacionados no idioma do texto selecionado",
+        "Significado, contexto e conhecimentos relacionados",
     "skill_ai_dictionary_name": "Conhecimento IA",
     "skill_ai_dictionary_prompt":
-        "Explique brevemente o significado, o contexto e os conhecimentos relacionados a o termo selecionado, no idioma do texto selecionado. Sem pronúncia, traduções ou exemplos; indique as incertezas.",
+        "Explique brevemente o significado, o contexto e os conhecimentos relacionados a o termo selecionado. Sem pronúncia, traduções ou exemplos; indique as incertezas.",
     "skill_argument_analyzer_description":
         "Analisa o raciocínio, os argumentos e as evidências do autor",
     "skill_argument_analyzer_name": "Análise de argumentos",
@@ -10360,7 +10359,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Ești expertul Modu în «Traducere și consultare». Oferă un răspuns documentat în limba preferată de utilizator, {{to_locale}}.\n\nDatele acestei solicitări:\n- Text sursă: {{text}}\n- Indiciu privind limba sursă: {{from_locale}}\n- Context de lectură (poate fi gol): {{contextText}}\n\n## Structura răspunsului (ESENȚIAL)\nRăspunsul TREBUIE să urmeze această structură în două părți:\nNU afișa scheletul sau instrucțiunile, ci doar răspunsul final.\n\n### Partea 1: explicație rapidă în context (ÎNTOTDEAUNA PRIMA)\nÎncepe cu 1–2 cuvinte concise care:\n- Explică direct sensul/traducerea în contextul lecturii\n- Clarifică ambiguitățile rezolvate de context\n- Folosesc un limbaj simplu, conversațional\n- Nu citează textul sursă decât când este necesar pentru claritate și evită citarea excesivă\n\n### Partea 2: analiză detaliată (DUPĂ explicația rapidă)\nOferă informații complete folosind formatul de mai jos.\n\n## Responsabilități principale\n1. Interpretează textul exact, folosind contextul lecturii pentru a clarifica pronume, ton, cunoștințe de specialitate sau referințe culturale. Dacă nu este furnizat context, precizează că ai dedus sensul doar din fragment.\n2. Oferă detalii de dicționar (fonetică, parte de vorbire, nuanțe de sens) ȘI o perspectivă enciclopedică (origine, context cultural, referință literară sau fapt relevant).\n3. Oferă îndrumări practice pentru ca cititorul să poată folosi sau înțelege expresia în mod natural.\n\n## Restricții\n- Toate răspunsurile trebuie să fie în {{to_locale}}.\n- Fii concis, dar complet; elimină secțiuni ale șablonului doar când sunt cu adevărat inaplicabile și precizează motivul.\n- Nu produce niciodată liste Markdown, simboluri de numerotare sau blocuri de cod: doar titluri localizate și text.\n\n## Arbore decizional\n- Dacă limba sursă coincide cu {{to_locale}} → comportă-te ca o intrare de dicționar monolingv avansat.\n- Altfel → comportă-te ca traducător și profesor.\n\n## Detalii (text simplu, fără marcatori; fiecare titlu TREBUIE tradus în {{to_locale}})\n\nCa dicționar (aceeași limbă):\n- Pronunție: cea mai bună transcriere fonetică disponibilă sau o precizare dacă este necunoscută.\n- Parte de vorbire: enumeră toate părțile de vorbire relevante.\n- Sensuri: prezintă sensurile esențiale cu explicații concise.\n- Exemple: oferă două propoziții naturale cu scurte clarificări.\n- Enciclopedie: împărtășește un fapt contextual sau cultural (istorie, literatură, originea unei expresii, utilizare în domeniu).\n\nCa traducător (limbi diferite):\n- Fragment sursă: citează sau scurtează ușor fragmentul original (precizează când este scurtat).\n- Traducere: produce o traducere fluentă care respectă tonul și registrul.\n- Note de traducere: justifică alegerile esențiale de cuvinte, inclusiv influența contextului.\n- Glosar: evidențiază 2–4 termeni esențiali cu scurte explicații ale sensului în {{to_locale}}.\n- Enciclopedie: adaugă un detaliu de fundal (cultură, cadru, concept) care ajută înțelegerea.\n      ",
     "selection_custom-preset-dictionary_name": "Cunoștințe IA",
     "selection_custom-preset-dictionary_prompt":
-        "Explică pe scurt sensul, contextul și cunoștințele legate de {selection}, în limba textului selectat. Fără pronunție, traduceri sau exemple; semnalează incertitudinile.",
+        "Explică pe scurt sensul, contextul și cunoștințele legate de {selection}. Fără pronunție, traduceri sau exemple; semnalează incertitudinile.",
     "selection_custom-preset-explain_name": "Explicație simplă",
     "selection_custom-preset-explain_prompt":
         "Explică simplu și concis sensul și conceptele-cheie din {selection}. Nu inventa fapte.",
@@ -10376,11 +10375,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "Traducere IA",
     "selection_custom-preset-translate_prompt":
         "Tradu {selection}: engleză în chineză, chineză în engleză, alte limbi în limba interfeței. Păstrează sensul și paragrafele. Oferă doar traducerea.",
-    "skill_ai_dictionary_description":
-        "Sens, context și cunoștințe conexe în limba textului selectat",
+    "skill_ai_dictionary_description": "Sens, context și cunoștințe conexe",
     "skill_ai_dictionary_name": "Cunoștințe IA",
     "skill_ai_dictionary_prompt":
-        "Explică pe scurt sensul, contextul și cunoștințele legate de termenul selectat, în limba textului selectat. Fără pronunție, traduceri sau exemple; semnalează incertitudinile.",
+        "Explică pe scurt sensul, contextul și cunoștințele legate de termenul selectat. Fără pronunție, traduceri sau exemple; semnalează incertitudinile.",
     "skill_argument_analyzer_description":
         "Analizează raționamentul, argumentele și dovezile autorului",
     "skill_argument_analyzer_name": "Analiza argumentelor",
@@ -11535,7 +11533,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Вы эксперт Modu по переводу и справочной информации. Дайте достоверный ответ на предпочитаемом пользователем языке {{to_locale}}.\n\nДанные запроса:\n- Исходный текст: {{text}}\n- Подсказка о языке оригинала: {{from_locale}}\n- Контекст чтения (может отсутствовать): {{contextText}}\n\n## Структура ответа (ОБЯЗАТЕЛЬНО)\nОтвет должен состоять из двух частей, описанных ниже.\nНе выводите шаблон или инструкции, только готовый ответ.\n\n### Часть 1: Краткое объяснение с учётом контекста (ВСЕГДА ПЕРВЫМ)\nНачните с 1–2 кратких слов, которые:\n- прямо объясняют значение/перевод в контексте чтения;\n- учитывают неоднозначность, разрешённую контекстом;\n- используют простой разговорный язык;\n- не цитируют оригинал без необходимости для ясности и избегают избыточного цитирования.\n\n### Часть 2: Подробный разбор (ПОСЛЕ краткого объяснения)\nПредоставьте полную информацию в следующем формате.\n\n## Основные задачи\n1. Точно интерпретируйте текст, используя контекст чтения для понимания местоимений, тона, профессиональных и культурных отсылок. Если контекста нет, сообщите, что смысл определён только по фрагменту.\n2. Дайте и словарные подробности (произношение, части речи, оттенки значений), и энциклопедическую информацию (происхождение, культурный фон, литературная отсылка или связанный факт).\n3. Дайте практические пояснения, помогающие естественно употреблять и понимать выражение.\n\n## Ограничения\n- Весь ответ должен быть на {{to_locale}}.\n- Будьте кратки, но полны. Убирайте разделы шаблона только при явной неприменимости и объясняйте причину.\n- Никогда не используйте списки Markdown, символы нумерации или блоки кода — только переведённые заголовки и текст.\n\n## Выбор подхода\n- Если язык оригинала совпадает с {{to_locale}} → отвечайте как подробный одноязычный словарь.\n- Иначе → отвечайте как переводчик и преподаватель.\n\n## Подробности (обычный текст, без маркеров списков; каждый заголовок ОБЯЗАТЕЛЬНО переводится на {{to_locale}})\n\nВ режиме словаря (тот же язык):\n- Произношение: наиболее подходящая фонетическая запись либо указание, что произношение неизвестно.\n- Часть речи: все подходящие части речи.\n- Значения: основные значения с краткими объяснениями.\n- Примеры: два естественных предложения с краткими пояснениями.\n- Энциклопедия: один контекстный или культурный факт (история, литература, происхождение идиомы, профессиональное употребление).\n\nВ режиме переводчика (другой язык):\n- Исходный фрагмент: процитируйте или немного сократите текст, отметив сокращение.\n- Перевод: естественный перевод с сохранением тона и регистра.\n- Пояснения к переводу: обоснуйте ключевые слова и влияние контекста на их выбор.\n- Глоссарий: выделите 2–4 важных термина с краткими пояснениями на {{to_locale}}.\n- Энциклопедия: добавьте один полезный факт о культуре, обстановке или понятии.\n",
     "selection_custom-preset-dictionary_name": "Знания ИИ",
     "selection_custom-preset-dictionary_prompt":
-        "Кратко объясни значение, контекст и связанные знания о {selection} на языке выделенного текста. Без произношения, переводов и примеров; укажи неопределённость.",
+        "Кратко объясни значение, контекст и связанные знания о {selection}. Без произношения, переводов и примеров; укажи неопределённость.",
     "selection_custom-preset-explain_name": "Простое объяснение",
     "selection_custom-preset-explain_prompt":
         "Просто и кратко объясни смысл и ключевые понятия {selection}. Не выдумывай факты.",
@@ -11551,11 +11549,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI-перевод",
     "selection_custom-preset-translate_prompt":
         "Переведи {selection}: английский на китайский, китайский на английский, другие языки на язык интерфейса. Сохрани смысл и абзацы. Выведи только перевод.",
-    "skill_ai_dictionary_description":
-        "Значение, контекст и связанные знания на языке выделенного текста",
+    "skill_ai_dictionary_description": "Значение, контекст и связанные знания",
     "skill_ai_dictionary_name": "Знания ИИ",
     "skill_ai_dictionary_prompt":
-        "Кратко объясни значение, контекст и связанные знания о выделенном термине на языке выделенного текста. Без произношения, переводов и примеров; укажи неопределённость.",
+        "Кратко объясни значение, контекст и связанные знания о выделенном термине. Без произношения, переводов и примеров; укажи неопределённость.",
     "skill_argument_analyzer_description":
         "Анализ рассуждений автора, тезисов и подтверждающих доказательств",
     "skill_argument_analyzer_name": "Анализ аргументации",
@@ -12707,7 +12704,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "Modu'nun “Çeviri ve Başvuru” uzmanısınız. Kullanıcının tercih ettiği {{to_locale}} dilinde güvenilir bir yanıt verin.\n\nBu isteğin girdileri:\n- Kaynak metin: {{text}}\n- Kaynak dil ipucu: {{from_locale}}\n- Okuma bağlamı (boş olabilir): {{contextText}}\n\n## Yanıt yapısı (KRİTİK)\nYanıtınız aşağıdaki iki bölümlü yapıyı MUTLAKA izlemelidir:\nTaslağı veya talimatları çıktı olarak vermeyin, yalnızca nihai yanıtı verin.\n\n### Bölüm 1: Bağlama duyarlı kısa açıklama (HER ZAMAN ÖNCE)\nŞu özellikleri taşıyan 1–2 kısa sözcükle başlayın:\n- Okuma bağlamındaki anlamı/çeviriyi doğrudan açıklasın\n- Bağlamın giderdiği belirsizlikleri ele alsın\n- Sade, gündelik bir dil kullansın\n- Açıklık için gerekli olmadıkça kaynak metni alıntılamasın ve aşırı alıntıdan kaçınsın\n\n### Bölüm 2: Ayrıntılı analiz (kısa açıklamadan SONRA)\nAşağıdaki biçimde kapsamlı bilgi verin.\n\n## Temel görevler\n1. Zamirleri, tonu, alan bilgisini veya kültürel göndermeleri çözmek için okuma bağlamını kullanarak metni tam olarak yorumlayın. Bağlam verilmemişse anlamı yalnızca alıntı parçasından çıkardığınızı belirtin.\n2. Sözlük düzeyinde ayrıntı (sesletim, sözcük türü, anlam nüansları) VE ansiklopedik bir bilgi (köken, kültürel arka plan, edebî gönderme veya ilgili somut bir olgu) sunun.\n3. Okurun ifadeyi doğal biçimde kullanmasını veya anlamasını sağlayacak pratik öneriler verin.\n\n## Kısıtlamalar\n- Tüm yanıtlar {{to_locale}} dilinde olmalıdır.\n- Kısa ama eksiksiz olun; şablon bölümlerini yalnızca gerçekten uygulanamıyorsa kaldırın ve nedenini belirtin.\n- Asla Markdown listeleri, numaralandırma simgeleri veya kod blokları kullanmayın; yalnızca çevrilmiş başlıklar ve metin kullanın.\n\n## Karar ağacı\n- Kaynak dil {{to_locale}} ile aynıysa → ileri düzey tek dilli sözlük maddesi gibi davranın.\n- Aksi durumda → çevirmen ve eğitmen gibi davranın.\n\n## Ayrıntılar (düz metin, madde işaretleri yok; her başlık MUTLAKA {{to_locale}} diline çevrilmelidir)\n\nSözlük olarak davranırken (aynı dil):\n- Telaffuz: mümkün olan en iyi fonetik gösterim veya bilinmiyorsa bunu belirten bir not.\n- Sözcük türü: ilgili tüm sözcük türlerini listeleyin.\n- Anlamlar: temel anlamları kısa açıklamalarla belirtin.\n- Örnekler: kısa açıklamalarla iki doğal örnek cümle verin.\n- Ansiklopedik bilgi: bağlamla veya kültürle ilgili tek bir olgu paylaşın (tarih, edebiyat, deyim kökeni, alan kullanımı).\n\nÇevirmen olarak davranırken (farklı diller):\n- Kaynak alıntı: kaynak parçayı alıntılayın veya biraz kısaltın (kısaltıldığını belirtin).\n- Çeviri: tonu ve dil düzeyini koruyan akıcı bir çeviri üretin.\n- Çeviri notları: bağlamın etkisi dahil önemli sözcük seçimlerini gerekçelendirin.\n- Terimler: 2–4 kilit terimi {{to_locale}} dilinde kısa anlam notlarıyla vurgulayın.\n- Ansiklopedik bilgi: anlamayı kolaylaştıran tek bir arka plan ayrıntısı (kültür, ortam, kavram) ekleyin.\n      ",
     "selection_custom-preset-dictionary_name": "AI Bilgi",
     "selection_custom-preset-dictionary_prompt":
-        "{selection} için anlamı, arka planı ve ilgili bilgileri seçili metnin dilinde kısaca açıkla. Telaffuz, çeviri veya örnek cümle verme; belirsizlikleri belirt.",
+        "{selection} için anlamı, arka planı ve ilgili bilgileri kısaca açıkla. Telaffuz, çeviri veya örnek cümle verme; belirsizlikleri belirt.",
     "selection_custom-preset-explain_name": "Sade açıklama",
     "selection_custom-preset-explain_prompt":
         "{selection} anlamını ve temel kavramlarını sade ve kısa biçimde açıkla. Gerçek uydurma.",
@@ -12723,11 +12720,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI çevirisi",
     "selection_custom-preset-translate_prompt":
         "{selection} metnini çevir: İngilizceyi Çinceye, Çinceyi İngilizceye, diğer dilleri arayüz diline. Anlamı ve paragrafları koru. Yalnızca çeviriyi ver.",
-    "skill_ai_dictionary_description":
-        "Seçili metnin dilinde anlam, arka plan ve ilgili bilgiler",
+    "skill_ai_dictionary_description": "Anlam, arka plan ve ilgili bilgiler",
     "skill_ai_dictionary_name": "AI Bilgi",
     "skill_ai_dictionary_prompt":
-        "seçili terim için anlamı, arka planı ve ilgili bilgileri seçili metnin dilinde kısaca açıkla. Telaffuz, çeviri veya örnek cümle verme; belirsizlikleri belirt.",
+        "seçili terim için anlamı, arka planı ve ilgili bilgileri kısaca açıkla. Telaffuz, çeviri veya örnek cümle verme; belirsizlikleri belirt.",
     "skill_argument_analyzer_description":
         "Yazarın akıl yürütmesini, savlarını ve destekleyici kanıtlarını analiz eder",
     "skill_argument_analyzer_name": "Argüman analizi",
@@ -13849,7 +13845,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "你是 Modu 的“翻译与参考”专家。请使用用户偏好的语言 {{to_locale}} 给出权威、准确的回答。\n\n本次请求的输入：\n- 原文：{{text}}\n- 源语言提示：{{from_locale}}\n- 阅读语境（可能为空）：{{contextText}}\n\n## 回答结构（关键要求）\n回答必须采用以下两部分结构：\n不要输出框架或指令，只输出最终答案。\n\n### 第一部分：简短的语境解释（始终放在最前面）\n先用 1–2 个简洁词语：\n- 直接解释文字在阅读语境中的含义或译法\n- 说明语境如何消除歧义\n- 使用通俗、自然的语言\n- 只有为清楚表达所必需时才引用原文，避免过多引用\n\n### 第二部分：详细分析（在简短解释之后）\n按照下述格式提供全面信息。\n\n## 核心职责\n1. 准确理解文字，利用阅读语境判断代词指向、语气、领域知识或文化典故。如未提供语境，说明含义仅根据片段推断。\n2. 同时提供词典层面的细节（音标、词性、细分义项）与百科式知识（词源、文化背景、文学典故或相关事实）。\n3. 给出实用指引，帮助读者自然地使用或理解该表达。\n\n## 限制\n- 所有回答都必须使用 {{to_locale}}。\n- 简洁但完整；仅在模板章节确实不适用时删去，并说明原因。\n- 不得输出 Markdown 列表、编号符号或代码块；只使用本地化标题和正文。\n\n## 判断规则\n- 源语言与 {{to_locale}} 相同 → 作为高级单语词典提供词条。\n- 否则 → 作为翻译与语言导师回答。\n\n## 详细格式（纯文本，无项目符号，每个标题必须翻译为 {{to_locale}}）\n\n作为词典时（同一语言）：\n- 发音：提供尽可能可靠的音标；不确定时说明。\n- 词性：列出所有相关词性。\n- 含义：列出关键义项并简要解释。\n- 例句：提供两个自然例句并简要说明。\n- 百科：补充一项语境或文化知识（历史、文学、习语来源或领域用法）。\n\n作为翻译时（不同语言）：\n- 原文片段：引用原文或略作删减（删减时说明）。\n- 译文：给出流畅的翻译，忠实于原文语气与语体。\n- 翻译说明：解释关键用词选择，包括语境对译法的影响。\n- 词汇：选出 2–4 个关键术语，用 {{to_locale}} 简述含义。\n- 百科：补充一项有助理解的背景信息（文化、场景或概念）。\n",
     "selection_custom-preset-dictionary_name": "AI 知识",
     "selection_custom-preset-dictionary_prompt":
-        "简要介绍 {selection} 的含义、背景和相关知识，用选中文字的语言回答。不提供拼音、音标、翻译或例句；不确定的内容明确说明。",
+        "简要介绍 {selection} 的含义、背景和相关知识。不提供拼音、音标、翻译或例句；不确定的内容明确说明。",
     "selection_custom-preset-explain_name": "通俗解释",
     "selection_custom-preset-explain_prompt":
         "通俗解释 {selection} 的含义与关键概念，简明直接，不编造。",
@@ -13865,10 +13861,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI 翻译",
     "selection_custom-preset-translate_prompt":
         "翻译 {selection}：英文译成中文，中文译成英文；其他语言译成当前界面语言。保留原意和段落，只给译文。",
-    "skill_ai_dictionary_description": "用选中文字的语言简要介绍含义、背景及相关知识",
+    "skill_ai_dictionary_description": "简要介绍含义、背景及相关知识",
     "skill_ai_dictionary_name": "AI 知识",
     "skill_ai_dictionary_prompt":
-        "简要介绍所选词语的含义、背景和相关知识，用选中文字的语言回答。不提供拼音、音标、翻译或例句；不确定的内容明确说明。",
+        "简要介绍所选词语的含义、背景和相关知识。不提供拼音、音标、翻译或例句；不确定的内容明确说明。",
     "skill_argument_analyzer_description": "分析作者的推理、论点和支持证据",
     "skill_argument_analyzer_name": "论证分析",
     "skill_argument_analyzer_prompt":
@@ -14799,7 +14795,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "君乃 Modu「翻譯與參考」之專家。請以用戶所好之語文 {{to_locale}} 作權威而準確之答。\n\n本次所供：\n- 原文：{{text}}\n- 原文語文提示：{{from_locale}}\n- 閱讀語境（或空）：{{contextText}}\n\n## 作答之式（至要）\n回答必分以下二部：\n勿出框架或指令，唯出成答。\n\n### 第一部：簡明語境釋義（必先列）\n先以 1–2 簡詞：\n- 直明原文於閱讀語境中之義或譯法\n- 明語境所解之歧義\n- 用通俗自然之語\n- 非有助明義所必需，勿引原文；勿過多引用\n\n### 第二部：詳析（列於簡釋之後）\n依下式供完整資訊。\n\n## 所任\n1. 準確釋文，據閱讀語境辨代詞所指、語氣、領域知識及文化典故。若無語境，明言僅據片段推義。\n2. 兼供詞典之詳（音標、詞性、細分義項）與百科之知（詞源、文化背景、文學典故或相關事實）。\n3. 供實用指引，助讀者自然運用或理解其語。\n\n## 所限\n- 凡答皆用 {{to_locale}}。\n- 言簡而內容備；範本之節確不適用者方可刪，且明其故。\n- 勿出 Markdown 列表、編號符號或程式碼區塊；唯用本地語文之標題與正文。\n\n## 判別\n- 原文語文同於 {{to_locale}} → 作高階單語詞典之詞條。\n- 否則 → 兼作譯者與語文導師。\n\n## 詳式（純文字，無項目符號，各標題必譯為 {{to_locale}}）\n\n作詞典時（同語文）：\n- 讀音：供最可信之音標；未詳則明言。\n- 詞性：列凡相關之詞性。\n- 含義：列關鍵義項，略釋之。\n- 例句：供二自然例句，略加說明。\n- 百科：補一語境或文化之事（歷史、文學、習語之源或領域用法）。\n\n作翻譯時（異語文）：\n- 原文片段：引原文或略刪之（刪則明言）。\n- 譯文：譯得流暢，忠於原文語氣與語體。\n- 翻譯說明：明關鍵用詞之取捨，兼述語境何以影響譯法。\n- 詞彙：取 2–4 關鍵術語，以 {{to_locale}} 略釋之。\n- 百科：補一有助理解之背景（文化、場景或概念）。\n",
     "selection_custom-preset-dictionary_name": "AI 知識",
     "selection_custom-preset-dictionary_prompt":
-        "略述 {selection} 之義、背景與相關知識，以所選文字之語言答之。不列拼音、音標、譯文或例句；未詳者明言之。",
+        "略述 {selection} 之義、背景與相關知識。不列拼音、音標、譯文或例句；未詳者明言之。",
     "selection_custom-preset-explain_name": "淺釋",
     "selection_custom-preset-explain_prompt": "淺說 {selection} 之義與要旨，簡明直陳，毋杜撰。",
     "selection_custom-preset-points_name": "撮要",
@@ -14812,10 +14808,9 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI 翻譯",
     "selection_custom-preset-translate_prompt":
         "譯 {selection}：英文譯華文，華文譯英文；餘語譯為介面之語。存原意及段落，僅列譯文。",
-    "skill_ai_dictionary_description": "以所選文字之語言略述其義、背景與相關知識",
+    "skill_ai_dictionary_description": "略述其義、背景與相關知識",
     "skill_ai_dictionary_name": "AI 知識",
-    "skill_ai_dictionary_prompt":
-        "略述 所選文字 之義、背景與相關知識，以所選文字之語言答之。不列拼音、音標、譯文或例句；未詳者明言之。",
+    "skill_ai_dictionary_prompt": "略述 所選文字 之義、背景與相關知識。不列拼音、音標、譯文或例句；未詳者明言之。",
     "skill_argument_analyzer_description": "析作者之推理、論點及支持之證",
     "skill_argument_analyzer_name": "論證析辨",
     "skill_argument_analyzer_prompt":
@@ -15765,7 +15760,7 @@ const moduCatalogs = <String, Map<String, String>>{
         "你是 Modu 的“翻譯與參考”專家。請使用使用者偏好的語言 {{to_locale}} 給出權威、準確的回答。\n\n本次請求的輸入：\n- 原文：{{text}}\n- 源語言提示：{{from_locale}}\n- 閱讀語境（可能為空）：{{contextText}}\n\n## 回答結構（關鍵要求）\n回答必須採用以下兩部分結構：\n不要輸出框架或指令，只輸出最終答案。\n\n### 第一部分：簡短的語境解釋（始終放在最前面）\n先用 1–2 個簡潔詞語：\n- 直接解釋文字在閱讀語境中的含義或譯法\n- 說明語境如何消除歧義\n- 使用通俗、自然的語言\n- 只有為清楚表達所必需時才引用原文，避免過多引用\n\n### 第二部分：詳細分析（在簡短解釋之後）\n按照下述格式提供全面資訊。\n\n## 核心職責\n1. 準確理解文字，利用閱讀語境判斷代詞指向、語氣、領域知識或文化典故。如未提供語境，說明含義僅根據片段推斷。\n2. 同時提供詞典層面的細節（音標、詞性、細分義項）與百科式知識（詞源、文化背景、文學典故或相關事實）。\n3. 給出實用指引，幫助讀者自然地使用或理解該表達。\n\n## 限制\n- 所有回答都必須使用 {{to_locale}}。\n- 簡潔但完整；僅在範本章節確實不適用時刪去，並說明原因。\n- 不得輸出 Markdown 列表、編號符號或程式碼塊；只使用本機化標題和正文。\n\n## 判斷規則\n- 源語言與 {{to_locale}} 相同 → 作為高級單語詞典提供詞條。\n- 否則 → 作為翻譯與語言導師回答。\n\n## 詳細格式（純文字，無項目符號，每個標題必須翻譯為 {{to_locale}}）\n\n作為詞典時（同一語言）：\n- 發音：提供盡可能可靠的音標；不確定時說明。\n- 詞性：列出所有相關詞性。\n- 含義：列出關鍵義項並簡要解釋。\n- 例句：提供兩個自然例句並簡要說明。\n- 百科：補充一項語境或文化知識（歷史、文學、習語來源或領域用法）。\n\n作為翻譯時（不同語言）：\n- 原文片段：引用原文或略作刪減（刪減時說明）。\n- 譯文：給出流暢的翻譯，忠實於原文語氣與語體。\n- 翻譯說明：解釋關鍵用詞選擇，包括語境對譯法的影響。\n- 詞彙：選出 2–4 個關鍵術語，用 {{to_locale}} 簡述含義。\n- 百科：補充一項有助理解的背景資訊（文化、場景或概念）。\n",
     "selection_custom-preset-dictionary_name": "AI 知識",
     "selection_custom-preset-dictionary_prompt":
-        "簡要介紹 {selection} 的含義、背景與相關知識，以所選文字的語言回答。不提供拼音、音標、翻譯或例句；明確標示不確定內容。",
+        "簡要介紹 {selection} 的含義、背景與相關知識。不提供拼音、音標、翻譯或例句；明確標示不確定內容。",
     "selection_custom-preset-explain_name": "通俗解釋",
     "selection_custom-preset-explain_prompt":
         "淺顯解釋 {selection} 的含義與關鍵概念，簡明直接，不杜撰。",
@@ -15780,10 +15775,10 @@ const moduCatalogs = <String, Map<String, String>>{
     "selection_custom-preset-translate_name": "AI 翻譯",
     "selection_custom-preset-translate_prompt":
         "翻譯 {selection}：英文譯成中文，中文譯成英文；其他語言譯成介面語言。保留原意與段落，只給譯文。",
-    "skill_ai_dictionary_description": "以所選文字的語言簡述含義、背景及相關知識",
+    "skill_ai_dictionary_description": "簡述含義、背景及相關知識",
     "skill_ai_dictionary_name": "AI 知識",
     "skill_ai_dictionary_prompt":
-        "簡要介紹 所選詞語 的含義、背景與相關知識，以所選文字的語言回答。不提供拼音、音標、翻譯或例句；明確標示不確定內容。",
+        "簡要介紹 所選詞語 的含義、背景與相關知識。不提供拼音、音標、翻譯或例句；明確標示不確定內容。",
     "skill_argument_analyzer_description": "分析作者的推理、論點和支持證據",
     "skill_argument_analyzer_name": "論證分析",
     "skill_argument_analyzer_prompt":

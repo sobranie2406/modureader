@@ -49,6 +49,7 @@ void main() {
     final request = buildReadingSkillRequest(
         policy: readingSkillPolicyFor(aiDictionaryWebSkillId)!,
         prompt: '请联网核实并附来源',
+        responseLanguage: 'en',
         sourceContent: '行藏',
         sourceDescription: 'private-source',
         bookTitle: 'private-book',
@@ -56,12 +57,14 @@ void main() {
     expect(request.messages.last.contentAsString, '待解释词语："行藏"');
     final all = request.messages.map((m) => m.contentAsString).join();
     expect(all, contains('用户已勾选或确认联网搜索'));
+    expect(all, contains('Default response language: en.'));
     expect(all, isNot(contains('private-')));
     expect(request.useAgent, false);
   });
   test('knowledge preset is concise and does not require dictionary extras',
       () {
-    for (final text in ['相关知识', '选中文字的语言', '不提供拼音、音标、翻译或例句', '不确定']) {
+    expect(skill.defaultPrompt, isNot(contains('选中文字的语言')));
+    for (final text in ['相关知识', '不提供拼音、音标、翻译或例句', '不确定']) {
       expect(skill.defaultPrompt, contains(text));
     }
     expect(skill.defaultPrompt.length, lessThan(150));

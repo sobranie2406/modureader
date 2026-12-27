@@ -37,8 +37,8 @@ void main() {
         expect(request.webSearch, false);
         expect(request.useAgent, id == 'mindmap');
         if (id == 'ai_dictionary') {
-          expect(all, contains('使用选中文字的语言回答'));
-          expect(all, isNot(contains('Default response language: zh-CN')));
+          expect(all, contains('Default response language: zh-CN.'));
+          expect(all, isNot(contains('选中文字的语言')));
         }
       });
     }

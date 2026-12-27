@@ -33,6 +33,20 @@ void main() {
       expect(custom.localizedPrompt(const Locale('en')), custom.prompt);
     });
   }
+  test('old language-specific defaults migrate but edits stay intact', () {
+    const old =
+        '简要介绍 {selection} 的含义、背景和相关知识，用选中文字的语言回答。不提供拼音、音标、翻译或例句；不确定的内容明确说明。';
+    final preset = selection.copyWith(prompt: old);
+    expect(preset.localizedPrompt(const Locale('zh', 'CN')),
+        isNot(contains('选中文字的语言')));
+    expect(preset.localizedPrompt(const Locale('en')),
+        isNot(contains("selected text's language")));
+    expect(skill.isDefaultPrompt(old.replaceFirst(' {selection} ', '所选词语')),
+        isTrue);
+    const edited = '$old 请用法语回答。';
+    expect(preset.copyWith(prompt: edited).localizedPrompt(const Locale('en')),
+        edited);
+  });
   for (final entry in moduCatalogs.entries) {
     test('dictionary follow-up strings exist in ${entry.key}', () {
       expect(entry.value['ui_dictionary_web_follow_up'], isNotEmpty);

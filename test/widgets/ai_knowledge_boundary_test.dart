@@ -38,6 +38,7 @@ void main() {
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       await Prefs().initPrefs();
+      await Prefs().saveLocaleToPrefs('ja');
       const provider = AiProvider(
           id: 'fixture',
           title: 'Fixture',
@@ -106,6 +107,9 @@ void main() {
             expect(
                 jsonEncode(request), isNot(contains('PRIVATE_BOOK_SENTINEL')));
             expect(jsonEncode(request), contains('孝宗'));
+            expect(jsonEncode(request),
+                contains('Default response language: ja.'));
+            expect(jsonEncode(request), isNot(contains('选中文字的语言')));
           }
           expect(jsonEncode(requests[2]), contains('还有哪些同名皇帝'));
           expect(requests[2]['messages'], requests[3]['messages']);

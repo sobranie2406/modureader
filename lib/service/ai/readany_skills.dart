@@ -37,8 +37,8 @@ class ReadAnySkill {
 const legacyAiKnowledgeSkill = ReadAnySkill(
   id: 'ai_dictionary',
   name: 'AI 知识',
-  description: '用选中文字的语言简要介绍含义、背景及相关知识',
-  prompt: '简要介绍所选词语的含义、背景和相关知识，用选中文字的语言回答。不提供拼音、音标、翻译或例句；不确定的内容明确说明。',
+  description: '简要介绍含义、背景及相关知识',
+  prompt: '简要介绍所选词语的含义、背景和相关知识。不提供拼音、音标、翻译或例句；不确定的内容明确说明。',
 );
 
 const List<ReadAnySkill> readAnySkills = [
