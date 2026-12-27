@@ -138,6 +138,27 @@ void main() {
       }
     });
 
+    test('skips explicitly unavailable models only on MartLLM', () async {
+      final catalog = jsonEncode({
+        'data': [
+          {'id': 'offline', 'available': false},
+          {'id': 'online', 'available': true},
+          {'id': 'unknown'},
+          'legacy',
+        ],
+      });
+      final client = MockClient((_) async => http.Response(catalog, 200));
+      Future<List<String>> models(String host) => fetchAiModels(
+            url: 'https://$host/v1/chat/completions',
+            apiKey: '',
+            client: client,
+          );
+
+      expect(await models('api.martllm.com'), ['legacy', 'online', 'unknown']);
+      expect(await models('api.martllm.com.example.net'),
+          ['legacy', 'offline', 'online', 'unknown']);
+    });
+
     test('keeps only models that write text from TrustedRouter', () async {
       final catalog = jsonEncode({
         'data': [

@@ -87,6 +87,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultModel: 'deepseek/deepseek-v4-flash',
     ),
     AiServiceOption(
+      identifier: 'martllm',
+      title: 'MartLLM',
+      logo: 'assets/images/providers/martllm.png',
+      defaultUrl: 'https://api.martllm.com/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'deepseek/deepseek-v4-flash',
+    ),
+    AiServiceOption(
       identifier: 'aimlapi',
       title: 'AI/ML API',
       logo: 'assets/images/providers/aimlapi.png',

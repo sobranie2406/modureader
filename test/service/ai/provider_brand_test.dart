@@ -34,6 +34,7 @@ void main() {
       'https://api.x.ai/v1': ProviderBrand.grok,
       'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
       'https://api.trustedrouter.com/v1': ProviderBrand.trustedrouter,
+      'https://api.martllm.com/v1': ProviderBrand.martllm,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -50,6 +51,7 @@ void main() {
       'DeepSeek (OpenAI compatible)': ProviderBrand.deepseek,
       'AI/ML API': ProviderBrand.aimlapi,
       'TrustedRouter': ProviderBrand.trustedrouter,
+      'MartLLM': ProviderBrand.martllm,
     }.entries) {
       expect(
           resolveProviderBrand(

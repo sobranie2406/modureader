@@ -144,9 +144,13 @@ Uri _geminiModelsUri(Uri endpoint) {
 /// /models endpoint; only `openai/chat-completions` entries work with chat.
 /// TrustedRouter does the same and gives each model a modality such as
 /// `text+image->text`; keep models that accept and return text.
+/// MartLLM includes unavailable models in its catalog.
 /// Other services keep their full list.
 bool _isChatModel(Uri modelsUri, dynamic model) {
   final host = modelsUri.host.toLowerCase();
+  if (host == 'api.martllm.com' && model is Map) {
+    return model['available'] != false;
+  }
   if (host == 'api.trustedrouter.com') {
     final architecture = model is Map ? model['architecture'] : null;
     final modality = architecture is Map ? architecture['modality'] : null;

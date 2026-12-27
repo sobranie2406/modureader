@@ -66,4 +66,28 @@ void main() {
     );
     expect(config.headers, isEmpty);
   });
+
+  test('includes a MartLLM preset on the exact API host', () {
+    final services = buildDefaultAiServices();
+    final martllm = services.firstWhere(
+      (service) => service.identifier == 'martllm',
+    );
+
+    expect(martllm.title, 'MartLLM');
+    expect(martllm.logo, 'assets/images/providers/martllm.png');
+    expect(martllm.defaultUrl, 'https://api.martllm.com/v1/chat/completions');
+    expect(Uri.parse(martllm.defaultUrl).host, 'api.martllm.com');
+    expect(martllm.defaultApiKey, 'YOUR_API_KEY');
+    expect(martllm.defaultModel, 'deepseek/deepseek-v4-flash');
+    expect(services.first.identifier, 'openai');
+    expect(services.last.identifier, 'aimlapi');
+
+    final config = LangchainAiConfig.fromProvider(
+      providerId: martllm.identifier,
+      model: martllm.defaultModel,
+      apiKey: 'secret',
+      url: martllm.defaultUrl,
+    );
+    expect(config.headers, isEmpty);
+  });
 }
