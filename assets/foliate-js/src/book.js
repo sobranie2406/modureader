@@ -1849,9 +1849,16 @@ const setStyle = (oldStyle) => {
   }
   const paintKeys = ['backgroundColor', 'fontColor', 'readingNightMode',
     'backgroundImage', 'bgimgBlur', 'bgimgOpacity', 'bgimgFit', 'verticalPageChrome',
-    'pageCurl']
+    'pageCurl', 'selectionSafeInsets']
+  // Flutter resends the full settings payload when Android hides its system bars.
+  // A horizontal chapter does not use the vertical gutters for pagination.
+  if (oldStyle?.verticalPageInsets && style.verticalPageInsets &&
+      (style.writingMode === 'horizontal-tb' ||
+       (style.writingMode === 'auto' && reader.view.renderer.writingMode === 'horizontal-tb')))
+    paintKeys.push('verticalPageInsets')
   const paintOnly = !!oldStyle && Object.keys(style).every(key =>
-    style[key] === oldStyle[key] || paintKeys.includes(key))
+    style[key] === oldStyle[key] || paintKeys.includes(key) ||
+    (typeof style[key] === 'object' && JSON.stringify(style[key]) === JSON.stringify(oldStyle[key])))
   const previousCfi = reader.view.lastLocation?.cfi
   applyReaderMotion(document, style.eInkMode === true && style.eInkDisableAnimations !== false)
   document.documentElement.style.backgroundColor = style.backgroundColor

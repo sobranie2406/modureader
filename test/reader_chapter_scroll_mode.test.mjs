@@ -47,6 +47,30 @@ test('ebook night palette bypasses geometry and highlight rescans, but typograph
   }
 });
 
+test('replaying Android insets and equivalent JSON settings skips chapter work', () => {
+  const oldStyle = {pageTurnStyle:'slide', writingMode:'auto', customHighlightRules:[],
+    verticalPageInsets:{top:45}, selectionSafeInsets:{top:27}, readerShortcuts:{next:['Right']},
+    customTextFilters:[]};
+  for (const changed of [false, true]) {
+    const style = JSON.parse(JSON.stringify(oldStyle));
+    style.selectionSafeInsets.top = 0;
+    style.verticalPageInsets.top = 18;
+    if (changed) style.customHighlightRules.push({text:'new'});
+    const batches = [], highlights = [], styles = [];
+    runInNewContext(`${setStyle};setStyle(oldStyle)`, {
+      oldStyle, style, isPdf:false, document:{documentElement:{style:{}}},
+      reader:{view:{renderer:{writingMode:'horizontal-tb', setAttribute(){},
+        setLayoutAttributes:a=>batches.push(a), setStyles:(_,o)=>styles.push(o),
+        getContents:()=>[{doc:{}}]}}},
+      applyReaderMotion(){}, applyVerticalPageChrome(){}, getCSS(){},
+      highlightWarnings:new Set(), updateCustomHighlights:()=>highlights.push(true),
+    });
+    assert.equal(styles[0].paintOnly, !changed);
+    assert.equal(batches.length, Number(changed));
+    assert.equal(highlights.length, Number(changed));
+  }
+});
+
 test('chapter scroll preference defaults on and preserves script/vertical safety guards', () => {
   for (const enabled of [undefined, true, false])
     for (const allowScript of [false, true])

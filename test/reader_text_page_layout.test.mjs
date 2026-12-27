@@ -229,6 +229,18 @@ test('run preparation clones one styled template and preserves text and namespac
   dom.window.close();
 });
 
+test('plain Chinese paragraphs keep the same runs without splitting mixed graphemes', () => {
+  const plain = '「春天来了！」她说，天色渐明。'.repeat(80);
+  const mixed = '汉\u{E0100}字 Hello か\u3099 👩‍💻';
+  const dom = new JSDOM(`<body><p>${plain}</p><p>${mixed}</p></body>`);
+  const doc = dom.window.document;
+  const {runs} = preparePageRuns(doc);
+  assert.deepEqual(runs.map(run => run.textContent),
+    [...plain, '汉\u{E0100}', '字', ' ', 'Hello', ' ', 'か\u3099', ' ', '👩‍💻']);
+  assert.equal(doc.body.textContent, plain + mixed);
+  dom.window.close();
+});
+
 test('alignment timings are content-free and reset does not rewrite unchanged offsets', () => {
   const {doc, dom} = fixture();
   const events = [];

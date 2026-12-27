@@ -54,16 +54,23 @@ export function preparePageRuns(doc) {
   template.setAttribute('style', runStyle)
   for (const node of nodes) {
     const fragment = doc.createDocumentFragment()
+    const append = text => {
+      const run = template.cloneNode(false)
+      run.__moduPageRun = true
+      run.textContent = text
+      fragment.append(run)
+      runs.push(run)
+    }
     // Keep joined scripts/Latin words intact; CJK can break between graphemes.
-    for (const word of words.segment(node.data)) {
-      const segments = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(word.segment)
-        ? graphemes.segment(word.segment) : [word]
-      for (const { segment } of segments) {
-        const run = template.cloneNode(false)
-        run.__moduPageRun = true
-        run.textContent = segment
-        fragment.append(run)
-        runs.push(run)
+    // Plain Han prose has one grapheme per character. Avoid dictionary lookup
+    // and a separate Segmenter call per word; keep complex clusters on ICU.
+    if (/^[\u3400-\u4dbf\u4e00-\u9fff，。！？、：；「」『』《》“”‘’（）]+$/u.test(node.data)) {
+      for (const char of node.data) append(char)
+    } else {
+      for (const {segment} of words.segment(node.data)) {
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(segment)) {
+          for (const part of graphemes.segment(segment)) append(part.segment)
+        } else append(segment)
       }
     }
     node.replaceWith(fragment)

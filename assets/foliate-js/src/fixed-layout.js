@@ -69,6 +69,7 @@ export class FixedLayout extends HTMLElement {
     #pdfEnabled = false
     #pdfPage = -1
     #pdfPanel = 0
+    #pdfTurnDirection = 1
     #pdfFallback = false
     #pdfResume
     #pdfGeneration = 0
@@ -283,8 +284,8 @@ export class FixedLayout extends HTMLElement {
     }
     #schedulePdfPrefetch() {
         clearTimeout(this.#pdfPrefetchTimer)
-        let target = this.#pdfFallback ? {page: this.#pdfPage + 1, panel: 0} :
-            adjacentPanel(this.#pdfLayout, this.book.sections.length, this.#pdfPage, this.#pdfPanel, 1, this.book)
+        const direction = this.#pdfTurnDirection
+        let target = this.#pdfTurnTarget(direction)
         const generation = ++this.#pdfPrefetchGeneration
         // Only native PDFs opt in. Never probe ordinary ebook chapters here.
         if (!target || !this.book?.sections[target.page]?.loadFrame || this.#pdfScroll || !this.#pdfEnabled ||
@@ -313,7 +314,7 @@ export class FixedLayout extends HTMLElement {
                     }
                     if (!active()) return
                     this.#pdfBudget.record(performance.now() - started)
-                    target = adjacentPanel(this.#pdfLayout, this.book.sections.length, page, panel, 1, this.book)
+                    target = adjacentPanel(this.#pdfLayout, this.book.sections.length, page, panel, direction, this.book)
                 }
             } catch (_) { /* Optional: a failed prefetch must never change the visible page. */ }
             finally { if (generation === this.#pdfPrefetchGeneration) this.#pdfPrefetchBusy = false }
@@ -552,6 +553,9 @@ export class FixedLayout extends HTMLElement {
             this.#center = frame
             this.#pdfCompanion = companion
             this.#side = 'center'
+            // Learn only from completed turns, including panels on the same page.
+            if (reason === 'page')
+                this.#pdfTurnDirection = Math.sign(page - this.#pdfPage || frame.panel - this.#pdfPanel) || 1
             this.#pdfPage = page
             this.#pdfPanel = frame.panel
             this.#pdfFallback = frame.fallback
@@ -1021,15 +1025,17 @@ export class FixedLayout extends HTMLElement {
             const page = this.#pdfPage - this.#pdfPage % 2 + direction * 2
             return this.#showPdfPanel(page, 0, 'page')
         }
+        const target = this.#pdfTurnTarget(direction)
+        return target ? this.#showPdfPanel(target.page, target.panel, 'page') : false
+    }
+    #pdfTurnTarget(direction) {
         if (this.#pdfFallback) {
             const page = this.#pdfPage + direction
-            if (page < 0 || page >= this.book.sections.length) return false
-            return this.#showPdfPanel(page,
-                direction > 0 ? 0 : readingRegions(this.#pdfLayout, page).length - 1, 'page')
+            if (page < 0 || page >= this.book.sections.length) return null
+            return {page, panel: direction > 0 ? 0 : readingRegions(this.#pdfLayout, page, this.book).length - 1}
         }
-        const target = adjacentPanel(this.#pdfLayout, this.book.sections.length,
+        return adjacentPanel(this.#pdfLayout, this.book.sections.length,
             this.#pdfPage, this.#pdfPanel, direction, this.book)
-        return target ? this.#showPdfPanel(target.page, target.panel, 'page') : false
     }
     #adjacentSection(direction) {
         let index = this.index + direction

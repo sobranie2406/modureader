@@ -807,6 +807,28 @@ test('native PDF prefetch warms only the next page without relocating and stops 
     } finally {if(h.renderer.isConnected)h.close()}
 });
 
+test('PDF prefetch follows the last completed turn in either direction', async () => {
+    const h = harness(), rendered = [];
+    for (const section of h.renderer.book.sections) section.loadFrame = async () => html;
+    h.source.render = async ({page}) => {
+        rendered.push(page);
+        return {blob:new Blob(['png']), width:600, height:800};
+    };
+    try {
+        await h.renderer.setPdfLayout({version:1,pages:{}}, true);
+        await h.renderer.goTo({index:2});
+        await h.renderer.prev();
+        await new Promise(resolve => setTimeout(resolve, 600));
+        assert.deepEqual(rendered, [2,1,0]);
+        assert.equal(h.renderer.index, 1);
+        await h.renderer.prev();
+        await h.renderer.next();
+        await new Promise(resolve => setTimeout(resolve, 600));
+        assert.deepEqual(rendered.slice(3), [0,1,2]);
+        assert.equal(h.renderer.index, 1);
+    } finally { h.close(); }
+});
+
 test('turning to an in-flight scan uses the same bitmap and sharpens after settling', async()=>{
     const h=harness(), requests=[]
     let ready, finish, cancelled=0
