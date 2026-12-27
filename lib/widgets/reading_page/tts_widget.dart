@@ -35,7 +35,6 @@ class TtsWidget extends StatefulWidget {
 class _TtsWidgetState extends State<TtsWidget> {
   double volume = Prefs().ttsVolume;
   double pitch = Prefs().ttsPitch;
-  double rate = Prefs().ttsRate;
   double stopSeconds = 0;
   Timer? stopTimer;
   String? _startupError;
@@ -146,14 +145,13 @@ class _TtsWidgetState extends State<TtsWidget> {
 
         Widget voiceControls() => TtsVoiceControls(
               pitch: pitch,
-              rate: rate,
+              rate: Prefs().ttsRate,
               onPitchChanged: (value) {
                 setState(() => pitch = value);
                 TtsHandler().pitch = value;
               },
               onRateChanged: (value) {
-                setState(() => rate = value);
-                TtsHandler().rate = value;
+                setState(() => TtsHandler().rate = value);
               },
             );
 

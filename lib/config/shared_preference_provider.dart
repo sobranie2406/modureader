@@ -1439,7 +1439,14 @@ class Prefs extends ChangeNotifier {
   }
 
   double get ttsRate {
-    return prefs.getDouble('ttsRate') ?? 0.6;
+    final saved = prefs.getDouble('ttsRate');
+    if (saved != null) return saved;
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        ttsService == 'system') {
+      return 1.0;
+    }
+    return 0.6;
   }
 
   void setTtsVoiceModel(String serviceId, String shortName) {

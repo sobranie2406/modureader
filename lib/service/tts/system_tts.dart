@@ -318,6 +318,15 @@ class SystemTts extends BaseTts {
     }
   }
 
+  double _nativeRate(double speed) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return speed;
+
+    // AVSpeechUtterance uses 0.5 for normal speech. Measured iOS voices
+    // span roughly 0.55x–1x below that midpoint and 1x–4x above it.
+    final span = speed < 1.0 ? 0.45 : 3.0;
+    return (0.5 + 0.5 * (speed - 1.0) / span).clamp(0.0, 1.0).toDouble();
+  }
+
   /// For testing a specific voice in settings (matching OnlineTts API).
   /// A preview always speaks at the original 1.0x speed so the sample reflects
   /// the voice rather than the reader's playback preference.
@@ -326,7 +335,7 @@ class SystemTts extends BaseTts {
     _requireSupport();
     await stop();
     await flutterTts.setVolume(volume);
-    await flutterTts.setSpeechRate(rate ?? this.rate);
+    await flutterTts.setSpeechRate(_nativeRate(rate ?? this.rate));
     await flutterTts.setPitch(pitch);
     await _applyRunVoice(voiceShortName, '',
         voiceShortName.isEmpty ? const [] : await _installedVoices());
@@ -421,7 +430,7 @@ class SystemTts extends BaseTts {
           .toDouble();
     }
     await flutterTts.setVolume(volume);
-    await flutterTts.setSpeechRate(effectiveRate);
+    await flutterTts.setSpeechRate(_nativeRate(effectiveRate));
     await flutterTts.setPitch(pitch);
     await _applyRunVoice((run.voice ?? '').trim(), selected, voices);
   }

@@ -206,6 +206,52 @@ void main() {
     expect(spokenTexts(), ['甲句。乙句。']);
   });
 
+  group('iOS system speech rate', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('defaults to normal speed only for system speech', () async {
+      expect(Prefs().ttsRate, 1.0);
+      await tts.speak(content: '正常速度。');
+      expect(rates(), [0.5]);
+      Prefs().ttsService = 'openai';
+      expect(Prefs().ttsRate, 0.6);
+    });
+
+    test('converts playback and preview without overwriting the slider',
+        () async {
+      for (final rate in [0.1, 0.8, 1.0, 1.5, 2.0, 4.0]) {
+        Prefs().ttsRate = rate;
+        await tts.speak(content: '测试语速。');
+      }
+      await tts.speakWithVoice('试听。', '', rate: 1.0);
+      expect(rates(), [
+        0.0,
+        closeTo(0.278, 0.001),
+        0.5,
+        closeTo(0.583, 0.001),
+        closeTo(0.667, 0.001),
+        1.0,
+        0.5,
+      ]);
+      expect(Prefs().ttsRate, 4.0);
+    });
+
+    test('applies role multipliers before converting the native rate',
+        () async {
+      Prefs().ttsRate = 2.0;
+      tts.roleConfigResolver = () => TtsRoleConfig(
+            enabled: true,
+            narrationVoice: narratorId,
+            dialogueVoice: dialogueId,
+            narrationRate: 0.5,
+            dialogueRate: 1.5,
+          );
+      await tts.speak(content: '他说：“走吧。”');
+      expect(rates(), [0.5, closeTo(0.833, 0.001)]);
+    });
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
     test('restores the device language after foreign dialogue on $platform',
         () async {
