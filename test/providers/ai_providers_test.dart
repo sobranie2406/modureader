@@ -183,6 +183,39 @@ void main() {
     expect(Prefs().selectedAiService, 'deepseek');
   });
 
+  test('adds the MartLLM preset without changing an existing selection',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': 'deepseek',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'deepseek',
+          'title': 'DeepSeek',
+          'url': 'https://api.deepseek.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': true,
+          'isBuiltin': true,
+          'model': 'deepseek-v4-flash',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+    final martllm =
+        providers.firstWhere((provider) => provider.id == 'martllm');
+
+    expect(martllm.title, 'MartLLM');
+    expect(martllm.url, 'https://api.martllm.com/v1/chat/completions');
+    expect(martllm.protocol.name, 'openai');
+    expect(martllm.model, 'deepseek/deepseek-v4-flash');
+    expect(martllm.apiKeys, isEmpty);
+    expect(providers.first.id, 'deepseek');
+    expect(Prefs().selectedAiService, 'deepseek');
+  });
+
   test('disabling the selected provider selects another enabled provider',
       () async {
     SharedPreferences.setMockInitialValues({});
