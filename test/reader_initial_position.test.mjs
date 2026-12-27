@@ -50,6 +50,7 @@ test('1099 offset in a 211-character node recovers in the same chapter once', as
   assert.throws(() => CFI.toRange(doc, CFI.parse(saved)), {name: 'IndexSizeError'});
   await view.init({lastLocation: saved});
   assert.equal(visits.length, 1);
+  assert.equal(view.initialCfi, null);
   assert.equal(visits[0].index, 8);
   assert.equal(visits[0].anchor, 0);
   assert.equal(view.historyValue, cfiAt(211, 0));
@@ -65,6 +66,7 @@ test('valid note-entry location remains exact with no fallback', async () => {
   const {view, warnings, visits} = fixture();
   await view.init({lastLocation: saved});
   assert.equal(visits[0].anchor.startOffset, 103);
+  assert.equal(view.initialCfi, saved);
   assert.equal(view.historyValue, saved);
   assert.equal(warnings.length, 0);
 });

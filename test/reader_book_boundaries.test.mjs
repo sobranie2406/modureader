@@ -254,6 +254,27 @@ test('interrupted turns use the new chapter boundary and cannot navigate a destr
   }
 });
 
+test('a missing WebView animation finish cannot lock this or the next turn', async () => {
+  const reader = new Renderer();
+  reader.animated = true;
+  let finish, cancelled = 0;
+  reader.animationElement = {animate() {
+    return {finished: new Promise(resolve => {finish = resolve}), cancel() {cancelled++}};
+  }};
+  const turn = reader.next();
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal(reader.locked, false);
+  await turn;
+  assert.equal(reader.page, 2);
+  assert.equal(cancelled, 1);
+  reader.animated = false;
+  await reader.prev();
+  finish();
+  await Promise.resolve();
+  assert.equal(reader.page, 1);
+  assert.equal(reader.relocations, 2);
+});
+
 test('disabled motion and unsupported compositor retain direct/fallback page turns',async()=>{
   for(const animated of [false,true]){
     const r=new Renderer();r.animated=animated;

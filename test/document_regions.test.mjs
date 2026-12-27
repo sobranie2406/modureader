@@ -139,6 +139,26 @@ test('rapid changes cancel active tasks and only the latest queued render alloca
     assert.equal((await last).page, 2); assert.equal(cancelled, 1); assert.equal(canvases.length, 2);
     assert.ok(canvases.every(c => c.width === 0 && c.height === 0));
 });
+test('a stalled canvas encoder cannot block a later PDF page', async () => {
+    let started, finish;
+    const encoding = new Promise(resolve => { started = resolve });
+    const {source, canvases} = harness(mockPage(), {encode: () => {
+        if (finish) return Promise.resolve(new Blob(['next']));
+        started();
+        return new Promise(resolve => { finish = resolve });
+    }});
+    const old = source.render({page: 0});
+    const rejected = assert.rejects(old, {name: 'AbortError'});
+    await encoding;
+    const next = source.render({page: 1});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(canvases.length, 2);
+    await rejected;
+    assert.equal((await next).page, 1);
+    finish(new Blob(['late']));
+    assert.ok(canvases.every(c => c.width === 0 && c.height === 0));
+});
+
 test('closing during encoding drops stale output and frees bitmap; reopening works', async () => {
     let finish;
     const { source, canvases } = harness(mockPage(), { encode: () => new Promise(resolve => { finish = resolve; }) });

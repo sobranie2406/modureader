@@ -23,6 +23,19 @@ test('wake/resize scroll is passive, real scroll and explicit backward navigatio
   now = 60000; assert.equal(gate.isAction('scroll'), false);
 });
 
+test('opening handshake does not interrupt a turn or replay an already restored EPUB position', async () => {
+  const win = {}, visits = [];
+  const view = {renderer: {isNavigating: true}, lastLocation: {cfi:'page-56'},
+    initialCfi: 'page-55', goTo: async cfi => {visits.push(cfi); return {index: 1}}};
+  runInNewContext(chunk('window.restoreSyncedReadingPosition =', '\nwindow.goToPercent'), {window:win, reader:{view}});
+  assert.equal(await win.restoreSyncedReadingPosition('page-55', true), true);
+  assert.equal(await win.restoreSyncedReadingPosition('other', true), false);
+  view.renderer.isNavigating = false;
+  await win.restoreSyncedReadingPosition('other', true);
+  await win.restoreSyncedReadingPosition('page-55');
+  assert.deepEqual(visits, ['other', 'page-55']);
+});
+
 test('sync restore labels navigation callbacks as passive and releases suppression on failure', async () => {
   const win = {}, seen = [];
   const renderer = {isNavigating: false};

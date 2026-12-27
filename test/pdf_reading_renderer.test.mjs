@@ -839,6 +839,57 @@ test('turning to an in-flight scan uses the same bitmap and sharpens after settl
         assert.equal(requests.length,2)
     } finally {finish();globalThis.devicePixelRatio=oldDpr;h.close()}
 })
+test('a missing foreground bitmap callback leaves the PDF navigable and rejects late output', async t => {
+    const h = harness();
+    let finish;
+    const timeout = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) =>
+        timeout(fn, ms === 15000 ? 60 : ms, ...args));
+    try {
+        await h.renderer.setPdfLayout({version:1, pages:{}}, true);
+        await h.renderer.goTo({index:1});
+        const render = h.source.render;
+        h.source.render = () => new Promise(resolve => { finish = resolve });
+        assert.equal(await h.renderer.next(), false);
+        assert.equal(h.renderer.isNavigating, false);
+        assert.equal(h.renderer.index, 1);
+        h.source.render = render;
+        await h.renderer.prev();
+        finish({blob: new Blob(['late'])});
+        await Promise.resolve();
+        assert.equal(h.renderer.index, 0);
+    } finally { h.close() }
+});
+
+test('a stalled matching prefetch is replaced once and late completion cannot roll back', async () => {
+    const h = harness();
+    let started, finish, attempts = 0;
+    const warming = new Promise(resolve => { started = resolve });
+    for (const s of h.renderer.book.sections) s.loadFrame = async () => html;
+    h.source.render = async ({page}) => {
+        if (page === 1 && ++attempts === 1) {
+            started();
+            await new Promise(resolve => { finish = resolve });
+        }
+        return {blob: new Blob(['png']), width: 800, height: 600};
+    };
+    try {
+        await h.renderer.setPdfLayout({version:1, pages:{}}, true);
+        await h.renderer.goTo({index:0});
+        await warming;
+        const turn = h.renderer.next();
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        assert.equal(h.renderer.index, 1);
+        await turn;
+        assert.equal(attempts, 2);
+        await h.renderer.prev();
+        finish();
+        await Promise.resolve();
+        assert.equal(h.renderer.index, 0);
+        assert.equal(h.renderer.isNavigating, false);
+    } finally {finish?.(); h.close()}
+});
+
 test('compact PDF keeps a single full-density scan render', async()=>{
     const h=harness(), requests=[]
     const oldDpr=globalThis.devicePixelRatio

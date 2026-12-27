@@ -45,3 +45,22 @@ test('single-chapter expansion compensates a live word range rather than rewindi
   assert.equal(reader.scroll,325);assert.equal(reader.fallback,0);
   reader.top=150;reader.expand();assert.equal(reader.scroll,175);
 });
+
+test('Android fractional caret on the preceding page does not pull a restored chapter back', async () => {
+  const anchorMethod = source.slice(source.indexOf('  async scrollToAnchor('), source.indexOf('  #selectAnchor()'));
+  const Reader = vm.runInNewContext(`class Reader {
+    #continuous; #anchor; #anchorTop; #margin; #container; #afterScroll() {}
+    #scrollToRect(rect) {this.left = rect.left}
+    #selectAnchor() {}
+    #scrollTo() {}
+    #scrollToPage() {}
+    ${anchorMethod}
+  }; Reader`, {uncollapse: range => range});
+  const reader = new Reader();
+  const caret = {left:17266.21875, width:1/64, height:26};
+  const text = {left:17289.25, width:18, height:26};
+  await reader.scrollToAnchor({getClientRects: () => [caret, text]});
+  assert.equal(reader.left, text.left);
+  await reader.scrollToAnchor({getClientRects: () => [caret]});
+  assert.equal(reader.left, caret.left);
+});

@@ -43,6 +43,16 @@ const getViewport = (doc, viewport) => {
     return { width: 1000, height: 2000 }
 }
 
+// A missed WebView callback must leave the current page available for retry.
+const waitForPdf = async (task, ms = 15000) => {
+    let timer
+    try {
+        return await Promise.race([task, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('PDF page timed out')), ms)
+        })])
+    } finally { clearTimeout(timer) }
+}
+
 export class FixedLayout extends HTMLElement {
     #root = this.attachShadow({ mode: 'closed' })
     #observer = new ResizeObserver(() => { this.#render(); this.#schedulePdfDetail() })
@@ -465,7 +475,7 @@ export class FixedLayout extends HTMLElement {
         try {
             const load = async (index, requestedPanel, textAnchor, position) => {
                 const section = this.book.sections[index]
-                const src = await (section.loadFrame ? section.loadFrame() : section.load())
+                const src = await waitForPdf(section.loadFrame ? section.loadFrame() : section.load())
                 checkActive()
                 const frame = await this.#createFrame('center', { index, src }, true)
                 frames.push(frame)
@@ -473,8 +483,8 @@ export class FixedLayout extends HTMLElement {
                 const doc = frame.iframe.contentDocument
                 const nativeText = doc.documentElement.dataset.documentImage === 'false'
                 let fallback = nativeText
-                const regions = fallback ? [FULL_PAGE] : await resolveReadingRegions(this.#pdfLayout, index, this.book,
-                    {hideWatermarks: this.#pdfView.display?.hideWatermarks, active, split: !spread})
+                const regions = fallback ? [FULL_PAGE] : await waitForPdf(resolveReadingRegions(this.#pdfLayout, index, this.book,
+                    {hideWatermarks: this.#pdfView.display?.hideWatermarks, active, split: !spread}))
                 checkActive()
                 let shownPanel = fallback || spread ? 0 : requestedPanel
                 // Resolve text anchors in original page coordinates before clipping.
@@ -504,10 +514,13 @@ export class FixedLayout extends HTMLElement {
                     const request = this.#pdfBaseRequest(index, crop, paired)
                     let result
                     if (pending?.key === JSON.stringify(request)) {
-                        result = await pending.promise.catch(() => null)
+                        // Give a warm raster a head start, but never leave page
+                        // input waiting indefinitely on a background render.
+                        result = await waitForPdf(pending.promise, 1200).catch(() => null)
                         checkActive()
+                        if (!result) this.book.readingRegionRenderer.cancel()
                     }
-                    result ??= await this.book.readingRegionRenderer.render(request)
+                    result ??= await waitForPdf(this.book.readingRegionRenderer.render(request))
                     checkActive()
                     frame.raster = {width: result.width, height: result.height}
                     frame.baseUrl = URL.createObjectURL(result.blob)
@@ -517,7 +530,7 @@ export class FixedLayout extends HTMLElement {
                     Object.assign(img.style, { position: 'absolute',
                         left: `${crop.x * frame.width}px`, top: `${crop.y * frame.height}px`,
                         width: `${crop.width * frame.width}px`, height: `${crop.height * frame.height}px` })
-                    await img.decode()
+                    await waitForPdf(img.decode())
                     checkActive()
                     bindPdfBitmap(img, crop)
                 }
@@ -566,6 +579,8 @@ export class FixedLayout extends HTMLElement {
             return true
         } catch (error) {
             if (active()) {
+                this.book.readingRegionRenderer.cancel()
+                this.book.cropRegionRenderer?.cancel()
                 this.#pdfScroll?.activate('layout')
                 this.dispatchEvent(new CustomEvent('chapter-state', { detail: { state: 'failed' } }))
             }

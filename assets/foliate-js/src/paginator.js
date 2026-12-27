@@ -20,15 +20,22 @@ const lerp = (min, max, x) => x * (max - min) + min
 const easeOutSine = x => Math.sin((x * Math.PI) / 2)
 // const easeOutSine = x => 1 - (1 - x) * (1 - x);
 const animate = (a, b, duration, ease, render) => new Promise(resolve => {
-  let start
+  let start, frame
+  const timer = setTimeout(() => {
+    cancelAnimationFrame(frame)
+    resolve()
+  }, duration + 250)
   const step = now => {
     start ??= now
     const fraction = Math.min(1, (now - start) / duration)
     render(lerp(a, b, ease(fraction)))
-    if (fraction < 1) requestAnimationFrame(step)
-    else resolve()
+    if (fraction < 1) frame = requestAnimationFrame(step)
+    else {
+      clearTimeout(timer)
+      resolve()
+    }
   }
-  requestAnimationFrame(step)
+  frame = requestAnimationFrame(step)
 })
 
 // collapsed range doesn't return client rects sometimes (or always?)
@@ -1877,14 +1884,18 @@ export class Paginator extends HTMLElement {
     const from = curl.progress
     const start = performance.now()
     return new Promise(resolve => {
-      curl.stop = resolve
+      const timer = setTimeout(() => curl.stop(false), duration + 250)
+      curl.stop = completed => {
+        clearTimeout(timer)
+        resolve(completed)
+      }
       const draw = now => {
         curl.frame = null
         const fraction = Math.max(0, Math.min(1, (now - start) / duration))
         curl.progress = lerp(from, to, easeOutSine(fraction))
         if (!this.#canPageCurl() || !curl.renderer.draw(curl.progress, curl.offset > curl.from, curl.originY))
-          resolve(false)
-        else if (fraction === 1) resolve(true)
+          curl.stop(false)
+        else if (fraction === 1) curl.stop(true)
         else curl.frame = requestAnimationFrame(draw)
       }
       curl.frame = requestAnimationFrame(draw)
@@ -2031,7 +2042,24 @@ export class Paginator extends HTMLElement {
       const fold = animation && (pageDelta || opts.pageTurn) &&
         this.hasAttribute('page-curl') && !matchMedia('(prefers-reduced-motion: reduce)').matches
         ? this.#showPageFold(element[scrollProp], offset, duration) : null
-      return transition.then(() => {
+      // Some WebViews drop the compositor completion callback. Commit once
+      // even in that case, so the navigation lock is always released.
+      let timer
+      const settled = animation ? Promise.race([transition, new Promise(resolve => {
+        timer = setTimeout(resolve, duration + 250)
+      })]) : transition
+      return settled.then(() => {
+        if (this.#destroyed || this.#view !== view || this.#preparingView ||
+            this.scrollProp !== scrollProp) {
+          animation?.cancel()
+          this.#ignoreNativeScroll = false
+          return
+        }
+        if (pageDelta && view.layoutRevision !== layoutRevision && !this.scrolled) {
+          animation?.cancel()
+          this.#ignoreNativeScroll = false
+          return turnAfterRelayout()
+        }
         // Ensure exact position
         element[scrollProp] = offset
         animation?.cancel()
@@ -2046,7 +2074,10 @@ export class Paginator extends HTMLElement {
           // Relayout restored the reading anchor. Turn from its new page.
           return turnAfterRelayout()
         }
-      }).finally(() => fold?.())
+      }).finally(() => {
+        clearTimeout(timer)
+        fold?.()
+      })
     } else {
       element[scrollProp] = offset
       finish()
@@ -2084,10 +2115,10 @@ export class Paginator extends HTMLElement {
     const rects = uncollapse(anchor)?.getClientRects?.()
     // if anchor is an element or a range
     if (rects) {
-      // when the start of the range is immediately after a hyphen in the
-      // previous column, there is an extra zero width rect in that column
+      // Android can report a 1/64px caret in the previous column before
+      // the first glyph. Keep a caret-only anchor usable.
       const rect = Array.from(rects)
-        .find(r => r.width > 0 && r.height > 0) || rects[0]
+        .find(r => r.width >= 1 && r.height >= 1) || rects[0]
       if (!rect) return
       await this.#scrollToRect(rect, reason, options)
       if (select) this.#selectAnchor()

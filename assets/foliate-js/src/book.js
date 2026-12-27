@@ -2240,12 +2240,13 @@ window.goToDocumentOriginalPage = async page => {
 // Search has its own origin/previous/next controls, not a history entry per hit.
 window.goToSearchResult = async cfi => !!(await reader.view.goTo(cfi, { recordHistory: false }))
 
-window.restoreSyncedReadingPosition = async (cfi, preserveInitialPdfPanel = false) => {
-  if (reader.view.renderer.isNavigating) return false
-  // The initial progress handshake repeats the same source-page CFI. Keep the
-  // locally restored panel only for this handshake, not later remote jumps.
-  if (preserveInitialPdfPanel && reader.view.renderer.pdfReading &&
-    reader.view.lastLocation?.cfi === cfi) return true
+window.restoreSyncedReadingPosition = async (cfi, initial = false) => {
+  // Flutter confirms the opening cursor after the reader is already interactive.
+  // Never replay that jump over the first user turn, even if it is in flight.
+  const view = reader.view
+  if (initial && cfi && (view.initialCfi === cfi ||
+      (view.renderer.pdfReading && view.lastLocation?.cfi === cfi))) return true
+  if (view.renderer.isNavigating) return false
   window.readerApplyingSync = true
   try {
     const resolved = await reader.view.goTo(cfi, { recordHistory: false })

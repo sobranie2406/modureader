@@ -266,21 +266,25 @@ export class View extends HTMLElement {
   }
   async init({ lastLocation, showTextStart }) {
     this.history.clear()
+    this.initialCfi = null
     const resolved = lastLocation ? this.resolveNavigation(lastLocation) : null
     if (resolved) {
       // A stale saved CFI must not abort startup before TOC/annotations load.
       // Recover only initial text anchors; annotation ranges remain strict.
+      let recovered = false
       const target = resolved.textAnchor && typeof resolved.anchor === 'function'
         ? { ...resolved, anchor: doc => {
           try { return resolved.anchor(doc) }
           catch (error) {
             if (!['IndexSizeError', 'NotFoundError', 'TypeError', 'RangeError'].includes(error.name)) throw error
+            recovered = true
             console.warn(`Reader saved text position unavailable; restored chapter start: index=${resolved.index}, reason=${error.name}`)
             return 0
           }
         } }
         : resolved
-      await this.renderer.goTo(target)
+      const opened = await this.renderer.goTo(target)
+      if (opened !== false && !recovered) this.initialCfi = lastLocation
       this.history.clear(this.lastLocation?.cfi ?? lastLocation)
     }
     else if (showTextStart) await this.goToTextStart()

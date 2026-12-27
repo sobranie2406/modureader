@@ -97,14 +97,17 @@ export const createPdfRegionRenderer = (pdf, {
         const abort = () => controller.abort()
         signal?.addEventListener('abort', abort, { once: true })
         if (signal?.aborted) abort()
-        // Serialize canvas ownership, including cancellation and encoding. A fast
-        // drag can queue requests, but at most one bitmap is being rendered.
-        const pending = tail.catch(() => {}).then(async () => {
+        // WebView may never call back from an obsolete canvas encode. Let
+        // cancellation release the serialized render queue without that callback.
+        const pending = tail.then(async () => {
             check(controller.signal)
             const pageNumber = request.page
             if (!Number.isInteger(pageNumber) || pageNumber < 0 || pageNumber >= pdf.numPages)
                 throw new RangeError('PDF page out of bounds')
-            const page = await pdf.getPage(pageNumber + 1)
+            const cancelled = new Promise((_, reject) => {
+                controller.signal.addEventListener('abort', () => reject(abortError()), { once: true })
+            })
+            const page = await Promise.race([pdf.getPage(pageNumber + 1), cancelled])
             check(controller.signal)
             const plan = regionRenderPlan(page, request, highResolution)
             const enhancement = normalizeEnhancement(request.enhancement)
@@ -135,7 +138,7 @@ export const createPdfRegionRenderer = (pdf, {
                 if (request.hideWatermarks === true && pdf.getOptionalContentConfig) {
                     // Fresh config per render: never mutate original-page or
                     // other reader instances. Only explicitly named OCGs.
-                    const config = await pdf.getOptionalContentConfig()
+                    const config = await Promise.race([pdf.getOptionalContentConfig(), cancelled])
                     for (const [id, group] of Object.entries(config?.getGroups() ?? {}))
                         if (/watermark|水印/i.test(group.name ?? '')) config.setVisibility(id, false)
                     optionalContentConfigPromise = Promise.resolve(config)
@@ -143,7 +146,7 @@ export const createPdfRegionRenderer = (pdf, {
                 }
                 task = page.render({ canvasContext, viewport: plan.viewport, optionalContentConfigPromise,
                     transform: plan.transform, intent: 'print', background: 'rgb(255,255,255)' })
-                await task.promise
+                await Promise.race([task.promise, cancelled])
                 check(controller.signal)
                 if (cacheRaster) originalRaster = {key: rasterKey,
                     pixels: canvasContext.getImageData(0, 0, plan.width, plan.height)}
@@ -164,7 +167,7 @@ export const createPdfRegionRenderer = (pdf, {
                     check(controller.signal)
                     return {page: pageNumber, width: plan.width, height: plan.height, cropDetection}
                 }
-                const blob = await encode(canvas)
+                const blob = await Promise.race([encode(canvas), cancelled])
                 check(controller.signal)
                 if (version !== generation) throw abortError()
                 const result = { blob, page: pageNumber, width: plan.width, height: plan.height,
