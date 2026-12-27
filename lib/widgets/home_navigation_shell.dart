@@ -257,6 +257,7 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
               );
             }
 
+            final theme = Theme.of(context);
             final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
             // A compact bar never keeps a sheet-only AI destination selected.
             final displayIndex = destinations[selectedIndex].identifier ==
@@ -281,7 +282,7 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
                 barColor: Colors.transparent,
                 iconDecoration: BoxDecoration(
                   color: Prefs().autoHideBottomBar
-                      ? Theme.of(context).colorScheme.primary
+                      ? theme.colorScheme.primary
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(500),
                 ),
@@ -298,37 +299,43 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
                       child: Container(
                         height: HomeNavigationMetrics.barHeightFor(context),
                         decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainer
+                          color: theme.colorScheme.surfaceContainer
                               .withAlpha(Prefs().eInkMode ? 255 : 100),
                           borderRadius: BorderRadius.circular(32),
                           border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outline
+                            color: theme.colorScheme.outline
                                 .withAlpha(Prefs().eInkMode ? 255 : 90),
                             width: 0.5,
                           ),
                         ),
-                        child: BottomNavigationBar(
-                          selectedFontSize: 12,
-                          enableFeedback: false,
-                          type: BottomNavigationBarType.fixed,
-                          landscapeLayout:
-                              BottomNavigationBarLandscapeLayout.linear,
-                          currentIndex: displayIndex,
-                          onTap: (int index) =>
-                              _selectDestination(destinations[index], false),
-                          items: [
-                            for (final destination in destinations)
-                              BottomNavigationBarItem(
-                                icon: Icon(destination.icon),
-                                label: destination.label,
-                              ),
-                          ],
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
+                        child: Theme(
+                          data: theme.copyWith(
+                            // The default 70 dp press highlight exceeds the pill.
+                            highlightColor: Colors.transparent,
+                            splashFactory:
+                                theme.splashFactory == NoSplash.splashFactory
+                                    ? NoSplash.splashFactory
+                                    : const _HomeTabRipple(),
+                          ),
+                          child: BottomNavigationBar(
+                            selectedFontSize: 12,
+                            enableFeedback: false,
+                            type: BottomNavigationBarType.fixed,
+                            landscapeLayout:
+                                BottomNavigationBarLandscapeLayout.linear,
+                            currentIndex: displayIndex,
+                            onTap: (int index) =>
+                                _selectDestination(destinations[index], false),
+                            items: [
+                              for (final destination in destinations)
+                                BottomNavigationBarItem(
+                                  icon: Icon(destination.icon),
+                                  label: destination.label,
+                                ),
+                            ],
+                            backgroundColor: Colors.transparent,
+                            elevation: 0,
+                          ),
                         ),
                       ),
                     ),
@@ -339,6 +346,38 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
           },
         );
       },
+    );
+  }
+}
+
+/// BottomNavigationBar uses unbounded ink, even for its two end tabs.
+class _HomeTabRipple extends InteractiveInkFeatureFactory {
+  const _HomeTabRipple();
+
+  @override
+  InteractiveInkFeature create({
+    required MaterialInkController controller,
+    required RenderBox referenceBox,
+    required Offset position,
+    required Color color,
+    required TextDirection textDirection,
+    bool containedInkWell = false,
+    RectCallback? rectCallback,
+    BorderRadius? borderRadius,
+    ShapeBorder? customBorder,
+    double? radius,
+    VoidCallback? onRemoved,
+  }) {
+    final size = referenceBox.size;
+    return InkRipple(
+      controller: controller,
+      referenceBox: referenceBox,
+      position: size.center(Offset.zero),
+      color: color,
+      textDirection: textDirection,
+      // InkRipple expands 5 dp beyond its radius. Leave another 3 dp clear.
+      radius: (size.shortestSide / 2 - 8).clamp(0.0, double.infinity),
+      onRemoved: onRemoved,
     );
   }
 }

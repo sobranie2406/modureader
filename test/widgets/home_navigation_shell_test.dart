@@ -1,8 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/app_layout_mode.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/widgets/home_navigation_shell.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:icons_plus/icons_plus.dart';
 import 'package:provider/provider.dart' as provider;
@@ -178,6 +181,49 @@ void main() {
     await tester.pump();
     expect(rail(tester).selectedIndex, 0);
     expect(find.text('page-bookshelf'), findsOneWidget);
+  });
+
+  testWidgets('holding either end of the compact bar keeps ink off its rim',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const key = ValueKey('home');
+    await tester.pumpWidget(RepaintBoundary(key: key, child: host()));
+    await tester.pumpAndSettle();
+    final bar = tester.getRect(find.byType(BottomNavigationBar));
+    final boundary =
+        tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+
+    Future<List<int>> sample(Offset edge, double direction) async {
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final row = edge.dy.floor() * image.width;
+        image.dispose();
+        return [
+          for (final dx in [1.5, 10.5])
+            data!.getUint32((row + (edge.dx + direction * dx).floor()) * 4),
+        ];
+      }))!;
+    }
+
+    for (final left in [false, true]) {
+      final edge = left ? bar.centerLeft : bar.centerRight;
+      final direction = left ? 1.0 : -1.0;
+      final before = await sample(edge, direction);
+      final finger =
+          await tester.startGesture(edge + Offset(direction * 20, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      final held = await sample(edge, direction);
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(held.first, before.first,
+          reason: 'Leave a gap at the capsule rim');
+      expect(held.last, isNot(before.last),
+          reason: 'Show the press inside the tab');
+    }
   });
 
   testWidgets('compact bar shows a newly separated tab immediately',
