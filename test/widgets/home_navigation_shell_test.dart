@@ -183,7 +183,7 @@ void main() {
     expect(find.text('page-bookshelf'), findsOneWidget);
   });
 
-  testWidgets('holding either end of the compact bar keeps ink off its rim',
+  testWidgets('held end tabs fill the compact bar with a small rim gap',
       (tester) async {
     tester.view.physicalSize = const Size(390, 850);
     tester.view.devicePixelRatio = 1;
@@ -202,13 +202,13 @@ void main() {
         final row = edge.dy.floor() * image.width;
         image.dispose();
         return [
-          for (final dx in [1.5, 10.5])
+          for (final dx in [1.5, 4.5])
             data!.getUint32((row + (edge.dx + direction * dx).floor()) * 4),
         ];
       }))!;
     }
 
-    for (final left in [false, true]) {
+    Future<void> checkEnd(bool left) async {
       final edge = left ? bar.centerLeft : bar.centerRight;
       final direction = left ? 1.0 : -1.0;
       final before = await sample(edge, direction);
@@ -222,7 +222,14 @@ void main() {
       expect(held.first, before.first,
           reason: 'Leave a gap at the capsule rim');
       expect(held.last, isNot(before.last),
-          reason: 'Show the press inside the tab');
+          reason: 'The ripple should reach within 5 dp of the rim');
+    }
+
+    for (final showAI in [true, false]) {
+      Prefs().bottomNavigatorShowAI = showAI;
+      await tester.pumpAndSettle();
+      await checkEnd(false);
+      await checkEnd(true);
     }
   });
 

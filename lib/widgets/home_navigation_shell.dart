@@ -258,6 +258,7 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
             }
 
             final theme = Theme.of(context);
+            final barHeight = HomeNavigationMetrics.barHeightFor(context);
             final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
             // A compact bar never keeps a sheet-only AI destination selected.
             final displayIndex = destinations[selectedIndex].identifier ==
@@ -297,7 +298,7 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
                         sigmaY: Prefs().eInkMode ? 0 : 12,
                       ),
                       child: Container(
-                        height: HomeNavigationMetrics.barHeightFor(context),
+                        height: barHeight,
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainer
                               .withAlpha(Prefs().eInkMode ? 255 : 100),
@@ -315,7 +316,7 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
                             splashFactory:
                                 theme.splashFactory == NoSplash.splashFactory
                                     ? NoSplash.splashFactory
-                                    : const _HomeTabRipple(),
+                                    : _HomeTabRipple(barHeight),
                           ),
                           child: BottomNavigationBar(
                             selectedFontSize: 12,
@@ -352,7 +353,9 @@ class _HomeNavigationShellState extends State<HomeNavigationShell> {
 
 /// BottomNavigationBar uses unbounded ink, even for its two end tabs.
 class _HomeTabRipple extends InteractiveInkFeatureFactory {
-  const _HomeTabRipple();
+  const _HomeTabRipple(this.barHeight);
+
+  final double barHeight;
 
   @override
   InteractiveInkFeature create({
@@ -369,14 +372,17 @@ class _HomeTabRipple extends InteractiveInkFeatureFactory {
     VoidCallback? onRemoved,
   }) {
     final size = referenceBox.size;
+    // The ink box only wraps the icon and label. Use the full bar height,
+    // but keep the circle inside its tab when all six tabs are visible.
+    final diameter = size.width.clamp(0.0, barHeight);
     return InkRipple(
       controller: controller,
       referenceBox: referenceBox,
       position: size.center(Offset.zero),
       color: color,
       textDirection: textDirection,
-      // InkRipple expands 5 dp beyond its radius. Leave another 3 dp clear.
-      radius: (size.shortestSide / 2 - 8).clamp(0.0, double.infinity),
+      // InkRipple expands 5 dp beyond its radius. Keep a 2.5 dp gap.
+      radius: (diameter / 2 - 5 - 2.5).clamp(0.0, double.infinity),
       onRemoved: onRemoved,
     );
   }
