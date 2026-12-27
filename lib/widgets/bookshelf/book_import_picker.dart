@@ -118,6 +118,7 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
     }
     if (useInPlace) {
       var failed = 0;
+      final duplicates = ExistingBookPrompt(multiple: selected.length > 1);
       final collections =
           selection.createCollections ? FolderImportCollections() : null;
       await _withImportProgress(context, () async {
@@ -145,27 +146,11 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
             final existing = relinkBook ?? await bookDao.getBookByMd5(md5);
             if (existing != null && !existing.isDeleted) {
               if (!context.mounted) break;
-              final replace = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                        title: Text(ModuStrings.text(
-                            context, '关联已有书籍', 'Link existing book')),
-                        content: Text(ModuStrings.text(
-                            context,
-                            '改为从所选原文件读取？笔记和进度保留。',
-                            'Read from the selected original? Notes and progress are kept.')),
-                        actions: [
-                          TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: Text(
-                                  ModuStrings.text(context, '跳过', 'Skip'))),
-                          TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child:
-                                  Text(ModuStrings.text(context, '关联', 'Link')))
-                        ],
-                      ));
-              if (replace != true) continue;
+              final choice = await duplicates.ask(context, entry.label);
+              if (choice == ExistingBookAction.cancel || !context.mounted) {
+                break;
+              }
+              if (choice == ExistingBookAction.skip) continue;
               final previous = BookSources.store!
                       .read(existing.md5, existing.filePath)?['locator'] ??
                   existing.filePath;
@@ -250,6 +235,89 @@ Future<void> pickBooksForImport(BuildContext context, WidgetRef ref,
     } finally {
       _pickingBooks = false;
     }
+  }
+}
+
+enum ExistingBookAction { skip, link, cancel }
+
+/// One prompt per import. Only verified duplicates consult the batch choice.
+class ExistingBookPrompt {
+  ExistingBookPrompt({required this.multiple});
+
+  final bool multiple;
+  ExistingBookAction? _remaining;
+
+  Future<ExistingBookAction> ask(BuildContext context, String label) async {
+    if (_remaining != null) return _remaining!;
+    final choice = await showDialog<ExistingBookAction>(
+      context: context,
+      animationStyle: AppMotion.style,
+      barrierDismissible: false,
+      builder: (context) {
+        Widget options({required bool all}) {
+          void choose(ExistingBookAction action) {
+            if (all) _remaining = action;
+            Navigator.pop(context, action);
+          }
+
+          return Row(children: [
+            Expanded(
+                child: TextButton(
+                    onPressed: () => choose(ExistingBookAction.skip),
+                    child: Text(all
+                        ? ModuStrings.text(context, '全部跳过', 'Skip all')
+                        : ModuStrings.text(context, '跳过', 'Skip')))),
+            Expanded(
+                child: TextButton(
+                    onPressed: () => choose(ExistingBookAction.link),
+                    child: Text(all
+                        ? ModuStrings.text(context, '全部关联', 'Link all')
+                        : ModuStrings.text(context, '关联', 'Link')))),
+          ]);
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          title:
+              Text(ModuStrings.text(context, '关联已有书籍', 'Link existing book')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Text(ModuStrings.text(context, '改为从所选原文件读取？笔记和进度保留。',
+                  'Read from the selected original? Notes and progress are kept.')),
+              if (multiple) ...[
+                const SizedBox(height: 8),
+                Text(
+                    ModuStrings.text(context, '批量操作仅限本次重复书籍。取消导入会保留已完成的操作。',
+                        'Batch actions affect only duplicates in this import. Cancelling keeps completed changes.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
+          ),
+          actions: [
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              options(all: false),
+              if (multiple) options(all: true),
+              TextButton(
+                  onPressed: () =>
+                      Navigator.pop(context, ExistingBookAction.cancel),
+                  child:
+                      Text(ModuStrings.text(context, '取消导入', 'Cancel import'))),
+            ]),
+          ],
+        );
+      },
+    );
+    return choice ?? ExistingBookAction.cancel;
   }
 }
 
