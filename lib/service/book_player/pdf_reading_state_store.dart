@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:modu_reader/service/document_reader_rotation.dart';
 import 'package:modu_reader/models/pdf_reading_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -48,7 +49,8 @@ class PdfReadingStateStore {
 
   PdfReadingView _view(Map<String, dynamic> entry) {
     try {
-      return PdfReadingView.fromJson(entry['view']);
+      return PdfReadingView.fromJson(entry['view'],
+          legacyScreenRotation: DocumentReaderRotation.supported);
     } catch (_) {
       return const PdfReadingView();
     }

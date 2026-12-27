@@ -914,9 +914,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
     Future<void> apply(PdfReadingView value) async {
       final result = await webViewController.callAsyncJavaScript(
           functionBody: 'return await window.setPdfReadingView(value);',
-          arguments: {
-            'value': {...value.toJson(), 'rotation': 0}
-          });
+          arguments: {'value': value.toJson()});
       if (result?.error != null || result?.value != true) {
         throw StateError('PDF viewport could not be applied');
       }
@@ -924,13 +922,15 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
 
     await apply(view);
     try {
-      await readingPageKey.currentState?.setDocumentRotation(view.rotation);
+      await readingPageKey.currentState
+          ?.setDocumentRotation(view.screenRotation);
       await PdfReadingStateStore(Prefs().prefs)
           .saveView(cssBookKey, view, enabled: pdfPanelReading);
       _updatePdfZoom(view.zoom);
     } catch (_) {
       await apply(previous);
-      await readingPageKey.currentState?.setDocumentRotation(previous.rotation);
+      await readingPageKey.currentState
+          ?.setDocumentRotation(previous.screenRotation);
       rethrow;
     }
   }
@@ -1004,7 +1004,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         arguments: {
           'config': config.toJson(),
           'enabled': enabled,
-          'view': {...pdfReadingView.toJson(), 'rotation': 0}
+          'view': pdfReadingView.toJson()
         });
     if (result?.error != null || result?.value != true) {
       throw StateError('PDF reading layout could not be applied');
@@ -2656,7 +2656,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           _updatePdfZoom(view.zoom);
           try {
             await readingPageKey.currentState
-                ?.setDocumentRotation(view.rotation);
+                ?.setDocumentRotation(view.screenRotation);
           } catch (error) {
             // A platform refusing orientation must not prevent opening the book.
             AnxLog.warning(
@@ -2664,7 +2664,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           }
           return {
             ...state,
-            'view': {...view.toJson(), 'rotation': 0},
+            'view': view.toJson(),
             'mode': documentReadingMode.value.storageValue,
             'enabled': pdfPanelReading,
             // Explicit note/link navigation must not restore an unrelated panel.

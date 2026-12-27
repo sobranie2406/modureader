@@ -208,7 +208,7 @@ void main() {
     expect(saved.last.theme.inversion, PdfInversion.luma);
     expect(saved.last.theme.preserveImages, isTrue);
     expect(saved.last.zoom, 2);
-    await tap('旋屏');
+    await tap('旋转');
     await tap('恢复适屏');
     expect(saved.last.zoom, 1);
     expect(saved.last.mode, 'scroll');
@@ -330,6 +330,15 @@ void main() {
     await tester.tap(find.byTooltip('Rotate left'));
     await tester.pumpAndSettle();
     expect(saved.last.rotation, 270);
+    expect(find.text('Page rotation'), findsOneWidget);
+    expect(find.text('Screen rotation'), findsNothing);
+    for (final angle in [0, 90, 180, 270]) {
+      await tester.tap(find.byTooltip('Rotate right'));
+      await tester.pumpAndSettle();
+      expect(saved.last.rotation, angle);
+      expect(saved.last.fit, 'width');
+      expect(find.text('$angle°'), findsOneWidget);
+    }
     await tester.ensureVisible(find.text('Page turning and options'));
     await tester.tap(find.text('Page turning and options'));
     await tester.pumpAndSettle();

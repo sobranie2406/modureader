@@ -1,4 +1,5 @@
 import 'pdf_theme_controls.dart';
+import 'package:modu_reader/service/document_reader_rotation.dart';
 import 'reader_menu_appearance.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -173,32 +174,52 @@ class _PdfReadingControlsState extends State<PdfReadingControls> {
                         style: Theme.of(context).textTheme.bodySmall),
                   ]),
             )),
-      section(text('旋屏', 'Rotation'), Icons.screen_rotation, [
+      section(text('旋转', 'Rotation'), Icons.screen_rotation, [
         DocumentControlRow(
-          label: text('旋屏', 'Rotation'),
+          label: text('页面旋转', 'Page rotation'),
           child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             button(
                 Icons.rotate_left,
-                text('左转 90°', 'Rotate left'),
+                text('页面左转 90°', 'Rotate left'),
                 () => _apply(
                     _view.copyWith(rotation: (_view.rotation + 270) % 360))),
             Text('${_view.rotation}°'),
             button(
                 Icons.rotate_right,
-                text('右转 90°', 'Rotate right'),
+                text('页面右转 90°', 'Rotate right'),
                 () => _apply(
                     _view.copyWith(rotation: (_view.rotation + 90) % 360))),
             TextButton(
                 onPressed: _busy
                     ? null
-                    : () => _apply(PdfReadingView(
-                        mode: _view.mode,
-                        theme: _view.theme,
-                        enhancement: _view.enhancement,
-                        display: _view.display)),
+                    : () => _apply(
+                        _view.copyWith(rotation: 0, zoom: 1, fit: 'screen')),
                 child: Text(text('恢复适屏', 'Reset view'))),
           ]),
-        )
+        ),
+        if (DocumentReaderRotation.supported)
+          DocumentControlRow(
+            label: text('屏幕旋转', 'Screen rotation'),
+            child:
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              button(
+                  Icons.rotate_left,
+                  text('屏幕左转 90°', 'Turn screen left'),
+                  () => _apply(_view.copyWith(
+                      screenRotation: (_view.screenRotation + 270) % 360))),
+              Text('${_view.screenRotation}°'),
+              button(
+                  Icons.rotate_right,
+                  text('屏幕右转 90°', 'Turn screen right'),
+                  () => _apply(_view.copyWith(
+                      screenRotation: (_view.screenRotation + 90) % 360))),
+              TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _apply(_view.copyWith(screenRotation: 0)),
+                  child: Text(text('跟随系统', 'Use system'))),
+            ]),
+          ),
       ]),
       if (_error != null)
         Text(_error!,

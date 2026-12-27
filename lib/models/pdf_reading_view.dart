@@ -7,6 +7,7 @@ class PdfReadingView {
       {this.zoom = 1,
       this.fit = 'screen',
       this.rotation = 0,
+      this.screenRotation = 0,
       this.mode = 'single',
       this.theme = const PdfPageTheme(),
       this.display = const DocumentDisplayOptions(),
@@ -17,13 +18,19 @@ class PdfReadingView {
   final double zoom;
   final String fit;
   final int rotation;
+  final int screenRotation;
   final String mode;
 
-  factory PdfReadingView.fromJson(dynamic json) {
+  factory PdfReadingView.fromJson(dynamic json,
+      {bool legacyScreenRotation = false}) {
     if (json is! Map) throw const FormatException('Invalid PDF view');
     final zoom = json['zoom'];
     final fit = json['fit'];
-    final rotation = json['rotation'];
+    // Older Android and HarmonyOS views stored the screen angle in rotation.
+    final legacy = legacyScreenRotation && !json.containsKey('screenRotation');
+    final rotation = legacy ? 0 : json['rotation'];
+    final screenRotation =
+        legacy ? json['rotation'] : json['screenRotation'] ?? 0;
     final mode = json['mode'] ?? 'single';
     if (zoom is! num ||
         !zoom.isFinite ||
@@ -32,6 +39,8 @@ class PdfReadingView {
         !['screen', 'width'].contains(fit) ||
         rotation is! int ||
         ![0, 90, 180, 270].contains(rotation) ||
+        screenRotation is! int ||
+        ![0, 90, 180, 270].contains(screenRotation) ||
         !['single', 'spread', 'scroll'].contains(mode)) {
       throw const FormatException('Invalid PDF view');
     }
@@ -39,6 +48,7 @@ class PdfReadingView {
         zoom: zoom.toDouble().clamp(1.0, 8.0),
         fit: fit,
         rotation: rotation,
+        screenRotation: screenRotation,
         mode: mode,
         theme: PdfPageTheme.fromJson(json['theme']),
         display: DocumentDisplayOptions.fromJson(json['display']),
@@ -49,6 +59,7 @@ class PdfReadingView {
           {double? zoom,
           String? fit,
           int? rotation,
+          int? screenRotation,
           String? mode,
           PdfPageTheme? theme,
           DocumentDisplayOptions? display,
@@ -57,6 +68,7 @@ class PdfReadingView {
           zoom: zoom ?? this.zoom,
           fit: fit ?? this.fit,
           rotation: rotation ?? this.rotation,
+          screenRotation: screenRotation ?? this.screenRotation,
           mode: mode ?? this.mode,
           theme: theme ?? this.theme,
           display: display ?? this.display,
@@ -66,6 +78,7 @@ class PdfReadingView {
         'zoom': zoom,
         'fit': fit,
         'rotation': rotation,
+        'screenRotation': screenRotation,
         'mode': mode,
         'display': display.toJson(),
         'theme': theme.toJson(),
