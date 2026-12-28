@@ -5,6 +5,8 @@ const channels = rgb => [rgb >>> 16, (rgb >>> 8) & 255, rgb & 255]
 const validColor = rgb => Number.isInteger(rgb) && rgb >= 0 && rgb <= 0xffffff
 const weights = [.2126, .7152, .0722]
 
+const luma = rgb => channels(rgb).reduce((sum, c, i) => sum + c * weights[i], 0)
+
 const readerRgb = hex => typeof hex === 'string' && /^#[a-f\d]{6}([a-f\d]{2})?$/i.test(hex)
     ? parseInt(hex.slice(1, 7), 16) : null
 
@@ -169,8 +171,10 @@ export function bindPdfBitmap(img, region) {
     })
 }
 
-export function applyPdfTheme(doc, theme, analyze) {
-    const key = JSON.stringify(theme)
+export function applyPdfTheme(doc, theme, analyze, platform) {
+    // macOS WKWebView can drop the entire PDF bitmap when an SVG filter is applied.
+    const bitmapPaper = theme?.mode === 'paper' && platform === 'macos'
+    const key = JSON.stringify([theme, bitmapPaper])
     const previous = pages.get(doc)
     if (previous?.key === key) return
     if (previous) {
@@ -187,8 +191,10 @@ export function applyPdfTheme(doc, theme, analyze) {
     pages.set(doc, state)
     // WebKit reuses the previous color matrix if a replacement filter has the same URL.
     const id = 'modu-pdf-paper-' + theme.paper + '-' + theme.ink
-    if (theme.mode === 'paper') state.svg = paperFilter(doc, theme, id)
-    const filter = state.svg ? 'url(#' + id + ')' : 'invert(1)'
+    if (theme.mode === 'paper' && !bitmapPaper) state.svg = paperFilter(doc, theme, id)
+    // Keep text readable while the exact colors are painted, even if canvas decoding fails.
+    const filter = state.svg ? 'url(#' + id + ')' :
+        bitmapPaper && luma(theme.paper) >= luma(theme.ink) ? 'none' : 'invert(1)'
     sheet.textContent = 'html, body { background: rgb(' + channels(theme.paper).join(',') + ') !important; }' +
         'img[data-document-base], img[data-document-detail] { filter: ' + filter + '; }' +
         '[data-manga-layer] { filter: ' + filter + ' !important; }'

@@ -119,3 +119,53 @@ test('protected rectangles follow cropped zoom tiles; late analysis cannot resto
     assert.equal(doc.querySelector('img[data-pdf-tint]'), null)
     dom.window.close()
 })
+
+test('macOS tints the base and zoom bitmaps without SVG or enabling illustration protection', async () => {
+    const dom = new JSDOM('<img data-document-base><img data-document-detail>')
+    const doc = dom.window.document
+    const images = [...doc.images]
+    for (const img of images)
+        Object.defineProperties(img, {naturalWidth: {value: 3}, naturalHeight: {value: 1}})
+    const painted = []
+    dom.window.HTMLCanvasElement.prototype.getContext = () => ({
+        drawImage() {},
+        getImageData: () => ({data: new Uint8ClampedArray([
+            0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255,
+        ])}),
+        putImageData: strip => painted.push([...strip.data]),
+    })
+    dom.window.HTMLCanvasElement.prototype.toBlob = cb => cb(new Blob(['png']))
+    dom.window.HTMLImageElement.prototype.decode = async () => {}
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+    const light = resolvePdfTheme({preset: 'green', paper: 0xdcebd7, ink: 0x213b2a}, false)
+    let analyzed = 0
+    const analyze = () => { analyzed++; return {} }
+    try {
+        for (const platform of ['android', 'ios', 'windows', 'linux', 'ohos']) {
+            applyPdfTheme(doc, light, analyze, platform)
+            assert.ok(doc.querySelector('feColorMatrix'))
+            applyPdfTheme(doc, null)
+        }
+        applyPdfTheme(doc, light, analyze, 'macos')
+        await flush()
+        assert.equal(doc.querySelector('feColorMatrix'), null)
+        assert.equal(analyzed, 0)
+        assert.equal(doc.querySelectorAll('[data-pdf-tint]').length, 2)
+        assert.equal(painted.length, 2)
+        for (const pixels of painted) {
+            assert.deepEqual(pixels.slice(0, 8), [33, 59, 42, 255, 220, 235, 215, 255])
+            assert.notDeepEqual(pixels.slice(8), [255, 0, 0, 255])
+        }
+        applyPdfTheme(doc, {...light, preserve: true}, analyze, 'macos')
+        await flush()
+        assert.equal(analyzed, 1)
+        assert.deepEqual(painted.at(-1).slice(8), [255, 0, 0, 255])
+        dom.window.HTMLCanvasElement.prototype.getContext = () => null
+        applyPdfTheme(doc, {...light, paper: 0, ink: 0xffffff}, analyze, 'macos')
+        await flush()
+        assert.equal(doc.querySelector('[data-pdf-tint]'), null)
+        assert.equal(dom.window.getComputedStyle(images[0]).filter, 'invert(1)')
+        applyPdfTheme(doc, null)
+        assert.equal(dom.window.getComputedStyle(images[0]).filter, '')
+    } finally { dom.window.close() }
+})

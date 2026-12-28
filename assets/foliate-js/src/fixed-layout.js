@@ -127,7 +127,8 @@ export class FixedLayout extends HTMLElement {
         const theme = this.#pdfView.theme
         const pageTheme = theme?.comicMode === true ? null :
             resolvePdfTheme(theme, this.#pdfNightMode, this.#pdfReaderColors)
-        applyPdfTheme(doc, pageTheme, () => this.book.documentAnalysis?.page(index))
+        applyPdfTheme(doc, pageTheme, () => this.book.documentAnalysis?.page(index),
+            this.getAttribute('reader-platform'))
     }
     get pdfReading() { return this.#pdfEnabled }
     get pdfWheelPans() {
