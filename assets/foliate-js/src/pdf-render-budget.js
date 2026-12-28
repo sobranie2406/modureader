@@ -14,5 +14,7 @@ export class PdfRenderBudget {
         this.samples++
     }
     get ahead() { return !this.constrained && this.samples >= 3 && this.elapsed < 150 ? 2 : 1 }
+    // Give a slow scan time to finish, but bound recovery for a lost callback.
+    get scanWaitMs() { return Math.round(Math.max(3000, Math.min(8000, this.elapsed * 2))) }
     get delay() { return this.elapsed > 350 ? 250 : 80 }
 }

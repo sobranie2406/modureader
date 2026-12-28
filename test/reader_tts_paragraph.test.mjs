@@ -252,3 +252,19 @@ test('service mode switch invalidates old cursor once and persists across chapte
     const viewSource = await readFile(new URL('../assets/foliate-js/src/view.js', import.meta.url), 'utf8')
     assert.match(viewSource, /paragraphMode: this.ttsParagraphMode === true/)
 })
+
+test('background and visibility events may arrive before the PDF view opens', async () => {
+    const source = await readFile(new URL('../assets/foliate-js/src/book.js', import.meta.url), 'utf8')
+    const script = source.slice(source.indexOf('window.ttsSetBackground ='), source.indexOf('window.ttsStop ='))
+    let visible, synced = 0
+    const context = {window:{}, reader:{},
+        document:{addEventListener(_, fn) { visible = fn }}}
+    vm.runInNewContext(script, context)
+    context.window.ttsSetBackground(true)
+    visible()
+    assert.equal(context.reader.ttsBackground, true)
+    context.reader.view = {syncTTSHighlight() { synced++ }}
+    context.window.ttsSetBackground(false)
+    assert.equal(context.reader.view.ttsBackground, false)
+    assert.equal(synced, 1)
+})

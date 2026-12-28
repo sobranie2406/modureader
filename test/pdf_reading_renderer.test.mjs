@@ -829,17 +829,39 @@ test('PDF prefetch follows the last completed turn in either direction', async (
     } finally { h.close(); }
 });
 
+test('a native page turn keeps only the last direction, including reversal', async () => {
+    const h = harness(), pages = []
+    for (const section of h.renderer.book.sections) section.loadFrame = async () => html
+    h.source.render = async ({page}) => {
+        pages.push(page)
+        return {blob:new Blob(['png']), width:800, height:600}
+    }
+    try {
+        await h.renderer.setPdfLayout({version:1, pages:{}}, true)
+        await h.renderer.goTo({index:0})
+        const turn = h.renderer.next()
+        h.renderer.next()
+        h.renderer.prev()
+        await turn
+        for (let i=0; i<100 && h.renderer.isNavigating; i++)
+            await new Promise(resolve => setTimeout(resolve, 10))
+        assert.deepEqual(pages, [0,1,0])
+        assert.equal(h.renderer.index, 0)
+    } finally { h.close() }
+})
+
 test('turning to an in-flight scan uses the same bitmap and sharpens after settling', async()=>{
     const h=harness(), requests=[]
-    let ready, finish, cancelled=0
+    let ready, finish, cancelled=0, firstPageRenders=0
     const started = new Promise(resolve=>ready=resolve)
     const gate = new Promise(resolve=>finish=resolve)
     for(const section of h.renderer.book.sections) section.loadFrame=async()=>html
-    h.renderer.book.sections[1].scan=true
+    h.renderer.book.sections[0].scan=h.renderer.book.sections[1].scan=true
     const oldDpr=globalThis.devicePixelRatio
     globalThis.devicePixelRatio=3
     h.source.cancel=()=>{cancelled++}
     h.source.render=async request=>{
+        if(request.page===0) firstPageRenders++
         if(request.page===1){
             requests.push(request)
             if(requests.length===1){ ready(); await gate }
@@ -850,14 +872,16 @@ test('turning to an in-flight scan uses the same bitmap and sharpens after settl
         await h.renderer.setPdfLayout({version:1,pages:{}},true)
         await h.renderer.goTo({index:0})
         await started
+        assert.equal(firstPageRenders,1, "next scan takes priority over detail")
         const before=cancelled, turn=h.renderer.next()
+        await new Promise(resolve=>setTimeout(resolve,1400))
         finish()
         await turn
         assert.equal(cancelled,before)
         assert.equal(h.renderer.index,1)
         assert.equal(requests.length,1)
         assert.equal(requests[0].width,1200)
-        await new Promise(resolve=>setTimeout(resolve,250))
+        await new Promise(resolve=>setTimeout(resolve,550))
         assert.equal(requests.length,2)
     } finally {finish();globalThis.devicePixelRatio=oldDpr;h.close()}
 })

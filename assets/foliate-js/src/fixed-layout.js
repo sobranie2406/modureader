@@ -75,6 +75,7 @@ export class FixedLayout extends HTMLElement {
     #pdfGeneration = 0
     #pdfCompanion
     #pdfBusy = false
+    #pdfQueuedTurn = null
     #pdfRetry
     #pdfView = normalizePdfView()
     #pdfModeChanging = false
@@ -270,6 +271,9 @@ export class FixedLayout extends HTMLElement {
     #cancelPdfDetail(page, panel) {
         clearTimeout(this.#pdfDetailTimer)
         this.#pdfDetailGeneration++
+        this.#cancelPdfPrefetch(page, panel)
+    }
+    #cancelPdfPrefetch(page, panel) {
         clearTimeout(this.#pdfPrefetchTimer)
         this.#pdfPrefetchGeneration++
         if (this.#pdfPrefetchBusy) {
@@ -282,7 +286,7 @@ export class FixedLayout extends HTMLElement {
             this.#pdfPrefetchBusy = false
         }
     }
-    #schedulePdfPrefetch() {
+    #schedulePdfPrefetch(early = false) {
         clearTimeout(this.#pdfPrefetchTimer)
         const direction = this.#pdfTurnDirection
         let target = this.#pdfTurnTarget(direction)
@@ -296,7 +300,7 @@ export class FixedLayout extends HTMLElement {
             if (!active() || !this.readerActive) return
             this.#pdfPrefetchBusy = true
             try {
-                const ahead = this.book.compactPdf ? 1 : this.#pdfBudget.ahead
+                const ahead = early || this.book.compactPdf ? 1 : this.#pdfBudget.ahead
                 for (let n = 0; n < ahead && target && active() && this.readerActive; n++) {
                     const {page, panel} = target, started = performance.now()
                     if (!this.book.sections[page]?.loadFrame) break
@@ -307,38 +311,51 @@ export class FixedLayout extends HTMLElement {
                     if (!active()) return
                     const request = this.#pdfBaseRequest(page, regions[panel])
                     const promise = this.book.readingRegionRenderer.render(request)
-                    this.#pdfPendingRaster = {page, panel, key: JSON.stringify(request), promise}
-                    try { await promise }
+                    this.#pdfPendingRaster = {page, panel, started, key: JSON.stringify(request), promise}
+                    let result
+                    try { result = await promise }
                     finally {
                         if (this.#pdfPendingRaster?.promise === promise) this.#pdfPendingRaster = null
                     }
                     if (!active()) return
-                    this.#pdfBudget.record(performance.now() - started)
+                    if (!result.cacheHit) this.#pdfBudget.record(performance.now() - started)
                     target = adjacentPanel(this.#pdfLayout, this.book.sections.length, page, panel, direction, this.book)
                 }
             } catch (_) { /* Optional: a failed prefetch must never change the visible page. */ }
             finally { if (generation === this.#pdfPrefetchGeneration) this.#pdfPrefetchBusy = false }
-        }, this.#pdfBudget.delay)
+        }, early ? 30 : this.#pdfBudget.delay)
     }
     #schedulePdfDetail(record = false) {
         this.#pdfViewportDirty ||= record
         this.#cancelPdfDetail()
         if (this.#pdfScroll) { this.#pdfScroll.changed(record); return }
         if (!this.#pdfEnabled || !this.#center?.crop || this.#destroyed || this.#pdfBusy) return
+        // At fit size warm just one scan first. Zoom and pan still get detail first.
+        const early = !record && this.readerActive && this.#pdfView.mode === 'single' && this.#pdfView.zoom === 1 &&
+            !this.book.compactPdf && this.book.sections[this.#pdfPage]?.scan === true
+        if (early) this.#schedulePdfPrefetch(true)
         this.#pdfDetailTimer = setTimeout(() => {
             if (this.#pdfViewportDirty) this.#reportLocation('viewport')
-            void this.#refreshPdfDetail()
-        }, 100)
+            void this.#refreshPdfDetail(early)
+        }, early ? 350 : 100)
     }
-    async #refreshPdfDetail() {
+    async #refreshPdfDetail(early) {
         if (this.#pdfBusy || !this.#pdfEnabled) return
         const generation = ++this.#pdfDetailGeneration
         const active = () => !this.#destroyed && this.#pdfEnabled && generation === this.#pdfDetailGeneration
+        // Base and detail share a serial renderer. Don't cancel the next page
+        // just to sharpen this one, or let a stalled warm-up block detail forever.
+        if (early && this.#pdfPrefetchBusy) {
+            const pending = this.#pdfPendingRaster
+            if (pending) await waitForPdf(pending.promise, this.#pdfBudget.scanWaitMs).catch(() => {})
+            if (!active()) return
+            this.#cancelPdfPrefetch()
+        }
         for (const frame of this.#pdfFrames()) {
             if (!active()) return
             await this.#refreshPdfFrame(frame, active)
         }
-        if (active()) this.#schedulePdfPrefetch()
+        if (!early && active()) this.#schedulePdfPrefetch()
     }
     async #refreshPdfFrame(frame, active) {
         const { plan } = frame
@@ -467,6 +484,9 @@ export class FixedLayout extends HTMLElement {
         this.#cancelPdfDetail(page, panel)
         this.#pdfScroll?.suspend()
         this.#pdfBusy = true
+        // Only a user turn may accept a follow-up. Jumps and layout changes discard it.
+        this.#pdfQueuedTurn = reason === 'page' && !spread && !this.book.compactPdf &&
+            this.book.sections[page].loadFrame ? 0 : null
         this.#pdfRetry = () => this.#showPdfPanel(page, panel, reason, anchor, center)
         this.dispatchEvent(new CustomEvent('chapter-state', { detail: { state: 'loading' } }))
         const frames = []
@@ -475,6 +495,7 @@ export class FixedLayout extends HTMLElement {
         const checkActive = () => { if (!active()) throw new DOMException('Reader closed', 'AbortError') }
         try {
             const load = async (index, requestedPanel, textAnchor, position) => {
+                const loading = performance.now()
                 const section = this.book.sections[index]
                 const src = await waitForPdf(section.loadFrame ? section.loadFrame() : section.load())
                 checkActive()
@@ -513,16 +534,23 @@ export class FixedLayout extends HTMLElement {
                 const crop = fallback ? FULL_PAGE : regions[shownPanel]
                 if (!nativeText) {
                     const request = this.#pdfBaseRequest(index, crop, paired)
-                    let result
+                    const started = performance.now()
+                    let result, source = 'miss'
                     if (pending?.key === JSON.stringify(request)) {
                         // Give a warm raster a head start, but never leave page
                         // input waiting indefinitely on a background render.
-                        result = await waitForPdf(pending.promise, 1200).catch(() => null)
+                        const timeout = section.scan ? this.#pdfBudget.scanWaitMs : 1200
+                        result = await waitForPdf(pending.promise, timeout).catch(() => null)
                         checkActive()
+                        source = result ? 'inflight' : 'retry'
                         if (!result) this.book.readingRegionRenderer.cancel()
                     }
                     result ??= await waitForPdf(this.book.readingRegionRenderer.render(request))
                     checkActive()
+                    const rendered = performance.now()
+                    if (result.cacheHit) source = 'hit'
+                    if (section.scan && !result.cacheHit)
+                        this.#pdfBudget.record(rendered - (source === 'inflight' ? pending.started : started))
                     frame.raster = {width: result.width, height: result.height}
                     frame.baseUrl = URL.createObjectURL(result.blob)
                     const img = doc.querySelector('[data-document-base]') ?? doc.querySelector('img')
@@ -533,6 +561,10 @@ export class FixedLayout extends HTMLElement {
                         width: `${crop.width * frame.width}px`, height: `${crop.height * frame.height}px` })
                     await waitForPdf(img.decode())
                     checkActive()
+                    const decoded = performance.now()
+                    if (section.scan && (decoded - loading >= 350 || source === 'retry'))
+                        console.log(`PDF turn page=${index + 1} cache=${source} frame_ms=${Math.round(started - loading)}` +
+                            ` render_ms=${Math.round(rendered - started)} decode_ms=${Math.round(decoded - rendered)}`)
                     bindPdfBitmap(img, crop)
                 }
                 doc.pdfRegion = true
@@ -595,7 +627,13 @@ export class FixedLayout extends HTMLElement {
                 this.#releasePdfUrls(frames)
             }
             if (active() && !committed) this.#pdfView = previousView
-            if (active()) { this.#pdfBusy = false; this.#schedulePdfDetail() }
+            if (active()) {
+                this.#pdfBusy = false
+                const direction = this.#pdfQueuedTurn
+                this.#pdfQueuedTurn = null
+                this.#schedulePdfDetail()
+                if (committed && direction && this.readerActive) void this.#movePdfPanel(direction)
+            }
         }
     }
     #focusPdfPage(frame) {
@@ -1007,7 +1045,10 @@ export class FixedLayout extends HTMLElement {
         else return this.goToSpread(this.#index - 1, this.rtl ? 'left' : 'right', 'page')
     }
     #movePdfPanel(direction) {
-        if (this.#pdfBusy) return false
+        if (this.#pdfBusy) {
+            if (this.#pdfQueuedTurn != null && this.readerActive) this.#pdfQueuedTurn = direction
+            return false
+        }
         const frame = this.#center, plan = frame?.plan
         if (normalizeDocumentDisplay(this.#pdfView.display).tapPan && plan) {
             const crop=frame.crop

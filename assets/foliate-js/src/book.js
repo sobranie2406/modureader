@@ -944,6 +944,7 @@ class Reader {
     this.view = await getView(file, cfi)
 
     if (importing) return
+    this.view.ttsBackground = this.ttsBackground === true
     this.view.disableSpeechHighlight = style?.inkLite === true
 
     this.view.addEventListener('chapter-state', ({ detail }) => {
@@ -2383,11 +2384,16 @@ window.ttsSetParagraphMode = (enabled, maxCharacters = 240, sentenceMode = false
   reader.view.ttsSentenceMode = sentenceMode
 }
 window.ttsSetBackground = background => {
-  reader.view.ttsBackground = background === true
-  if (!background) void reader.view.syncTTSHighlight()
+  const reader = globalThis.reader
+  if (!reader) return
+  reader.ttsBackground = background === true
+  const view = reader.view
+  if (!view) return
+  view.ttsBackground = reader.ttsBackground
+  if (!background) void view.syncTTSHighlight()
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) void reader.view.syncTTSHighlight()
+  if (!document.hidden) void globalThis.reader?.view?.syncTTSHighlight()
 })
 window.ttsStop = () => {
   ttsNavigator.stop()

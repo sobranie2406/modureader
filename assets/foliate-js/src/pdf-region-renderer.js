@@ -121,7 +121,7 @@ export const createPdfRegionRenderer = (pdf, {
             if (cache.has(key)) {
                 const result = cache.get(key)
                 cache.delete(key); cache.set(key, result)
-                return result
+                return { ...result, cacheHit: true }
             }
             const canvas = createCanvas()
             let task

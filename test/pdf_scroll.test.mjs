@@ -567,3 +567,12 @@ test('unchanged detail reuses its image while pan and enhancement refresh it',as
    h.flow.element.scrollTop+=30;await h.flow.refreshDetail();assert.equal(renders,4);
  }finally{h.close()}
 });
+
+test('slow scan wait follows measured cost within a bounded range', () => {
+    const budget = new PdfRenderBudget()
+    assert.equal(budget.scanWaitMs, 3000)
+    budget.record(2300)
+    assert.equal(budget.scanWaitMs, 4600)
+    budget.record(10000)
+    assert.equal(budget.scanWaitMs, 8000)
+})

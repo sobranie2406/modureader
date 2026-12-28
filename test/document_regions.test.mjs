@@ -117,7 +117,10 @@ test('actual render request clips with transform, caches hits, and releases its 
     const request = { page: 0, region: { x: .25, y: .1875, width: .25, height: .1875 } };
     const result = await source.render(request);
     assert.equal(result.blob.size, 5); assert.equal(calls, 1);
-    assert.equal((await source.render(request)).blob, result.blob);
+    const cached = await source.render(request);
+    assert.equal(cached.blob, result.blob);
+    assert.equal(cached.cacheHit, true);
+    assert.equal(result.cacheHit, undefined);
     assert.equal(calls, 1); assert.equal(canvases[0].width, 0); assert.equal(canvases[0].height, 0);
     source.clear(); await source.render(request); assert.equal(calls, 2);
 });
