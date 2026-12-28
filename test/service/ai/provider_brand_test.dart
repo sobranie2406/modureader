@@ -35,6 +35,7 @@ void main() {
       'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
       'https://api.trustedrouter.com/v1': ProviderBrand.trustedrouter,
       'https://api.martllm.com/v1': ProviderBrand.martllm,
+      'https://proxy.litellm.ai/v1': ProviderBrand.litellm,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -52,6 +53,8 @@ void main() {
       'AI/ML API': ProviderBrand.aimlapi,
       'TrustedRouter': ProviderBrand.trustedrouter,
       'MartLLM': ProviderBrand.martllm,
+      'LiteLLM': ProviderBrand.litellm,
+      'My LiteLLM proxy': ProviderBrand.litellm,
     }.entries) {
       expect(
           resolveProviderBrand(

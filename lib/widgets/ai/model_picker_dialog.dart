@@ -4,6 +4,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/enums/ai_reasoning_effort.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/service/ai/ai_model_service.dart';
+import 'package:modu_reader/service/ai/provider_brand.dart';
 import 'package:modu_reader/widgets/common/anx_button.dart';
 import 'package:modu_reader/widgets/ai/ai_provider_logo.dart';
 import 'package:flutter/material.dart';
@@ -93,6 +94,7 @@ class _ModelPickerDialogState extends State<_ModelPickerDialog> {
         url: widget.provider.url,
         apiKey: apiKey,
         protocol: widget.provider.protocol,
+        liteLLM: resolveProviderBrand(widget.provider) == ProviderBrand.litellm,
       );
       if (mounted) {
         setState(() {

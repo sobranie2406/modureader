@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
+import 'package:modu_reader/service/ai/provider_brand.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -212,6 +213,39 @@ void main() {
     expect(martllm.protocol.name, 'openai');
     expect(martllm.model, 'deepseek/deepseek-v4-flash');
     expect(martllm.apiKeys, isEmpty);
+    expect(providers.first.id, 'deepseek');
+    expect(Prefs().selectedAiService, 'deepseek');
+  });
+
+  test('adds the LiteLLM preset without changing an existing selection',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': 'deepseek',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'deepseek',
+          'title': 'DeepSeek',
+          'url': 'https://api.deepseek.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': true,
+          'isBuiltin': true,
+          'model': 'deepseek-v4-flash',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+    final liteLLM =
+        providers.firstWhere((provider) => provider.id == 'litellm');
+
+    expect(liteLLM.title, 'LiteLLM');
+    expect(liteLLM.url, 'http://localhost:4000/v1/chat/completions');
+    expect(liteLLM.protocol.name, 'openai');
+    expect(liteLLM.apiKeys, isEmpty);
+    expect(resolveProviderBrand(liteLLM), ProviderBrand.litellm);
     expect(providers.first.id, 'deepseek');
     expect(Prefs().selectedAiService, 'deepseek');
   });

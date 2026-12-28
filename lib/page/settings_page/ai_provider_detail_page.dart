@@ -8,6 +8,7 @@ import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/ai_providers.dart';
 import 'package:modu_reader/service/ai/ai_builtin_pricing.dart';
 import 'package:modu_reader/service/ai/ai_model_service.dart';
+import 'package:modu_reader/service/ai/provider_brand.dart';
 import 'package:modu_reader/service/ai/ai_pricing.dart';
 import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
@@ -1148,6 +1149,8 @@ class _AiProviderDetailPageState extends ConsumerState<AiProviderDetailPage> {
         url: _urlController.text.trim(),
         apiKey: enabledKeys.first.key,
         protocol: _selectedProtocol,
+        liteLLM: resolveProviderBrand(_buildProviderDraft()) ==
+            ProviderBrand.litellm,
       );
 
       if (!mounted) return;
