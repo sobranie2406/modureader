@@ -38,12 +38,24 @@ abstract final class AiTokenEstimator {
     return cjk + (other / 4).ceil();
   }
 
-  static int estimateMessages(List<ChatMessage> messages) {
+  /// Estimates the chat request. Pass the agent's [systemMessage] and [tools]
+  /// when they are not already part of [messages], so the baseline matches
+  /// what is actually sent to the provider.
+  static int estimateMessages(
+    List<ChatMessage> messages, {
+    ChatMessage? systemMessage,
+    List<ToolSpec>? tools,
+  }) {
     var tokens = tokensPerRequest;
+    if (systemMessage != null) {
+      tokens += tokensPerMessage;
+      tokens += estimateText(_messageText(systemMessage));
+    }
     for (final message in messages) {
       tokens += tokensPerMessage;
       tokens += estimateText(_messageText(message));
     }
+    tokens += estimateTools(tools);
     return tokens;
   }
 

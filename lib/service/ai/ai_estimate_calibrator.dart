@@ -26,6 +26,7 @@ class AiCalibrationSample {
     required this.timestamp,
     required this.promptEstimated,
     required this.completionEstimated,
+    this.inputFromTokenizer = false,
   });
 
   final String providerId;
@@ -42,6 +43,10 @@ class AiCalibrationSample {
   final int timestamp;
   final bool promptEstimated;
   final bool completionEstimated;
+
+  /// Whether [baseInputTokens] came from an exact tokenizer count. Exact
+  /// counts need no ratio correction and must never train the input ratio.
+  final bool inputFromTokenizer;
 }
 
 /// Read-only view of one learned model bucket for display in settings.
@@ -75,6 +80,7 @@ class _CalibrationBucket {
   _CalibrationBucket();
 
   int samples = 0;
+  bool inputBaselineComplete = false;
   double? inputRatio;
   double? outputRatio;
   double? reasoningRatio;
@@ -86,6 +92,7 @@ class _CalibrationBucket {
 
   Map<String, dynamic> toJson() => {
         'samples': samples,
+        if (inputBaselineComplete) 'inputBaselineComplete': true,
         if (inputRatio != null) 'inputRatio': inputRatio,
         if (outputRatio != null) 'outputRatio': outputRatio,
         if (reasoningRatio != null) 'reasoningRatio': reasoningRatio,
@@ -99,9 +106,13 @@ class _CalibrationBucket {
         value is num && value.isFinite ? value.toDouble() : null;
     int? asInt(Object? value) =>
         value is num && value.isFinite ? value.toInt() : null;
+    // Ratios learned before the baseline included the system prompt and tool
+    // definitions over-correct token counts; drop them on load.
+    final complete = json['inputBaselineComplete'] == true;
     final bucket = _CalibrationBucket()
       ..samples = asInt(json['samples']) ?? 0
-      ..inputRatio = asDouble(json['inputRatio'])
+      ..inputBaselineComplete = complete
+      ..inputRatio = complete ? asDouble(json['inputRatio']) : null
       ..outputRatio = asDouble(json['outputRatio'])
       ..reasoningRatio = asDouble(json['reasoningRatio'])
       ..cacheHitRatio = asDouble(json['cacheHitRatio'])
@@ -238,9 +249,12 @@ class AiEstimateCalibrator {
       }
     }
     if (!sample.promptEstimated) {
-      if (sample.baseInputTokens > 0 && sample.promptTokens > 0) {
+      if (!sample.inputFromTokenizer &&
+          sample.baseInputTokens > 0 &&
+          sample.promptTokens > 0) {
         bucket.inputRatio = _blend(bucket.inputRatio,
             sample.promptTokens / sample.baseInputTokens, bucket.samples);
+        bucket.inputBaselineComplete = true;
         learned = true;
       }
       if (sample.previousPromptTokens > 0) {
@@ -291,6 +305,23 @@ class AiEstimateCalibrator {
   }) =>
       _apply(_key(providerId, protocol, model), baseTokens,
           (bucket) => bucket.inputRatio);
+
+  /// Input tokens for a request. An exact tokenizer count is used as-is;
+  /// only heuristic baselines are corrected by the learned input ratio.
+  int estimateRequestInputTokens({
+    required String providerId,
+    required String protocol,
+    required String model,
+    required int baseTokens,
+    int? exactTokens,
+  }) =>
+      exactTokens ??
+      estimateInputTokens(
+        providerId: providerId,
+        protocol: protocol,
+        model: model,
+        baseTokens: baseTokens,
+      );
 
   int? lastPromptTokens({
     required String providerId,

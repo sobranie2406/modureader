@@ -24,6 +24,7 @@ import 'package:modu_reader/service/ai/dictionary_web_search.dart';
 import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/coalesced_stream.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
+import 'package:modu_reader/service/ai/langchain_registry.dart';
 import 'package:modu_reader/service/ai/reading_skill_execution.dart';
 import 'package:modu_reader/service/ai/reading_request_snapshot.dart';
 import 'package:modu_reader/service/ai/skill_message_label.dart';
@@ -36,6 +37,7 @@ import 'package:modu_reader/utils/log/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:langchain_core/chat_models.dart';
+import 'package:langchain_core/tools.dart';
 
 part 'ai_chat.g.dart';
 
@@ -401,16 +403,41 @@ class AiChat extends _$AiChat {
     if (tokenizerRule != null) {
       await AiTokenizerRegistry.instance.warmUp(tokenizerRule);
     }
+    // The runner adds the agent system prompt and tool definitions to the
+    // request separately from [requestMessages]; include them in the baseline.
+    ChatMessage? estimateSystemMessage;
+    List<ToolSpec> estimateTools = const <ToolSpec>[];
+    final estimateUseAgent = detached == null &&
+        (skillRequest?.useAgent ?? homeRequest?.useAgent ?? true);
+    if (estimateUseAgent) {
+      try {
+        final overhead = LangchainAiRegistry(widgetRef).buildPromptOverhead(
+          useAgent: true,
+          allowedToolIds:
+              skillRequest?.allowedToolIds ?? homeRequest?.allowedToolIds,
+        );
+        estimateSystemMessage = overhead.systemMessage;
+        estimateTools = overhead.tools;
+      } catch (error) {
+        AnxLog.warning('AI estimate prompt overhead failed: $error');
+      }
+    }
     final exactInputTokens = usePluginTokenizer
         ? AiTokenizerRegistry.instance.countMessages(
             requestMessages,
             providerId: serviceId,
             model: model,
             forcedRuleId: forcedRuleId,
+            systemMessage: estimateSystemMessage,
+            tools: estimateTools,
           )
         : null;
-    final rawInputTokens =
-        exactInputTokens ?? AiTokenEstimator.estimateMessages(requestMessages);
+    final rawInputTokens = exactInputTokens ??
+        AiTokenEstimator.estimateMessages(
+          requestMessages,
+          systemMessage: estimateSystemMessage,
+          tools: estimateTools,
+        );
     final previousPromptTokens = originalMessages.isEmpty
         ? null
         : AiEstimateCalibrator.instance.lastPromptTokens(
@@ -418,11 +445,15 @@ class AiChat extends _$AiChat {
             protocol: protocolCode,
             model: model,
           );
-    final estimatedInput = AiEstimateCalibrator.instance.estimateInputTokens(
+    // Exact tokenizer counts are already the real prompt size; applying a
+    // ratio learned from heuristic baselines would multiply them again.
+    final estimatedInput =
+        AiEstimateCalibrator.instance.estimateRequestInputTokens(
       providerId: serviceId,
       protocol: protocolCode,
       model: model,
       baseTokens: rawInputTokens,
+      exactTokens: exactInputTokens,
     );
     _liveInputTokens = estimatedInput;
     _liveCachedInputTokens = previousPromptTokens == null
@@ -437,7 +468,8 @@ class AiChat extends _$AiChat {
     AnxLog.info('[AI estimate] input source='
         '${!usePluginTokenizer ? 'builtin(disabled)' : exactInputTokens != null ? forcedRuleId == null ? 'tokenizer(auto)' : 'tokenizer(forced)' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
         'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
-        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens');
+        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens '
+        'system=${estimateSystemMessage != null} tools=${estimateTools.length}');
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -723,6 +755,7 @@ class AiChat extends _$AiChat {
           model: model,
           rawInputTokens: rawInputTokens,
           previousPromptTokens: previousPromptTokens ?? 0,
+          exactInput: exactInputTokens != null,
         );
       }
     } catch (_) {
@@ -1129,6 +1162,7 @@ class AiChat extends _$AiChat {
     required String model,
     required int rawInputTokens,
     required int previousPromptTokens,
+    required bool exactInput,
   }) async {
     try {
       final parsed = parseReasoningContent(content);
@@ -1149,6 +1183,7 @@ class AiChat extends _$AiChat {
         timestamp: usage.timestamp,
         promptEstimated: usage.promptEstimated,
         completionEstimated: usage.completionEstimated,
+        inputFromTokenizer: exactInput,
       ));
     } catch (error) {
       AnxLog.warning('AI estimate calibration update failed: $error');

@@ -187,40 +187,60 @@ class LangchainAiRegistry {
     Set<String>? allowedToolIds,
     required AiUsageTracker usageTracker,
   }) {
-    if (useAgent) {
-      assert(ref != null, 'ref must be provided when useAgent is true');
-    }
-
-    final isReading =
-        useAgent && ref != null && ref!.read(currentReadingProvider).isReading;
-
-    var tools = const <Tool>[];
-    ChatMessage? systemMessage;
-
-    if (useAgent) {
-      final enabledIds = Prefs()
-          .enabledAiToolIds
-          .where(
-            (id) => allowedToolIds == null || allowedToolIds.contains(id),
-          )
-          .toList(growable: false);
-      final toolContext = AiToolContext(ref: ref!);
-      tools = AiToolRegistry.current.buildTools(toolContext, enabledIds);
-      final enabledDefs = AiToolRegistry.current.definitions
-          .where((def) => enabledIds.contains(def.id))
-          .toList(growable: false);
-      systemMessage = _buildAgentSystemMessage(
-        isReading: isReading,
-        enabledTools: enabledDefs,
-      );
-    }
+    final overhead = _buildPromptOverhead(
+      useAgent: useAgent,
+      allowedToolIds: allowedToolIds,
+    );
 
     return LangchainPipeline(
       model: model,
-      tools: tools,
-      systemMessage: systemMessage,
+      tools: overhead.tools,
+      systemMessage: overhead.systemMessage,
       usageTracker: usageTracker,
     );
+  }
+
+  /// System prompt and tool definitions an agent request will actually send.
+  /// Lets token estimates include them without building a chat model.
+  ({ChatMessage? systemMessage, List<ToolSpec> tools}) buildPromptOverhead({
+    required bool useAgent,
+    Set<String>? allowedToolIds,
+  }) {
+    final overhead = _buildPromptOverhead(
+        useAgent: useAgent, allowedToolIds: allowedToolIds);
+    return (
+      systemMessage: overhead.systemMessage,
+      tools: overhead.tools.cast<ToolSpec>().toList(growable: false),
+    );
+  }
+
+  ({ChatMessage? systemMessage, List<Tool> tools}) _buildPromptOverhead({
+    required bool useAgent,
+    Set<String>? allowedToolIds,
+  }) {
+    if (useAgent) {
+      assert(ref != null, 'ref must be provided when useAgent is true');
+    }
+    if (!useAgent) return (systemMessage: null, tools: const <Tool>[]);
+
+    final isReading =
+        ref != null && ref!.read(currentReadingProvider).isReading;
+    final enabledIds = Prefs()
+        .enabledAiToolIds
+        .where(
+          (id) => allowedToolIds == null || allowedToolIds.contains(id),
+        )
+        .toList(growable: false);
+    final toolContext = AiToolContext(ref: ref!);
+    final tools = AiToolRegistry.current.buildTools(toolContext, enabledIds);
+    final enabledDefs = AiToolRegistry.current.definitions
+        .where((def) => enabledIds.contains(def.id))
+        .toList(growable: false);
+    final systemMessage = _buildAgentSystemMessage(
+      isReading: isReading,
+      enabledTools: enabledDefs,
+    );
+    return (systemMessage: systemMessage, tools: tools);
   }
 
   ChatMessage _buildAgentSystemMessage({

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ AiCalibrationSample _sample({
   int timestamp = 1000000,
   bool promptEstimated = false,
   bool completionEstimated = false,
+  bool inputFromTokenizer = false,
 }) =>
     AiCalibrationSample(
       providerId: provider,
@@ -34,6 +36,7 @@ AiCalibrationSample _sample({
       timestamp: timestamp,
       promptEstimated: promptEstimated,
       completionEstimated: completionEstimated,
+      inputFromTokenizer: inputFromTokenizer,
     );
 
 const _provider = 'deepseek';
@@ -158,5 +161,105 @@ void main() {
             model: _model,
             baseTokens: 120),
         140);
+  });
+
+  test('tokenizer counts never train the input ratio', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    await c.learn(_sample(
+      prompt: 3000,
+      baseInput: 1000,
+      inputFromTokenizer: true,
+    ));
+    expect(
+        c.estimateInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000),
+        1000);
+  });
+
+  test('legacy input ratios are dropped when calibration data loads',
+      () async {
+    final directory =
+        Directory.systemTemp.createTempSync('modu-calibration-legacy-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/calibration.json');
+    await file.writeAsString(jsonEncode({
+      'version': 1,
+      'buckets': {
+        'deepseek|openai|deepseek-flash': {
+          'samples': 8,
+          'inputRatio': 3.172,
+          'outputRatio': 0.74,
+          'cacheHitRatio': 0.97,
+          'lastPromptTokens': 9255,
+          'lastCacheAt': 2000000,
+        },
+      },
+    }));
+    final c = AiEstimateCalibrator(fileProvider: () async => file);
+    await c.ensureLoaded();
+    expect(
+        c.estimateInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000),
+        1000);
+    // Other learned ratios and the cache prefix stay valid.
+    expect(
+        c.estimateOutputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 100),
+        lessThan(100));
+    expect(
+        c.lastPromptTokens(
+            providerId: _provider, protocol: _protocol, model: _model),
+        9255);
+  });
+
+  test('complete heuristic baselines learn the input ratio again', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    await c.learn(_sample(prompt: 1200, baseInput: 1000));
+    // One sample is blended by its confidence (1 / 6): 1000 + 200 / 6.
+    expect(
+        c.estimateInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000),
+        1033);
+  });
+
+  test('exact tokenizer input bypasses a learned input ratio', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    for (var i = 0; i < 6; i++) {
+      await c.learn(_sample(prompt: 3900, baseInput: 1000, timestamp: i));
+    }
+    expect(
+        c.estimateInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000),
+        greaterThan(2000));
+    expect(
+        c.estimateRequestInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000,
+            exactTokens: 1000),
+        1000);
+    expect(
+        c.estimateRequestInputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 1000),
+        greaterThan(2000));
   });
 }

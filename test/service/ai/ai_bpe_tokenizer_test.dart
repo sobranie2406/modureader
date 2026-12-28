@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:langchain_core/chat_models.dart';
+import 'package:langchain_core/tools.dart';
 import 'package:modu_reader/service/ai/ai_bpe_tokenizer.dart';
 import 'package:modu_reader/service/ai/ai_tokenizer_registry.dart';
 
@@ -159,5 +161,52 @@ void main() {
         registry.hasLoadedTokenizer(
             providerId: 'deepseek', model: 'deepseek-flash'),
         isTrue);
+  });
+
+  test('message count includes the system prompt and tool definitions',
+      () async {
+    final registry = AiTokenizerRegistry();
+    final tokenizer = AiBpeTokenizer.parseTiktoken(_vocab());
+    final rule = AiTokenizerRule(
+      id: 'p/a',
+      name: 'A',
+      pluginId: 'p',
+      models: ['model'],
+      providerId: 'deepseek',
+      vocabPath: 'unused',
+    );
+    registry.registerPluginTokenizers('p', [rule]);
+    registry.registerTokenizerForTest(rule, tokenizer);
+    final messages = [ChatMessage.humanText('hello')];
+    int? count({ChatMessage? systemMessage, List<ToolSpec>? tools}) =>
+        registry.countMessages(
+          messages,
+          providerId: 'deepseek',
+          model: 'model',
+          systemMessage: systemMessage,
+          tools: tools,
+        );
+    final base = count();
+    expect(base, 3 + 4 + tokenizer.count('hello'));
+    expect(
+        count(systemMessage: ChatMessage.system('hello')),
+        base! + 4 + tokenizer.count('hello'));
+    const tool = ToolSpec(
+      name: 'lookup',
+      description: 'find a book',
+      inputJsonSchema: <String, dynamic>{
+        'type': 'object',
+        'properties': {
+          'query': {'type': 'string'},
+        },
+      },
+    );
+    expect(
+        count(tools: const [tool]),
+        base +
+            8 +
+            tokenizer.count(tool.name) +
+            tokenizer.count(tool.description) +
+            tokenizer.count(jsonEncode(tool.inputJsonSchema)));
   });
 }
