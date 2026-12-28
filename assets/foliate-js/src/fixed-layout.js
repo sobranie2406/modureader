@@ -123,8 +123,11 @@ export class FixedLayout extends HTMLElement {
     }
     #applyPdfTheme(doc, index) {
         if (!this.book?.sections[index]?.loadFrame) return
-        applyPdfTheme(doc, resolvePdfTheme(this.#pdfView.theme, this.#pdfNightMode, this.#pdfReaderColors),
-            () => this.book.documentAnalysis?.page(index))
+        // Comic mode keeps the surrounding paper color but clears any previous bitmap filters.
+        const theme = this.#pdfView.theme
+        const pageTheme = theme?.comicMode === true ? null :
+            resolvePdfTheme(theme, this.#pdfNightMode, this.#pdfReaderColors)
+        applyPdfTheme(doc, pageTheme, () => this.book.documentAnalysis?.page(index))
     }
     get pdfReading() { return this.#pdfEnabled }
     get pdfWheelPans() {

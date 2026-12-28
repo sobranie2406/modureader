@@ -567,6 +567,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
   }
 
   final pdfZoom = ValueNotifier<double>(1);
+  Color? _comicInfoColor;
 
   void _updatePdfZoom(double value) {
     final crossed = (pdfZoom.value > 1) != (value > 1);
@@ -927,6 +928,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       await PdfReadingStateStore(Prefs().prefs)
           .saveView(cssBookKey, view, enabled: pdfPanelReading);
       _updatePdfZoom(view.zoom);
+      final infoColor = comicInfoColor(view.theme);
+      if (mounted && infoColor != _comicInfoColor) {
+        setState(() => _comicInfoColor = infoColor);
+      }
     } catch (_) {
       await apply(previous);
       await readingPageKey.currentState
@@ -2653,6 +2658,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
           final store = PdfReadingStateStore(Prefs().prefs);
           final state = store.read(cssBookKey);
           final view = pdfReadingView;
+          _comicInfoColor = comicInfoColor(view.theme);
           _updatePdfZoom(view.zoom);
           try {
             await readingPageKey.currentState
@@ -3881,7 +3887,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
       return const SizedBox();
     }
 
-    final bodyColor = Color(int.parse('0x$textColor'));
+    final bodyColor = _comicInfoColor ?? Color(int.parse('0x$textColor'));
 
     Widget getWidget(ReadingInfoEnum readingInfoEnum, TextStyle textStyle) {
       final chapterTitleWidget = Text(

@@ -27,7 +27,8 @@ class PdfThemeControls extends StatelessWidget {
       PdfThemePreset.dark: text('深灰', 'Dark gray'),
       PdfThemePreset.black: text('纯黑', 'Black'),
       PdfThemePreset.custom: text('自定义', 'Custom'),
-      PdfThemePreset.reverse: text('反色', 'Invert'),
+      PdfThemePreset.reverse:
+          theme.comicMode ? text('纯黑', 'Black') : text('反色', 'Invert'),
     };
     final modes = {
       PdfInversion.rgb: text('反转颜色', 'Invert colors'),
@@ -83,11 +84,20 @@ class PdfThemeControls extends StatelessWidget {
       children: [
         Text(text('仅对本书原页生效', 'Applies only to original pages in this book'),
             style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 10),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(text('漫画模式', 'Comic mode')),
+          subtitle: Text(text('仅更改页面周围的背景，整页漫画保持原色',
+              'Change only the background around the page. Keep the artwork in its original colors.')),
+          value: theme.comicMode,
+          onChanged: onChanged == null
+              ? null
+              : (value) => onChanged!(theme.copyWith(comicMode: value)),
+        ),
         Wrap(spacing: 8, runSpacing: 4, children: [
           presetChip(PdfThemePreset.auto),
           presetChip(PdfThemePreset.reader),
-          presetChip(PdfThemePreset.reverse),
+          if (!theme.comicMode) presetChip(PdfThemePreset.reverse),
         ]),
         const SizedBox(height: 8),
         PdfThemePalette(theme: theme, onChanged: onChanged, labels: labels),
@@ -102,10 +112,12 @@ class PdfThemeControls extends StatelessWidget {
               child: Wrap(spacing: 8, children: [
                 pickColor(text('纸张颜色', 'Paper color'), theme.customPaper,
                     paper: true),
-                pickColor(text('文字颜色', 'Text color'), theme.customInk,
-                    paper: false),
+                if (!theme.comicMode)
+                  pickColor(text('文字颜色', 'Text color'), theme.customInk,
+                      paper: false),
               ])),
-        if (follow || theme.preset == PdfThemePreset.reverse)
+        if (!theme.comicMode &&
+            (follow || theme.preset == PdfThemePreset.reverse))
           DocumentControlRow(
             label: follow
                 ? text('夜间反色方式', 'Night inversion')
@@ -121,14 +133,14 @@ class PdfThemeControls extends StatelessWidget {
                 ),
             ]),
           ),
-        if (follow)
+        if (!theme.comicMode && follow)
           Text(
               Prefs().eInkMode
                   ? text('墨水屏模式下跟随原色', 'Uses original colors in e-ink mode')
                   : text('在「书籍亮度」中开启夜间模式后生效',
                       'Turn on night mode in Book brightness to apply inversion.'),
               style: Theme.of(context).textTheme.bodySmall),
-        if (theme.preset != PdfThemePreset.original)
+        if (!theme.comicMode && theme.preset != PdfThemePreset.original)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(text('保留彩色插图', 'Preserve color illustrations')),

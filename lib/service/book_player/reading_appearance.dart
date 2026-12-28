@@ -1,7 +1,25 @@
+import 'dart:ui' show Color;
+
+import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/bgimg_type.dart';
 import 'package:modu_reader/models/read_theme.dart';
 import 'package:modu_reader/models/bgimg.dart';
+
+/// Reader-linked backgrounds already have a matching text color.
+Color? comicInfoColor(PdfPageTheme theme) {
+  if (!theme.comicMode ||
+      theme.preset == PdfThemePreset.auto ||
+      theme.preset == PdfThemePreset.reader ||
+      theme.preset == PdfThemePreset.original) {
+    return null;
+  }
+  final paper = Color(0xff000000 | theme.paper);
+  // Use the higher-contrast of black and white for the default page labels.
+  return paper.computeLuminance() > .179
+      ? const Color(0xff000000)
+      : const Color(0xffffffff);
+}
 
 ReadTheme defaultNightReadingTheme(Prefs prefs) => ReadTheme(
     backgroundColor: prefs.trueDarkMode ? 'FF000000' : 'FF1C1C1E',

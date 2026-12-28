@@ -28,6 +28,7 @@ class PdfPageTheme {
     this.inversion = PdfInversion.rgb,
     this.palette,
     this.preserveImages = false,
+    this.comicMode = false,
     this.customPaper = 0xfff8e8,
     this.customInk = 0x342e28,
   });
@@ -36,6 +37,7 @@ class PdfPageTheme {
   final PdfInversion inversion;
   final PdfPalette? palette;
   final bool preserveImages;
+  final bool comicMode;
   final int customPaper, customInk;
 
   int get paper =>
@@ -50,6 +52,7 @@ class PdfPageTheme {
     PdfInversion? inversion,
     PdfPalette? palette,
     bool? preserveImages,
+    bool? comicMode,
     int? customPaper,
     int? customInk,
   }) =>
@@ -59,6 +62,7 @@ class PdfPageTheme {
         palette: palette ??
             (preset == null || preset == this.preset ? this.palette : null),
         preserveImages: preserveImages ?? this.preserveImages,
+        comicMode: comicMode ?? this.comicMode,
         customPaper: customPaper ?? this.customPaper,
         customInk: customInk ?? this.customInk,
       );
@@ -67,6 +71,7 @@ class PdfPageTheme {
         'preset': preset.name,
         'inversion': inversion.name,
         'preserveImages': preserveImages,
+        if (comicMode) 'comicMode': true,
         if (palette case final selected?) ...{
           'paletteId': selected.id,
           'paletteDark': selected.dark,
@@ -104,6 +109,7 @@ class PdfPageTheme {
           (v) => v.name == json['inversion'],
           orElse: () => defaults.inversion),
       preserveImages: json['preserveImages'] == true,
+      comicMode: json['comicMode'] == true,
       customPaper:
           rgb(json[custom ? 'paper' : 'customPaper'], defaults.customPaper),
       customInk: rgb(json[custom ? 'ink' : 'customInk'], defaults.customInk),

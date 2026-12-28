@@ -208,6 +208,18 @@ void main() {
     expect(saved.last.theme.inversion, PdfInversion.luma);
     expect(saved.last.theme.preserveImages, isTrue);
     expect(saved.last.zoom, 2);
+    expect(saved.last.theme.comicMode, isFalse);
+    await tap('漫画模式');
+    expect(saved.last.theme.comicMode, isTrue);
+    expect(find.text('反色'), findsNothing);
+    expect(find.text('保留彩色插图'), findsNothing);
+    await tap('跟随阅读配色');
+    expect(saved.last.theme.preset, PdfThemePreset.reader);
+    expect(saved.last.theme.comicMode, isTrue);
+    await tap('漫画模式');
+    expect(saved.last.theme.comicMode, isFalse);
+    expect(saved.last.theme.preserveImages, isTrue);
+    expect(find.text('保留彩色插图'), findsOneWidget);
     await tap('旋转');
     await tap('恢复适屏');
     expect(saved.last.zoom, 1);

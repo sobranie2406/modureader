@@ -746,6 +746,49 @@ test('PDF night mode inverts only page bitmaps, including new detail tiles, with
     } finally {h.close()}
 });
 
+test('comic mode changes the surround without tinting current or newly loaded pages', async () => {
+    const h = harness();
+    for (const section of h.renderer.book.sections) section.loadFrame = section.load;
+    const setTheme = theme => h.renderer.setPdfView({...h.renderer.pdfView, theme});
+    const assertOriginal = () => {
+        const contents = h.renderer.getContents();
+        assert.ok(contents.length);
+        for (const {doc} of contents) {
+            assert.equal(doc.getElementById('modu-pdf-night-mode'), null);
+            assert.equal(doc.querySelector('filter[id^="modu-pdf-paper"]'), null);
+            const img = doc.querySelector('[data-document-base]');
+            assert.equal(doc.defaultView.getComputedStyle(img).filter, '');
+        }
+    };
+    try {
+        await h.renderer.goTo({index: 0});
+        await h.renderer.setPdfLayout({version: 1, pages: {}}, true);
+        for (const mode of ['single', 'spread', 'scroll']) {
+            await h.renderer.setPdfView({mode});
+            await h.renderer.goTo({index: 0});
+            h.renderer.setPdfNightMode(true);
+            const {doc} = h.renderer.getContents()[0];
+            assert.ok(doc.getElementById('modu-pdf-night-mode'));
+            assert.equal(setTheme({preset: 'auto', comicMode: true}), true);
+            assert.equal(h.renderer.style.backgroundColor, 'rgb(0, 0, 0)');
+            assertOriginal();
+            const theme = {preset: 'reader', comicMode: true, preserveImages: true};
+            setTheme(theme);
+            h.renderer.setPdfNightMode(false, '#dcebd7', '#213b2a');
+            assert.equal(h.renderer.style.backgroundColor, 'rgb(220, 235, 215)');
+            assert.equal(h.renderer.getContents()[0].doc, doc);
+            assertOriginal();
+            await h.renderer.next();
+            assertOriginal();
+            setTheme({...theme, comicMode: false});
+            for (const {doc} of h.renderer.getContents())
+                assert.ok(doc.getElementById('modu-pdf-night-mode'));
+            setTheme(theme);
+            assertOriginal();
+        }
+    } finally { h.close(); }
+});
+
 test('PDF night filter is not applied to ordinary fixed-layout books', async () => {
     const h=harness();
     try {

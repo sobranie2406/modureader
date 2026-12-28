@@ -1,3 +1,4 @@
+import 'package:modu_reader/models/pdf_page_theme.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/bgimg_alignment.dart';
 import 'package:modu_reader/enums/bgimg_theme_mode.dart';
@@ -30,6 +31,25 @@ void main() {
     Prefs().saveReadThemeToPrefs(theme());
     Prefs().bgimg = image;
     Prefs().autoAdjustReadingTheme = true;
+  });
+
+  test(
+      'comic labels contrast with fixed paper and follow normal reader colors otherwise',
+      () {
+    const black = PdfPageTheme(preset: PdfThemePreset.black);
+    expect(comicInfoColor(black), isNull);
+    final comic = black.copyWith(comicMode: true);
+    expect(comicInfoColor(comic), Colors.white);
+    expect(comicInfoColor(comic.copyWith(preset: PdfThemePreset.green)),
+        Colors.black);
+    expect(
+        comicInfoColor(comic.copyWith(preset: PdfThemePreset.reader)), isNull);
+    expect(comicInfoColor(comic.copyWith(preset: PdfThemePreset.original)),
+        isNull);
+    expect(
+        comicInfoColor(comic.copyWith(
+            preset: PdfThemePreset.custom, customPaper: 0x181818)),
+        Colors.white);
   });
 
   test(

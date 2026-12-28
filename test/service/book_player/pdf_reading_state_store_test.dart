@@ -18,6 +18,7 @@ void main() {
         customPaper: 0xecdabc,
         customInk: 0x120401,
         inversion: PdfInversion.luma,
+        comicMode: true,
         preserveImages: true);
     for (final preset in PdfThemePreset.values) {
       final selected = theme.copyWith(
@@ -32,6 +33,8 @@ void main() {
       final view = PdfReadingStateStore(prefs).readView('first');
       expect(view.zoom, 2);
       expect(view.theme.toJson(), selected.toJson());
+      expect(view.theme.comicMode, isTrue);
+      expect(store.readView('second').theme.comicMode, isFalse);
       expect(view.theme.customPaper, theme.customPaper);
       expect(view.theme.customInk, theme.customInk);
       expect(store.readView('second').theme.preset, PdfThemePreset.auto);
