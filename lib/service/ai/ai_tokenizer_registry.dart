@@ -202,7 +202,8 @@ class AiTokenizerRegistry extends ChangeNotifier {
       required String model,
       String? forcedRuleId,
       ChatMessage? systemMessage,
-      List<ToolSpec>? tools}) {
+      List<ToolSpec>? tools,
+      bool includeReasoning = false}) {
     final rule = resolveRule(
         providerId: providerId, model: model, forcedRuleId: forcedRuleId);
     if (rule == null) return null;
@@ -217,7 +218,10 @@ class AiTokenizerRegistry extends ChangeNotifier {
       total += AiTokenEstimator.tokensPerMessage;
       if (message is AIChatMessage) {
         total += tokenizer.count(message.content);
-        total += tokenizer.count(message.reasoningContent);
+        // Requests carrying tools must echo previous reasoning content.
+        if (includeReasoning) {
+          total += tokenizer.count(message.reasoningContent);
+        }
         for (final call in message.toolCalls) {
           total +=
               tokenizer.count(call.name) + tokenizer.count(call.argumentsRaw);

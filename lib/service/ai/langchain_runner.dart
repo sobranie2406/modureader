@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/service/ai/ai_usage_collector.dart';
+import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:langchain/langchain.dart';
 
 class CancelableLangchainRunner {
@@ -290,6 +291,8 @@ class CancelableLangchainRunner {
           if (promptMessages.isEmpty) {
             throw StateError('Agent prompt messages cannot be empty');
           }
+          // Requests carrying tools must echo previous reasoning content.
+          AiReasoningEcho.instance.remember(promptMessages);
 
           final prompt = PromptValue.chat(promptMessages);
           final options = model.defaultOptions.copyWith(tools: toolSpecs);

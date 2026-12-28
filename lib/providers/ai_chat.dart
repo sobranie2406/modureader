@@ -25,6 +25,7 @@ import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/coalesced_stream.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
 import 'package:modu_reader/service/ai/langchain_registry.dart';
+import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:modu_reader/service/ai/reading_skill_execution.dart';
 import 'package:modu_reader/service/ai/reading_request_snapshot.dart';
 import 'package:modu_reader/service/ai/skill_message_label.dart';
@@ -422,29 +423,38 @@ class AiChat extends _$AiChat {
         AnxLog.warning('AI estimate prompt overhead failed: $error');
       }
     }
+    // DeepSeek echoes reasoning content only for requests carrying tools.
+    final includeReasoning =
+        estimateTools.isNotEmpty && usesDeepSeekReasoningEcho(model);
+    final promptMessagesForEstimate = sanitizeMessagesForPrompt(
+      requestMessages,
+      keepReasoning: includeReasoning,
+    );
     final exactInputTokens = usePluginTokenizer
         ? AiTokenizerRegistry.instance.countMessages(
-            requestMessages,
+            promptMessagesForEstimate,
             providerId: serviceId,
             model: model,
             forcedRuleId: forcedRuleId,
             systemMessage: estimateSystemMessage,
             tools: estimateTools,
+            includeReasoning: includeReasoning,
           )
         : null;
     final rawInputTokens = exactInputTokens ??
         AiTokenEstimator.estimateMessages(
-          requestMessages,
+          promptMessagesForEstimate,
           systemMessage: estimateSystemMessage,
           tools: estimateTools,
+          includeReasoning: includeReasoning,
         );
-    final previousPromptTokens = originalMessages.isEmpty
-        ? null
-        : AiEstimateCalibrator.instance.lastPromptTokens(
-            providerId: serviceId,
-            protocol: protocolCode,
-            model: model,
-          );
+    // Prompt caches are shared across requests, so even a new conversation
+    // can reuse the previous request's prefix.
+    final previousPromptTokens = AiEstimateCalibrator.instance.lastPromptTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+    );
     // Exact tokenizer counts are already the real prompt size; applying a
     // ratio learned from heuristic baselines would multiply them again.
     final estimatedInput =

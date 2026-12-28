@@ -45,6 +45,7 @@ abstract final class AiTokenEstimator {
     List<ChatMessage> messages, {
     ChatMessage? systemMessage,
     List<ToolSpec>? tools,
+    bool includeReasoning = false,
   }) {
     var tokens = tokensPerRequest;
     if (systemMessage != null) {
@@ -53,7 +54,8 @@ abstract final class AiTokenEstimator {
     }
     for (final message in messages) {
       tokens += tokensPerMessage;
-      tokens += estimateText(_messageText(message));
+      tokens += estimateText(
+          _messageText(message, includeReasoning: includeReasoning));
     }
     tokens += estimateTools(tools);
     return tokens;
@@ -87,10 +89,12 @@ abstract final class AiTokenEstimator {
     return tokens;
   }
 
-  static String _messageText(ChatMessage message) {
+  static String _messageText(ChatMessage message,
+      {bool includeReasoning = false}) {
     if (message is AIChatMessage) {
-      final buffer = StringBuffer(message.content)
-        ..write(message.reasoningContent);
+      // Reasoning content is echoed only when the request carries tools.
+      final buffer = StringBuffer(message.content);
+      if (includeReasoning) buffer.write(message.reasoningContent);
       for (final call in message.toolCalls) {
         buffer
           ..write(call.name)

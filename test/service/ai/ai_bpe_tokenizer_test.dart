@@ -208,5 +208,30 @@ void main() {
             tokenizer.count(tool.name) +
             tokenizer.count(tool.description) +
             tokenizer.count(jsonEncode(tool.inputJsonSchema)));
+    // Reasoning content is counted only for requests carrying tools.
+    expect(
+        registry.countMessages(
+          [AIChatMessage(content: 'hello', reasoningContent: 'secret')],
+          providerId: 'deepseek',
+          model: 'model',
+        ),
+        registry.countMessages(
+          [const AIChatMessage(content: 'hello')],
+          providerId: 'deepseek',
+          model: 'model',
+        ));
+    expect(
+        registry.countMessages(
+          [AIChatMessage(content: 'hello', reasoningContent: 'secret')],
+          providerId: 'deepseek',
+          model: 'model',
+          includeReasoning: true,
+        ),
+        registry.countMessages(
+              [const AIChatMessage(content: 'hello')],
+              providerId: 'deepseek',
+              model: 'model',
+            )! +
+            tokenizer.count('secret'));
   });
 }

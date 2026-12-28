@@ -14,6 +14,7 @@ import 'package:modu_reader/service/ai/ai_key_rotator.dart';
 import 'package:modu_reader/service/ai/ai_pricing.dart';
 import 'package:modu_reader/service/ai/ai_pricing_registry.dart';
 import 'package:modu_reader/service/ai/ai_provider_usage.dart';
+import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:modu_reader/service/ai/ai_usage_collector.dart';
 import 'package:modu_reader/service/ai/ai_usage_record.dart';
 import 'package:modu_reader/service/ai/ai_usage_store.dart';
@@ -144,7 +145,8 @@ Stream<String> _generateStream({
     }
     throw StateError(message);
   }
-  final sanitizedMessages = _sanitizeMessagesForPrompt(messages);
+  final sanitizedMessages =
+      sanitizeMessagesForPrompt(messages, keepReasoning: useAgent);
 
   LangchainAiConfig config;
 
@@ -503,11 +505,20 @@ Stream<String> _executeStream({
     requestSnapshots.add(usage);
   }
 
+  // DeepSeek echoes reasoning content only for requests that carry tools.
+  // Other providers use their own formats (thinking blocks, thought
+  // signatures) which are not sent through this path.
+  final echoReasoning = useAgent &&
+      pipeline.tools.isNotEmpty &&
+      usesDeepSeekReasoningEcho(callContext.model);
+  final promptMessages = echoReasoning
+      ? sanitizedMessages
+      : sanitizeMessagesForPrompt(sanitizedMessages);
   try {
     if (runner.isCancelled) return;
     late Stream<String> stream;
     if (useAgent && pipeline.tools.isNotEmpty) {
-      final inputMessage = _latestUserMessage(sanitizedMessages);
+      final inputMessage = _latestUserMessage(promptMessages);
       if (inputMessage == null) {
         yield failure('No user input provided');
         return;
@@ -515,8 +526,8 @@ Stream<String> _executeStream({
 
       final tools = pipeline.tools;
 
-      final historyMessages = sanitizedMessages
-          .sublist(0, sanitizedMessages.length - 1)
+      final historyMessages = promptMessages
+          .sublist(0, promptMessages.length - 1)
           .toList(growable: false);
 
       stream = runner.streamAgent(
@@ -533,7 +544,7 @@ Stream<String> _executeStream({
       // guidance as a normal system message and fall back to direct chat.
       final directMessages = <ChatMessage>[
         if (useAgent && pipeline.systemMessage != null) pipeline.systemMessage!,
-        ...sanitizedMessages,
+        ...promptMessages,
       ];
       final prompt = PromptValue.chat(directMessages);
       stream = runner.stream(
@@ -744,9 +755,16 @@ String _mapError(Object error) {
   return '$base${error.toString()}';
 }
 
-List<ChatMessage> _sanitizeMessagesForPrompt(List<ChatMessage> messages) {
+/// Strips historical reasoning content before a prompt is sent. Token
+/// estimates reuse this so they count exactly what the provider receives.
+List<ChatMessage> sanitizeMessagesForPrompt(
+  List<ChatMessage> messages, {
+  bool keepReasoning = false,
+}) {
   return messages.map((message) {
     if (message is AIChatMessage) {
+      // Requests carrying tools must echo previous reasoning content.
+      if (keepReasoning) return message;
       if (message.reasoningContent.isNotEmpty) {
         return AIChatMessage(
           content: message.content,
