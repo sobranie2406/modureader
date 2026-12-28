@@ -65,13 +65,24 @@ void main() {
           response.statusCode =
               mode == 'file-options' && path.endsWith('.db') ? 405 : 200;
         case 'MKCOL':
+          if (mode.startsWith('missing-parent') &&
+              path.contains('/record-log-v1/') &&
+              !directories.contains('/library/modu/record-log-v1')) {
+            response.statusCode = 405;
+            break;
+          }
           response.statusCode = directories.add(path) ? 201 : 405;
           final parts = path.split('/');
           for (var i = 2; i < parts.length; i++) {
             directories.add(parts.take(i).join('/'));
           }
         case 'PUT':
-          if (mode == 'no-put') {
+          if (mode == 'no-put' ||
+              (mode.startsWith('missing-parent') &&
+                  path.contains('/record-log-v1/') &&
+                  (mode == 'missing-parent-denied' ||
+                      !directories.contains(
+                          path.substring(0, path.lastIndexOf('/')))))) {
             response.statusCode = 405;
             break;
           }
@@ -91,6 +102,10 @@ void main() {
             response.statusCode = 412;
           } else {
             files[path] = body;
+            if (mode == 'delayed-journal' && path.endsWith('.db')) {
+              response.statusCode = 405;
+              break;
+            }
             revisions[path] = (revisions[path] ?? 0) + 1;
             response.statusCode = 201;
           }
@@ -101,6 +116,12 @@ void main() {
                 .set('etag', '${mode == 'weak' ? 'W/' : ''}${etag(path)}');
           }
         case 'GET':
+          if (mode == 'delayed-journal' &&
+              path.endsWith('.db') &&
+              calls.where((call) => call == 'GET $path').length == 1) {
+            response.statusCode = 404;
+            break;
+          }
           if (mode == 'all-gets-redirect' ||
               (mode == 'probe-redirect' && path.contains('/.sync-probes/'))) {
             response.statusCode = HttpStatus.found;
@@ -216,9 +237,61 @@ void main() {
     expect(await log.resumePending(), isTrue);
     expect(await log.readPendingFiles(), isEmpty);
     expect(calls.where((c) => c == 'PUT $path'), hasLength(3));
-    expect(calls.where((c) => c == 'GET $path'), hasLength(3));
+    expect(calls.where((c) => c == 'GET $path'), hasLength(4));
     expect(calls.where((c) => c.startsWith('DELETE ')), isEmpty);
   });
+
+  for (final scenario in [
+    'missing-parent',
+    'missing-parent-denied',
+    'delayed-journal'
+  ]) {
+    test('WebDAV pending journal recovery: $scenario', () async {
+      final temp = await Directory.systemTemp.createTemp('modu-recovery-');
+      addTearDown(() => temp.delete(recursive: true));
+      final log = ImmutableSyncLog(client, temp, temp, durableDirectory: temp);
+      final refused = throwsA(isA<DioException>()
+          .having((e) => e.requestOptions.method, 'method', 'PUT')
+          .having((e) => e.response?.statusCode, 'status', 405));
+      mode = 'no-put';
+      await expectLater(log.publish([]), refused);
+      final entry = (await log.readPendingFiles()).entries.single;
+      final bytes = await entry.value.readAsBytes();
+      const root = '/library/modu/record-log-v1';
+      final shard = '$root/${entry.key[0]}';
+      final path = '$shard/${entry.key}';
+      directories.removeAll([root, shard]);
+      calls.clear();
+      mode = scenario;
+      if (scenario == 'missing-parent-denied') {
+        await expectLater(log.resumePending(), refused);
+        expect(await entry.value.readAsBytes(), bytes);
+      } else {
+        expect(await log.resumePending(), isTrue);
+        expect(await log.readPendingFiles(), isEmpty);
+        expect(files[path], bytes);
+      }
+      if (scenario != 'delayed-journal') {
+        expect(
+            calls,
+            containsAllInOrder([
+              'PUT $path',
+              'GET $path',
+              'PROPFIND $shard',
+              'MKCOL $root',
+              'PROPFIND $root',
+              'MKCOL $shard',
+              'PROPFIND $shard',
+              'PUT $path',
+              'GET $path'
+            ]));
+      }
+      expect(calls.where((c) => c == 'PUT $path'),
+          hasLength(scenario == 'delayed-journal' ? 1 : 2));
+      expect(calls.where((c) => c == 'GET $path'), hasLength(2));
+      expect(calls.where((c) => c.startsWith('DELETE ')), isEmpty);
+    });
+  }
 
   test('metadata-only sync without strong ETags matches local books', () async {
     mode = 'none';

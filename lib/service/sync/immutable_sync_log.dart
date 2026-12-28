@@ -311,11 +311,7 @@ class ImmutableSyncLog {
     return digest;
   }
 
-  Future<void> _upload(File source, String digest) async {
-    final folder = '$directory/${digest.substring(0, 1)}';
-    final target = '$folder/$digest.db';
-    beforeWrite?.call();
-    await client.mkdirAll(folder);
+  Future<DioException?> _putBatch(File source, String target) async {
     if (_filterActive) {
       final records = await RowSyncArchive.read(source.path);
       if (!sameSyncRecords(records, await filterPending!(records))) {
@@ -325,7 +321,6 @@ class ImmutableSyncLog {
     // Plain PUT is allowed ONLY for this content-addressed, immutable object,
     // never database8.db. Retrying the same name can only resend the same bytes.
     beforeWrite?.call();
-    DioException? refused;
     try {
       await client.uploadFile(source.path, target);
     } on DioException catch (e) {
@@ -336,16 +331,61 @@ class ImmutableSyncLog {
           e.response?.statusCode != 405) {
         rethrow;
       }
-      refused = e;
+      return e;
     }
+    return null;
+  }
+
+  // Some servers return MKCOL 405 even when a parent is missing. Verify each
+  // directory before trusting mkdirAll, which treats 405 as already present.
+  Future<bool> _repairJournalFolder(String folder, DioException refused) async {
+    final shard = await client.readProps('$folder/');
+    if (shard?.isDir == true) return false;
+    if (shard != null) Error.throwWithStackTrace(refused, refused.stackTrace);
+    for (final path in [SyncPaths.root, directory, folder]) {
+      final dir = '$path/';
+      var props = path == folder ? null : await client.readProps(dir);
+      if (props == null) {
+        beforeWrite?.call();
+        await client.mkdirAll(dir);
+        props = await client.readProps(dir);
+      }
+      if (props?.isDir != true) {
+        Error.throwWithStackTrace(refused, refused.stackTrace);
+      }
+    }
+    return true;
+  }
+
+  Future<void> _upload(File source, String digest) async {
+    final folder = '$directory/${digest.substring(0, 1)}';
+    final target = '$folder/$digest.db';
+    beforeWrite?.call();
+    await client.mkdirAll(folder);
     final verify = File('${staging.path}/verify-log.db');
+    final refused = await _putBatch(source, target);
     try {
       await client.downloadFile(target, verify.path);
     } on DioException catch (e) {
-      if (refused != null && e.response?.statusCode == 404) {
+      if (refused == null || e.response?.statusCode != 404) rethrow;
+      if (directory != SyncPaths.recordLog ||
+          e.requestOptions.method != 'GET') {
         Error.throwWithStackTrace(refused, refused.stackTrace);
       }
-      rethrow;
+      DioException? lastRefusal = refused;
+      if (await _repairJournalFolder(folder, refused)) {
+        // Retry once, rechecking the privacy filter and write guard.
+        lastRefusal = await _putBatch(source, target);
+      } else {
+        // The first upload may still be becoming visible. Only retry the GET.
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+      try {
+        await client.downloadFile(target, verify.path);
+      } on DioException catch (retry) {
+        if (lastRefusal == null || retry.response?.statusCode != 404) rethrow;
+        Error.throwWithStackTrace(lastRefusal, lastRefusal.stackTrace);
+      }
     }
     if (await verify.length() != await source.length() ||
         (await sha256.bind(verify.openRead()).first).toString() != digest) {

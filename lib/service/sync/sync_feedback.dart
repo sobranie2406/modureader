@@ -181,6 +181,9 @@ String syncFailureMessage(Object error, {required bool chinese}) {
           'Account or directory access denied. Check credentials and permissions.'),
       404 => text('远程目录或文件不存在，请检查同步路径。',
           'Remote directory or file not found. Check the sync path.'),
+      405 when error.requestOptions.method == 'PUT' => text(
+          '服务器拒绝上传，请检查同步地址和目录写入权限。本机改动已保留。',
+          'The server refused the upload. Check the sync URL and folder write permissions. Local changes are retained.'),
       408 => text('服务器请求超时，请检查网络后重试。',
           'The server request timed out. Check your connection and retry.'),
       409 || 412 => text('云端数据发生并发变化，请稍后重新同步。',

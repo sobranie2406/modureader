@@ -91,6 +91,16 @@ void main() {
     );
   }
 
+  test('only PUT 405 reports refused uploads without exposing the URL', () {
+    final error = httpError(405);
+    expect(syncFailureMessage(error, chinese: true), isNot(contains('拒绝上传')));
+    error.requestOptions.method = 'PUT';
+    expect(syncFailureMessage(error, chinese: true), contains('目录写入权限'));
+    expect(syncFailureMessage(error, chinese: false),
+        contains('refused the upload'));
+    expect(syncFailureMessage(error, chinese: true), isNot(contains(secret)));
+  });
+
   test('quota response is distinguished from generic access denial', () {
     final error = httpError(403);
     error.response!.data = 'Bandwidth limit exceeded $secret';
