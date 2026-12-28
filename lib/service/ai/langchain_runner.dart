@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/service/ai/ai_usage_collector.dart';
+import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:langchain/langchain.dart';
 
 class CancelableLangchainRunner {
@@ -156,6 +157,7 @@ class CancelableLangchainRunner {
     required String input,
     ChatMessage? systemMessage,
     int maxIterations = 120,
+    bool echoReasoning = false,
     void Function(AiUsageSnapshot usage)? onUsage,
     void Function(AiUsageSnapshot usage)? onRequestUsage,
   }) {
@@ -177,6 +179,7 @@ class CancelableLangchainRunner {
       final requestSnapshot = usage.finishRequest(
         messages: currentPromptMessages,
         tools: currentToolSpecs,
+        includeReasoning: echoReasoning,
         outputText: currentOutputText,
       );
       if (requestSnapshot != null) onRequestUsage?.call(requestSnapshot);
@@ -303,49 +306,54 @@ class CancelableLangchainRunner {
           ChatResult? aggregated;
           final completer = Completer<void>();
           pendingIteration = completer;
-          subscription = model.stream(prompt, options: options).listen(
-            (chunk) {
-              usage.observe(chunk.usage);
-              final normalizedChunk = _normalizeThinkChunk(chunk);
+          StreamSubscription<ChatResult> subscribe() =>
+              model.stream(prompt, options: options).listen(
+                (chunk) {
+                  usage.observe(chunk.usage);
+                  final normalizedChunk = _normalizeThinkChunk(chunk);
 
-              aggregated = aggregated == null
-                  ? normalizedChunk
-                  : aggregated!.concat(normalizedChunk);
-              final output = aggregated!.output;
-              currentOutputText = _outputTextOfAgentMessage(output);
-              final reasoningChunk = normalizedChunk.output.reasoningContent;
+                  aggregated = aggregated == null
+                      ? normalizedChunk
+                      : aggregated!.concat(normalizedChunk);
+                  final output = aggregated!.output;
+                  currentOutputText = _outputTextOfAgentMessage(output);
+                  final reasoningChunk =
+                      normalizedChunk.output.reasoningContent;
 
-              if (reasoningChunk.isNotEmpty) {
-                appendThinkingChunk(reasoningChunk);
-                emit();
-              }
+                  if (reasoningChunk.isNotEmpty) {
+                    appendThinkingChunk(reasoningChunk);
+                    emit();
+                  }
 
-              if (output.toolCalls.isEmpty) {
-                final textChunk = normalizedChunk.output.content;
-                if (textChunk.isNotEmpty) {
-                  appendReplyChunk(textChunk);
-                  emit();
-                }
-              }
-            },
-            onError: (Object error, StackTrace stack) {
-              streamFailed = true;
-              if (!controller.isClosed) {
-                controller.addError(error, stack);
-              }
-              if (!completer.isCompleted) {
-                completer.completeError(error, stack);
-              }
-            },
-            onDone: () {
-              subscription = null;
-              if (!completer.isCompleted) {
-                completer.complete();
-              }
-            },
-            cancelOnError: true,
-          );
+                  if (output.toolCalls.isEmpty) {
+                    final textChunk = normalizedChunk.output.content;
+                    if (textChunk.isNotEmpty) {
+                      appendReplyChunk(textChunk);
+                      emit();
+                    }
+                  }
+                },
+                onError: (Object error, StackTrace stack) {
+                  streamFailed = true;
+                  if (!controller.isClosed) {
+                    controller.addError(error, stack);
+                  }
+                  if (!completer.isCompleted) {
+                    completer.completeError(error, stack);
+                  }
+                },
+                onDone: () {
+                  subscription = null;
+                  if (!completer.isCompleted) {
+                    completer.complete();
+                  }
+                },
+                cancelOnError: true,
+              );
 
+          subscription = echoReasoning
+              ? ReasoningEchoClient.withMessages(promptMessages, subscribe)
+              : subscribe();
           try {
             await completer.future;
           } finally {

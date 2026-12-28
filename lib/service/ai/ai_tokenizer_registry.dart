@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:langchain_core/chat_models.dart';
+import 'package:langchain_core/tools.dart';
 import 'package:modu_reader/service/ai/ai_bpe_tokenizer.dart';
 import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
 import 'package:modu_reader/utils/log/common.dart';
@@ -190,25 +192,36 @@ class AiTokenizerRegistry extends ChangeNotifier {
     return rule != null && _tokenizers[rule.vocabPath] != null;
   }
 
-  /// Tokenizer-based approximation of a chat request. Per-message framing is
-  /// added using the same small overhead as the heuristic estimator; the
-  /// real chat template can differ slightly.
+  /// Tokenizer-based approximation of a chat request. Pass the agent's
+  /// [systemMessage] and [tools] when they are not already part of [messages]
+  /// (the runner adds them separately), so the count matches the real prompt.
+  /// Per-message/tool framing uses the same small overhead as the heuristic
+  /// estimator; the real chat template can differ slightly.
   int? countMessages(List<ChatMessage> messages,
       {required String providerId,
       required String model,
-      String? forcedRuleId}) {
+      String? forcedRuleId,
+      ChatMessage? systemMessage,
+      List<ToolSpec>? tools,
+      bool includeReasoning = false}) {
     final rule = resolveRule(
         providerId: providerId, model: model, forcedRuleId: forcedRuleId);
     if (rule == null) return null;
     final tokenizer = _tokenizers[rule.vocabPath];
     if (tokenizer == null) return null;
-    var total =
-        AiTokenEstimator.tokensPerRequest + AiTokenEstimator.tokensPerTool;
+    var total = AiTokenEstimator.tokensPerRequest;
+    if (systemMessage != null) {
+      total += AiTokenEstimator.tokensPerMessage;
+      total += tokenizer.count(systemMessage.contentAsString);
+    }
     for (final message in messages) {
       total += AiTokenEstimator.tokensPerMessage;
       if (message is AIChatMessage) {
         total += tokenizer.count(message.content);
-        total += tokenizer.count(message.reasoningContent);
+        // Requests carrying tools must echo previous reasoning content.
+        if (includeReasoning) {
+          total += tokenizer.count(message.reasoningContent);
+        }
         for (final call in message.toolCalls) {
           total +=
               tokenizer.count(call.name) + tokenizer.count(call.argumentsRaw);
@@ -217,9 +230,22 @@ class AiTokenizerRegistry extends ChangeNotifier {
         total += tokenizer.count(message.contentAsString);
       }
     }
+    if (tools != null) {
+      for (final tool in tools) {
+        // Count the same JSON shape an OpenAI-compatible request carries.
+        total += tokenizer.count(jsonEncode({
+          'type': 'function',
+          'function': {
+            'name': tool.name,
+            'description': tool.description,
+            'parameters': tool.inputJsonSchema,
+          },
+        }));
+      }
+    }
     if (_countLogged.add('${rule.id}|messages')) {
       AnxLog.info(
-          '[Tokenizer] input count rule=${rule.id} provider=$providerId model=$model messages=${messages.length} tokens=$total');
+          '[Tokenizer] input count rule=${rule.id} provider=$providerId model=$model messages=${messages.length} system=${systemMessage != null} tools=${tools?.length ?? 0} tokens=$total');
     }
     return total;
   }

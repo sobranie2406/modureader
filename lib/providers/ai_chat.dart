@@ -24,6 +24,8 @@ import 'package:modu_reader/service/ai/dictionary_web_search.dart';
 import 'package:modu_reader/service/ai/index.dart';
 import 'package:modu_reader/service/ai/coalesced_stream.dart';
 import 'package:modu_reader/service/ai/langchain_runner.dart';
+import 'package:modu_reader/service/ai/langchain_registry.dart';
+import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:modu_reader/service/ai/reading_skill_execution.dart';
 import 'package:modu_reader/service/ai/reading_request_snapshot.dart';
 import 'package:modu_reader/service/ai/skill_message_label.dart';
@@ -36,6 +38,7 @@ import 'package:modu_reader/utils/log/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:langchain_core/chat_models.dart';
+import 'package:langchain_core/tools.dart';
 
 part 'ai_chat.g.dart';
 
@@ -401,43 +404,83 @@ class AiChat extends _$AiChat {
     if (tokenizerRule != null) {
       await AiTokenizerRegistry.instance.warmUp(tokenizerRule);
     }
+    // The runner adds the agent system prompt and tool definitions to the
+    // request separately from [requestMessages]; include them in the baseline.
+    ChatMessage? estimateSystemMessage;
+    List<ToolSpec> estimateTools = const <ToolSpec>[];
+    final estimateUseAgent = detached == null &&
+        (skillRequest?.useAgent ?? homeRequest?.useAgent ?? true);
+    if (estimateUseAgent) {
+      try {
+        final overhead = LangchainAiRegistry(widgetRef).buildPromptOverhead(
+          useAgent: true,
+          allowedToolIds:
+              skillRequest?.allowedToolIds ?? homeRequest?.allowedToolIds,
+        );
+        estimateSystemMessage = overhead.systemMessage;
+        estimateTools = overhead.tools;
+      } catch (error) {
+        AnxLog.warning('AI estimate prompt overhead failed: $error');
+      }
+    }
+    // DeepSeek echoes reasoning content only for requests carrying tools.
+    final includeReasoning = estimateTools.isNotEmpty &&
+        protocolCode == 'openai' &&
+        usesDeepSeekReasoningEcho(model);
+    final promptMessagesForEstimate = sanitizeMessagesForPrompt(
+      limitConversationHistory(requestMessages,
+          selectedProvider?.contextTurns ?? Prefs().aiContextTurns),
+      keepReasoning: includeReasoning,
+    );
+    final prefixFingerprint = AiTokenEstimator.requestPrefixFingerprint(
+      messages: promptMessagesForEstimate,
+      systemMessage: estimateSystemMessage,
+      tools: estimateTools,
+    );
     final exactInputTokens = usePluginTokenizer
         ? AiTokenizerRegistry.instance.countMessages(
-            requestMessages,
+            promptMessagesForEstimate,
             providerId: serviceId,
             model: model,
             forcedRuleId: forcedRuleId,
+            systemMessage: estimateSystemMessage,
+            tools: estimateTools,
+            includeReasoning: includeReasoning,
           )
         : null;
-    final rawInputTokens =
-        exactInputTokens ?? AiTokenEstimator.estimateMessages(requestMessages);
-    final previousPromptTokens = originalMessages.isEmpty
-        ? null
-        : AiEstimateCalibrator.instance.lastPromptTokens(
-            providerId: serviceId,
-            protocol: protocolCode,
-            model: model,
-          );
-    final estimatedInput = AiEstimateCalibrator.instance.estimateInputTokens(
+    final rawInputTokens = exactInputTokens ??
+        AiTokenEstimator.estimateMessages(
+          promptMessagesForEstimate,
+          systemMessage: estimateSystemMessage,
+          tools: estimateTools,
+          includeReasoning: includeReasoning,
+        );
+    // Exact tokenizer counts are already the real prompt size; applying a
+    // ratio learned from heuristic baselines would multiply them again.
+    final estimatedInput =
+        AiEstimateCalibrator.instance.estimateRequestInputTokens(
       providerId: serviceId,
       protocol: protocolCode,
       model: model,
       baseTokens: rawInputTokens,
+      exactTokens: exactInputTokens,
     );
+    // Estimate the first request only. Tool-loop iteration counts vary too
+    // much to predict from cross-call averages without huge overestimates.
     _liveInputTokens = estimatedInput;
-    _liveCachedInputTokens = previousPromptTokens == null
-        ? 0
-        : AiEstimateCalibrator.instance.cacheHitTokens(
-            providerId: serviceId,
-            protocol: protocolCode,
-            model: model,
-            currentInputTokens: estimatedInput,
-            now: DateTime.fromMillisecondsSinceEpoch(now),
-          );
+    _liveCachedInputTokens = AiEstimateCalibrator.instance.cacheHitTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+      currentInputTokens: estimatedInput,
+      now: DateTime.fromMillisecondsSinceEpoch(now),
+      prefixFingerprint: prefixFingerprint,
+    );
     AnxLog.info('[AI estimate] input source='
         '${!usePluginTokenizer ? 'builtin(disabled)' : exactInputTokens != null ? forcedRuleId == null ? 'tokenizer(auto)' : 'tokenizer(forced)' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
         'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
-        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens');
+        'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens '
+        'system=${estimateSystemMessage != null} tools=${estimateTools.length}');
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -722,7 +765,8 @@ class AiChat extends _$AiChat {
           protocol: protocolCode,
           model: model,
           rawInputTokens: rawInputTokens,
-          previousPromptTokens: previousPromptTokens ?? 0,
+          exactInput: exactInputTokens != null,
+          prefixFingerprint: prefixFingerprint,
         );
       }
     } catch (_) {
@@ -1128,27 +1172,35 @@ class AiChat extends _$AiChat {
     required String protocol,
     required String model,
     required int rawInputTokens,
-    required int previousPromptTokens,
+    required bool exactInput,
+    required String prefixFingerprint,
   }) async {
     try {
       final parsed = parseReasoningContent(content);
+      // Live estimates cover the first prompt. Tool-loop totals include later
+      // requests, while the displayed answer combines all their outputs.
+      final first = usage.requests.firstOrNull;
       await AiEstimateCalibrator.instance.learn(AiCalibrationSample(
         providerId: providerId,
         protocol: protocol,
         model: model,
-        promptTokens: usage.promptTokens,
+        promptTokens: first?.promptTokens ?? usage.promptTokens,
         completionTokens: usage.completionTokens,
         reasoningTokens: usage.reasoningTokens,
-        cacheReadTokens: usage.cacheReadTokens,
+        cacheReadTokens: first?.tokens.cacheReadTokens ?? usage.cacheReadTokens,
         baseInputTokens: rawInputTokens,
         baseReplyTokens: AiTokenEstimator.estimateText(
             _timelineReplyText(parsed.answerTimeline)),
         baseReasoningTokens: AiTokenEstimator.estimateText(
             _timelineReplyText(parsed.reasoningTimeline)),
-        previousPromptTokens: previousPromptTokens,
-        timestamp: usage.timestamp,
-        promptEstimated: usage.promptEstimated,
-        completionEstimated: usage.completionEstimated,
+        previousPromptTokens: 0,
+        timestamp: first?.sentAt ?? usage.timestamp,
+        promptEstimated: first?.promptEstimated ?? usage.promptEstimated,
+        completionEstimated:
+            usage.requestCount > 1 || usage.completionEstimated,
+        inputFromTokenizer: exactInput,
+        prefixFingerprint: prefixFingerprint,
+        requestCount: first == null ? usage.requestCount : 1,
       ));
     } catch (error) {
       AnxLog.warning('AI estimate calibration update failed: $error');

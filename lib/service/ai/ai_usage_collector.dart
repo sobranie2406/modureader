@@ -95,12 +95,13 @@ class AiUsageCollector {
     required List<ChatMessage> messages,
     List<ToolSpec>? tools,
     String outputText = '',
+    bool includeReasoning = false,
   }) {
     if (!_requestOpen) return null;
     _requestOpen = false;
 
-    final estimatedPrompt = AiTokenEstimator.estimateMessages(messages) +
-        AiTokenEstimator.estimateTools(tools);
+    final estimatedPrompt = AiTokenEstimator.estimateMessages(messages,
+        tools: tools, includeReasoning: includeReasoning);
     final estimatedCompletion = AiTokenEstimator.estimateText(outputText);
 
     final reportedPrompt = _currentPrompt;

@@ -38,12 +38,26 @@ abstract final class AiTokenEstimator {
     return cjk + (other / 4).ceil();
   }
 
-  static int estimateMessages(List<ChatMessage> messages) {
+  /// Estimates the chat request. Pass the agent's [systemMessage] and [tools]
+  /// when they are not already part of [messages], so the baseline matches
+  /// what is actually sent to the provider.
+  static int estimateMessages(
+    List<ChatMessage> messages, {
+    ChatMessage? systemMessage,
+    List<ToolSpec>? tools,
+    bool includeReasoning = false,
+  }) {
     var tokens = tokensPerRequest;
+    if (systemMessage != null) {
+      tokens += tokensPerMessage;
+      tokens += estimateText(_messageText(systemMessage));
+    }
     for (final message in messages) {
       tokens += tokensPerMessage;
-      tokens += estimateText(_messageText(message));
+      tokens += estimateText(
+          _messageText(message, includeReasoning: includeReasoning));
     }
+    tokens += estimateTools(tools);
     return tokens;
   }
 
@@ -57,6 +71,45 @@ abstract final class AiTokenEstimator {
       tokens += estimateText(jsonEncode(tool.inputJsonSchema));
     }
     return tokens;
+  }
+
+  /// Stable fingerprint of the prompt prefix that a prompt cache can reuse:
+  /// the system prompt, the tool definitions, and the first message. A
+  /// changed fingerprint means the cached prefix cannot be reused.
+  static String requestPrefixFingerprint({
+    required List<ChatMessage> messages,
+    ChatMessage? systemMessage,
+    List<ToolSpec>? tools,
+  }) {
+    final buffer = StringBuffer();
+    if (systemMessage != null) buffer.write(_messageText(systemMessage));
+    buffer.write('\u0001');
+    for (final tool in tools ?? const <ToolSpec>[]) {
+      buffer
+        ..write(tool.name)
+        ..write('\u0002')
+        ..write(tool.description)
+        ..write('\u0002')
+        ..write(jsonEncode(tool.inputJsonSchema))
+        ..write('\u0003');
+    }
+    buffer.write('\u0001');
+    // System context can precede the actual conversation in a reading chat.
+    for (final message in messages) {
+      buffer.write(
+          jsonEncode([message is SystemChatMessage, _messageText(message)]));
+      if (message is! SystemChatMessage) break;
+    }
+    return _fnv1a32(buffer.toString());
+  }
+
+  static String _fnv1a32(String text) {
+    var hash = 0x811c9dc5;
+    for (final code in text.codeUnits) {
+      hash ^= code;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
   }
 
   /// Estimates a model response from its visible text, reasoning text, and any
@@ -75,10 +128,12 @@ abstract final class AiTokenEstimator {
     return tokens;
   }
 
-  static String _messageText(ChatMessage message) {
+  static String _messageText(ChatMessage message,
+      {bool includeReasoning = false}) {
     if (message is AIChatMessage) {
-      final buffer = StringBuffer(message.content)
-        ..write(message.reasoningContent);
+      // Reasoning content is echoed only when the request carries tools.
+      final buffer = StringBuffer(message.content);
+      if (includeReasoning) buffer.write(message.reasoningContent);
       for (final call in message.toolCalls) {
         buffer
           ..write(call.name)
