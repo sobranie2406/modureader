@@ -850,6 +850,57 @@ test('a native page turn keeps only the last direction, including reversal', asy
     } finally { h.close() }
 })
 
+test('a swipe reversing an in-flight turn finishes before the old document is replaced', async () => {
+    const h = harness()
+    for (const section of h.renderer.book.sections) section.loadFrame = async () => html
+    try {
+        await h.renderer.setPdfLayout({version:1, pages:{}}, true)
+        await h.renderer.goTo({index:0})
+        const doc = h.renderer.getContents()[0].doc
+        const touch = (type, x) => {
+            const event = new doc.defaultView.Event(type, {bubbles:true, cancelable:true})
+            Object.defineProperty(event, 'touches', {value:x ? [{screenX:x, screenY:120}] : []})
+            doc.dispatchEvent(event)
+        }
+        const first = h.renderer.next()
+        touch('touchstart', 80)
+        await new Promise(resolve => setTimeout(resolve, 50))
+        assert.equal(h.renderer.index, 0)
+        touch('touchmove', 230)
+        touch('touchend')
+        await first
+        for (let i=0; i<100 && h.renderer.isNavigating; i++)
+            await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(h.renderer.index, 0)
+        assert.equal(h.renderer.isNavigating, false)
+    } finally { h.close() }
+})
+
+test('a slow scan frame keeps priority over idle detail before any raster exists', async () => {
+    const h = harness(), renders = []
+    const oldDpr = globalThis.devicePixelRatio
+    globalThis.devicePixelRatio = 3
+    let finish
+    const gate = new Promise(resolve => { finish = resolve })
+    for (const [i, section] of h.renderer.book.sections.entries()) {
+        section.scan = true
+        section.loadFrame = async () => { if (i === 1) await gate; return html }
+    }
+    h.source.render = async request => {
+        renders.push(request.page)
+        return {blob:new Blob(['png']), width:request.width, height:request.height}
+    }
+    try {
+        await h.renderer.setPdfLayout({version:1,pages:{}},true)
+        await h.renderer.goTo({index:0})
+        await new Promise(resolve => setTimeout(resolve, 850))
+        assert.deepEqual(renders, [0])
+        finish()
+        await new Promise(resolve => setTimeout(resolve, 80))
+        assert.deepEqual(renders, [0,1,0])
+    } finally { finish(); globalThis.devicePixelRatio=oldDpr; h.close() }
+})
+
 test('turning to an in-flight scan uses the same bitmap and sharpens after settling', async()=>{
     const h=harness(), requests=[]
     let ready, finish, cancelled=0, firstPageRenders=0
@@ -881,7 +932,7 @@ test('turning to an in-flight scan uses the same bitmap and sharpens after settl
         assert.equal(h.renderer.index,1)
         assert.equal(requests.length,1)
         assert.equal(requests[0].width,1200)
-        await new Promise(resolve=>setTimeout(resolve,550))
+        await new Promise(resolve=>setTimeout(resolve,950))
         assert.equal(requests.length,2)
     } finally {finish();globalThis.devicePixelRatio=oldDpr;h.close()}
 })

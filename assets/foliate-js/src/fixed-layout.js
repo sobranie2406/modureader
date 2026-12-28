@@ -76,6 +76,7 @@ export class FixedLayout extends HTMLElement {
     #pdfCompanion
     #pdfBusy = false
     #pdfQueuedTurn = null
+    #pdfSwipeEnd
     #pdfRetry
     #pdfView = normalizePdfView()
     #pdfModeChanging = false
@@ -97,7 +98,8 @@ export class FixedLayout extends HTMLElement {
     #pdfDetailTimer
     #pdfPrefetchTimer
     #pdfPrefetchGeneration = 0
-    #pdfPrefetchBusy = false
+    #pdfPrefetchTask
+    #pdfDetailRender
     #pdfPendingRaster
     #pdfBudget = new PdfRenderBudget()
     #pdfScroll
@@ -271,19 +273,23 @@ export class FixedLayout extends HTMLElement {
     #cancelPdfDetail(page, panel) {
         clearTimeout(this.#pdfDetailTimer)
         this.#pdfDetailGeneration++
+        if (this.#pdfDetailRender) {
+            this.book.readingRegionRenderer.cancel()
+            this.#pdfDetailRender = null
+        }
         this.#cancelPdfPrefetch(page, panel)
     }
     #cancelPdfPrefetch(page, panel) {
         clearTimeout(this.#pdfPrefetchTimer)
         this.#pdfPrefetchGeneration++
-        if (this.#pdfPrefetchBusy) {
+        if (this.#pdfPrefetchTask) {
             const pending = this.#pdfPendingRaster
             if (!pending || pending.page !== page || pending.panel !== panel) {
                 this.book?.readingRegionRenderer?.cancel()
                 this.book?.cropRegionRenderer?.cancel()
             }
             this.#pdfPendingRaster = null
-            this.#pdfPrefetchBusy = false
+            this.#pdfPrefetchTask = null
         }
     }
     #schedulePdfPrefetch(early = false) {
@@ -296,9 +302,7 @@ export class FixedLayout extends HTMLElement {
             this.#pdfView.mode === 'spread') return
         const active = () => !this.#destroyed && !this.#pdfBusy && this.#pdfEnabled &&
             generation === this.#pdfPrefetchGeneration
-        this.#pdfPrefetchTimer = setTimeout(async () => {
-            if (!active() || !this.readerActive) return
-            this.#pdfPrefetchBusy = true
+        const prepare = async () => {
             try {
                 const ahead = early || this.book.compactPdf ? 1 : this.#pdfBudget.ahead
                 for (let n = 0; n < ahead && target && active() && this.readerActive; n++) {
@@ -322,7 +326,10 @@ export class FixedLayout extends HTMLElement {
                     target = adjacentPanel(this.#pdfLayout, this.book.sections.length, page, panel, direction, this.book)
                 }
             } catch (_) { /* Optional: a failed prefetch must never change the visible page. */ }
-            finally { if (generation === this.#pdfPrefetchGeneration) this.#pdfPrefetchBusy = false }
+            finally { if (generation === this.#pdfPrefetchGeneration) this.#pdfPrefetchTask = null }
+        }
+        this.#pdfPrefetchTimer = setTimeout(() => {
+            if (active() && this.readerActive) this.#pdfPrefetchTask = prepare()
         }, early ? 30 : this.#pdfBudget.delay)
     }
     #schedulePdfDetail(record = false) {
@@ -337,7 +344,7 @@ export class FixedLayout extends HTMLElement {
         this.#pdfDetailTimer = setTimeout(() => {
             if (this.#pdfViewportDirty) this.#reportLocation('viewport')
             void this.#refreshPdfDetail(early)
-        }, early ? 350 : 100)
+        }, early ? 700 : 100)
     }
     async #refreshPdfDetail(early) {
         if (this.#pdfBusy || !this.#pdfEnabled) return
@@ -345,9 +352,10 @@ export class FixedLayout extends HTMLElement {
         const active = () => !this.#destroyed && this.#pdfEnabled && generation === this.#pdfDetailGeneration
         // Base and detail share a serial renderer. Don't cancel the next page
         // just to sharpen this one, or let a stalled warm-up block detail forever.
-        if (early && this.#pdfPrefetchBusy) {
-            const pending = this.#pdfPendingRaster
-            if (pending) await waitForPdf(pending.promise, this.#pdfBudget.scanWaitMs).catch(() => {})
+        if (early && this.#pdfPrefetchTask) {
+            // Include loadFrame and crop detection: both can still be running
+            // before the raster promise exists on large image-only pages.
+            await waitForPdf(this.#pdfPrefetchTask, this.#pdfBudget.scanWaitMs).catch(() => {})
             if (!active()) return
             this.#cancelPdfPrefetch()
         }
@@ -370,11 +378,15 @@ export class FixedLayout extends HTMLElement {
             const region = plan.sourceRegion, dpr = devicePixelRatio || 1
             // Render in source orientation, then rotate both raster and text
             // with the iframe matrix. Never allocate a zoomed whole-page canvas.
-            const result = await this.book.readingRegionRenderer.render({ page: frame.index, region,
+            const render = this.book.readingRegionRenderer.render({ page: frame.index, region,
                 enhancement: this.#pdfView.enhancement,
                 hideWatermarks: this.#pdfView.display?.hideWatermarks,
                 width: region.width * frame.width * plan.scale * dpr,
                 height: region.height * frame.height * plan.scale * dpr })
+            this.#pdfDetailRender = render
+            let result
+            try { result = await render }
+            finally { if (this.#pdfDetailRender === render) this.#pdfDetailRender = null }
             if (!active()) return
             url = URL.createObjectURL(result.blob)
             const img = frame.iframe.contentDocument.createElement('img')
@@ -573,7 +585,15 @@ export class FixedLayout extends HTMLElement {
             // The raster renderer cancels the previous request when a new one starts.
             const frame = await load(page, panel, anchor, center)
             const companion = paired ? await load(otherPage, 0, null, companionCenter) : null
+            // A touch belongs to its starting iframe. Keep it alive through
+            // touchend so a quick reversal reaches the renderer's turn queue.
             checkActive()
+            const swipe = this.#pdfSwipeEnd
+            this.#pdfSwipeEnd = null
+            if (reason === 'page' && swipe) {
+                await waitForPdf(swipe, 350).catch(() => {})
+                checkActive()
+            }
             this.#pdfScroll?.destroy()
             this.#pdfScroll = null
             this.#releasePdfUrls()
@@ -605,7 +625,8 @@ export class FixedLayout extends HTMLElement {
                 attachDocumentGestures(doc,
                     () => ({...this.#pdfView, display: {...this.#pdfView.display, swipeMenu: false}}),
                     direction => direction > 0 ? this.next() : this.prev(),
-                    () => this.dispatchEvent(new CustomEvent('document-menu')))
+                    () => this.dispatchEvent(new CustomEvent('document-menu')),
+                    end => { this.#pdfSwipeEnd = end })
                 this.dispatchEvent(new CustomEvent('load', { detail: { doc, index: item.index } }))
             }
             committed = true

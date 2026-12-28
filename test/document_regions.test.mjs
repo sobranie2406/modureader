@@ -213,3 +213,20 @@ test('identical in-flight region requests share rasterization without cancel/res
  assert.ok(results.every(x=>x.status==='fulfilled'));
  assert.equal(results[0].value,results[1].value);source.clear();
 });
+
+test('Android scan limits follow the virtual page, not the zoomed crop size', async t => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {value:{userAgent:'Android'}, configurable:true});
+    t.after(() => {
+        if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+        else delete globalThis.navigator;
+    });
+    const limits = [];
+    const {source} = harness(mockPage({render: ({scanLimit}) => {
+        limits.push(scanLimit);
+        return {promise:Promise.resolve(), cancel() {}};
+    }}));
+    for (const size of [1, .5, .1])
+        await source.render({page:0, width:1200, height:1600, region:{x:0,y:0,width:size,height:size}});
+    assert.deepEqual(limits, [2048,4096,0]);
+});

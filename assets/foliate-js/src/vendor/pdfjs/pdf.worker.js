@@ -566,6 +566,7 @@ class WorkerMessageHandler {
           sink,
           task,
           intent: data.intent,
+          scanLimit: data.scanLimit,
           cacheKey: data.cacheKey,
           annotationStorage: data.annotationStorage
         }).then(function (operatorListInfo) {
@@ -3237,6 +3238,7 @@ class Page {
     sink,
     task,
     intent,
+    scanLimit,
     cacheKey,
     annotationStorage = null
   }) {
@@ -3252,7 +3254,7 @@ class Page {
       standardFontDataCache: this.standardFontDataCache,
       globalImageCache: this.globalImageCache,
       systemFontCache: this.systemFontCache,
-      options: this.evaluatorOptions
+      options: scanLimit ? { ...this.evaluatorOptions, scanLimit } : this.evaluatorOptions
     });
     const newAnnotationsByPage = !this.xfaFactory ? (0, _core_utils.getNewAnnotationsMap)(annotationStorage) : null;
     let deletedAnnotations = null;
@@ -9281,7 +9283,11 @@ class PartialEvaluator {
       pdfFunctionFactory: this._pdfFunctionFactory,
       localColorSpaceCache
     }).then(async imageObj => {
-      imgData = await imageObj.createImageData(false, this.options.isOffscreenCanvasSupported);
+      const scanLimit = !cacheGlobally && !this.parsingType3Font && this.options.scanLimit;
+      imgData = scanLimit && this.options.isOffscreenCanvasSupported && await imageObj.createScanBitmap(scanLimit);
+      if (!imgData) {
+        imgData = await imageObj.createImageData(false, this.options.isOffscreenCanvasSupported);
+      }
       if (cacheKey && imageRef && cacheGlobally) {
         const length = imgData.bitmap ? imgData.width * imgData.height * 4 : imgData.data.length;
         this.globalImageCache.addByteSize(imageRef, length);
@@ -41057,6 +41063,45 @@ class PDFImage {
       buffer[i] = (buffer[i] - matteR) * k + matteR;
       buffer[i + 1] = (buffer[i + 1] - matteG) * k + matteG;
       buffer[i + 2] = (buffer[i + 2] - matteB) * k + matteB;
+    }
+  }
+  // Modu: an uncompressed 48 MP scan would need several full-size JS buffers.
+  // Only bypass PDF colour/alpha processing for plain, opaque DeviceRGB JPEGs.
+  async createScanBitmap(limit) {
+    const { image, width, height, smask } = this;
+    if (!(image instanceof _jpeg_stream.JpegStream) || typeof createImageBitmap !== "function" ||
+        this.colorSpace.name !== "DeviceRGB" || this.bpc !== 8 || this.needsDecode ||
+        this.mask || this.matte || image.params?.has?.("ColorTransform") ||
+        width * height < 12000000 || Math.max(width, height) <= limit) {
+      return null;
+    }
+    // A native decoder may honour EXIF rotation which PDF page geometry ignores.
+    const bytes = image.bytes;
+    for (let i = 2; bytes[i] === 0xff && (bytes[i + 1] & 0xf0) === 0xe0;) {
+      if (bytes[i + 1] === 0xe1) return null;
+      i += 2 + ((bytes[i + 2] << 8) | bytes[i + 3]);
+    }
+    if (smask) {
+      if (smask.width !== width || smask.height !== height || smask.bpc !== 8 ||
+          smask.colorSpace.name !== "DeviceGray" || smask.needsDecode || smask.matte) {
+        return null;
+      }
+      const alpha = smask.getImageBytes(width * height, { internal: true });
+      if (alpha.length !== width * height) return null;
+      for (let i = 0; i < alpha.length; i++) {
+        if (alpha[i] !== 255) return null;
+      }
+    }
+    const scale = limit / Math.max(width, height);
+    const resizeWidth = Math.max(1, Math.round(width * scale));
+    const resizeHeight = Math.max(1, Math.round(height * scale));
+    try {
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }), {
+        resizeWidth, resizeHeight, resizeQuality: "medium", colorSpaceConversion: "none"
+      });
+      return { data: null, width: bitmap.width, height: bitmap.height, bitmap, interpolate: this.interpolate };
+    } catch {
+      return null; // Older WebViews and unusual JPEG streams use PDF.js.
     }
   }
   async createImageData(forceRGBA = false, isOffscreenCanvasSupported = false) {

@@ -144,7 +144,10 @@ export const createPdfRegionRenderer = (pdf, {
                     optionalContentConfigPromise = Promise.resolve(config)
                     check(controller.signal)
                 }
-                task = page.render({ canvasContext, viewport: plan.viewport, optionalContentConfigPromise,
+                // Use the full virtual page size so zoomed crops retain their source detail.
+                const side = Math.max(plan.viewport.width, plan.viewport.height)
+                const scanLimit = androidWebView() && side <= 4096 ? (side <= 2048 ? 2048 : 4096) : 0
+                task = page.render({ canvasContext, viewport: plan.viewport, optionalContentConfigPromise, scanLimit,
                     transform: plan.transform, intent: 'print', background: 'rgb(255,255,255)' })
                 await Promise.race([task.promise, cancelled])
                 check(controller.signal)

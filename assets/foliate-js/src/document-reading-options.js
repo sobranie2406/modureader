@@ -14,14 +14,21 @@ export const reverseSinglePage = view => view?.mode === 'single' && view.display
 
 // One lifecycle per rendered document. Capture short single-finger gestures;
 // leave long presses, handles, interactive controls and two-finger pan alone.
-export function attachDocumentGestures(doc, getView, turn, menu) {
-    let start, claimed = false, suppress = 0
+export function attachDocumentGestures(doc, getView, turn, menu, trackSwipe) {
+    let start, claimed = false, suppress = 0, finish
+    const release = () => {
+        finish?.()
+        finish = null
+    }
     const consume = e => {e.preventDefault();e.stopImmediatePropagation()}
     doc.addEventListener('touchstart', e => {
+        release()
         start = null; claimed = false
         const view = getView()
         if (view.mode === 'scroll' || e.touches.length !== 1 || doc.getSelection()?.type === 'Range' ||
             e.target.closest?.('a,button,input,textarea,select')) return
+        if (trackSwipe && view.mode === 'single' && view.zoom === 1)
+            trackSwipe(new Promise(resolve => { finish = resolve }))
         start = {x:e.touches[0].screenX,y:e.touches[0].screenY,at:Date.now()}
     }, {capture:true,passive:true})
     doc.addEventListener('touchmove', e => {
@@ -34,6 +41,7 @@ export function attachDocumentGestures(doc, getView, turn, menu) {
         }
     }, {capture:true,passive:false})
     doc.addEventListener('touchend', e => {
+        release()
         if (!start || !claimed) return
         consume(e);suppress=Date.now()+450
         const view=getView(),o=normalizeDocumentDisplay(view.display),{dx=0,dy=0}=start
@@ -44,6 +52,6 @@ export function attachDocumentGestures(doc, getView, turn, menu) {
         else if (['horizontal','reverse'].includes(o.swipe) && Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy))
             turn((dx<0?1:-1)*(reverseSinglePage(view)?-1:1))
     }, {capture:true,passive:false})
-    doc.addEventListener('touchcancel',()=>{start=null;claimed=false})
+    doc.addEventListener('touchcancel',()=>{release();start=null;claimed=false})
     doc.addEventListener('click',e=>{if(Date.now()<suppress)consume(e)},true)
 }

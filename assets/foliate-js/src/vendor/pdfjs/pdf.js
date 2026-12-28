@@ -1375,10 +1375,16 @@ class PDFPageProxy {
     optionalContentConfigPromise = null,
     annotationCanvasMap = null,
     pageColors = null,
-    printAnnotationStorage = null
+    printAnnotationStorage = null,
+    scanLimit = 0
   }) {
     this._stats?.time("Overall");
     const intentArgs = this._transport.getRenderingIntent(intent, annotationMode, printAnnotationStorage);
+    // Modu: never reuse a screen-sized scan for a higher zoom or export.
+    if (scanLimit === 2048 || scanLimit === 4096) {
+      intentArgs.scanLimit = scanLimit;
+      intentArgs.cacheKey += "_scan" + scanLimit;
+    }
     this.#pendingCleanup = false;
     this.#abortDelayedCleanup();
     if (!optionalContentConfigPromise) {
@@ -1625,6 +1631,7 @@ class PDFPageProxy {
     }
   }
   _pumpOperatorList({
+    scanLimit,
     renderingIntent,
     cacheKey,
     annotationStorageSerializable
@@ -1636,6 +1643,7 @@ class PDFPageProxy {
     const readableStream = this._transport.messageHandler.sendWithStream("GetOperatorList", {
       pageIndex: this._pageIndex,
       intent: renderingIntent,
+      scanLimit,
       cacheKey,
       annotationStorage: map
     }, transfers);
