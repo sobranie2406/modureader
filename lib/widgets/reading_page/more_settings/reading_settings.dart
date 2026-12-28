@@ -259,11 +259,8 @@ class _ReadingMoreSettingsState extends State<ReadingMoreSettings> {
                       selected: {_stylePrefs.writingMode},
                       onSelectionChanged: (value) {
                         setState(() {
-                          final newBookStyle =
-                              _stylePrefs.bookStyle.copyWith(maxColumnCount: 1);
-                          _stylePrefs.saveBookStyleToPrefs(newBookStyle);
                           _stylePrefs.writingMode = value.first;
-                          epubPlayerKey.currentState?.changeStyle(newBookStyle);
+                          epubPlayerKey.currentState?.changeStyle(null);
                         });
                       },
                     ),

@@ -303,9 +303,7 @@ namespace flutter_inappwebview_plugin
       if (size && view) {
         const auto [width, height, scale_factor] = size.value();
 
-        view->setSurfaceSize(static_cast<size_t>(width),
-          static_cast<size_t>(height),
-          static_cast<float>(scale_factor));
+        view->setSurfaceSize(width, height, static_cast<float>(scale_factor));
 
         texture_bridge_->Start();
         return result->Success();

@@ -128,6 +128,7 @@ void main() {
           .timeout(const Duration(minutes: 2));
       expect(pdfChapters.values.join('\n'), contains('MODU_PDF_SENTINEL'));
       debugPrint('WINDOWS PDF EXTRACTION PASS');
+      await _verifyReaderViewport(tester, webViewEnvironment!);
     } finally {
       await AnxHeadlessWebView.disposeAll()
           .timeout(const Duration(seconds: 20));
@@ -169,5 +170,50 @@ Future<void> _verifyLateBridgeReply(WebViewEnvironment environment) async {
   } finally {
     await view.dispose();
     if (!reply.isCompleted) reply.complete('reader result');
+  }
+}
+
+Future<void> _verifyReaderViewport(
+    WidgetTester tester, WebViewEnvironment environment) async {
+  final ready = Completer<InAppWebViewController>();
+  final webView = InAppWebView(
+    webViewEnvironment: environment,
+    initialSettings: InAppWebViewSettings(supportZoom: false),
+    initialData: InAppWebViewInitialData(data: '<!doctype html><p>Reader</p>'),
+    onLoadStop: (controller, _) {
+      if (!ready.isCompleted) ready.complete(controller);
+    },
+  );
+  try {
+    // Keep the WebView's logical size independent of the CI desktop resolution.
+    for (final (width, scale) in [(1920, 1), (1920, 2), (720, 2), (960, 1)]) {
+      tester.view.devicePixelRatio = scale.toDouble();
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: width.toDouble(),
+          maxWidth: width.toDouble(),
+          minHeight: 1080,
+          maxHeight: 1080,
+          child: webView,
+        ),
+      ));
+      final controller =
+          await ready.future.timeout(const Duration(seconds: 30));
+      final expected = '${width}x1080@$scale';
+      Object? actual;
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        actual = await controller.evaluateJavascript(
+            source: "innerWidth + 'x' + innerHeight + '@' + devicePixelRatio");
+        if (actual == expected) break;
+      }
+      expect(actual, expected);
+      debugPrint('WINDOWS WEBVIEW VIEWPORT PASS $actual');
+    }
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.resetDevicePixelRatio();
   }
 }

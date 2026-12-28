@@ -139,3 +139,17 @@ test('legacy container-query fallback follows rotation and vertical writing', ()
   reader.layout({vertical:true,rtl:true});
   assert.equal(value(),'var(--_max-column-count-portrait)');
 });
+
+test('4K paginated reader recomputes automatic columns on resize and respects explicit columns', () => {
+  const reader = new Harness(3840, 2160);
+  reader.attrs.flow = 'paginated';
+  for (const count of [0, 1, 2]) {
+    reader.attrs['max-column-count'] = String(count);
+    for (const width of [3840, 2560, 1920, 1536, 1280, 720, 719.5, 721, 1920]) {
+      reader.width = width;
+      const layout = reader.layout({vertical: false, rtl: false});
+      assert.equal(layout.divisor, count || (width > 720 ? 2 : 1));
+      assert.equal(reader.heads.length, layout.divisor);
+    }
+  }
+});

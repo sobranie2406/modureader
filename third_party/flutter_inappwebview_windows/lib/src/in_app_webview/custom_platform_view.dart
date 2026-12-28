@@ -298,7 +298,7 @@ class CustomPlatformView extends StatefulWidget {
 }
 
 class _CustomPlatformViewState extends State<CustomPlatformView>
-    with PlatformUtilListener {
+    with PlatformUtilListener, WidgetsBindingObserver {
   final GlobalKey _key = GlobalKey();
   final _downButtons = <int, PointerButton>{};
 
@@ -319,6 +319,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
   void initState() {
     super.initState();
 
+    WidgetsBinding.instance.addObserver(this);
     _platformUtil.addListener(this);
 
     _controller.initialize(
@@ -335,17 +336,12 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
           AppLifecycleState.resumed,
           AppLifecycleState.hidden,
         ].contains(state)) {
-          _reportSurfaceSize();
-          _reportWidgetPosition();
+          _reportGeometry();
         }
       },
     );
 
-    // Report initial surface size and widget position
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _reportSurfaceSize();
-      _reportWidgetPosition();
-    });
+    _scheduleGeometry();
 
     _cursorSubscription = _controller._cursor.listen((cursor) {
       setState(() {
@@ -356,8 +352,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
 
   @override
   void onWindowMove() {
-    _reportSurfaceSize();
-    _reportWidgetPosition();
+    _reportGeometry();
   }
 
   @override
@@ -375,8 +370,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
   Widget _buildInner() {
     return NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (notification) {
-        _reportSurfaceSize();
-        _reportWidgetPosition();
+        _scheduleGeometry();
         return true;
       },
       child: SizeChangedLayoutNotifier(
@@ -392,8 +386,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
                   _controller._setCursorPos(ev.localPosition);
                 },
                 onPointerDown: (ev) {
-                  _reportSurfaceSize();
-                  _reportWidgetPosition();
+                  _reportGeometry();
 
                   if (!_focusNode.hasFocus) {
                     _focusNode.requestFocus();
@@ -504,42 +497,39 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
     );
   }
 
-  void _reportSurfaceSize() async {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null) {
-      await _controller.ready;
-      if (!mounted) return;
-      unawaited(
-        _controller._setSize(
-          box.size,
-          widget.scaleFactor ?? View.of(context).devicePixelRatio,
-        ),
-      );
-    }
+  bool _geometryScheduled = false;
+
+  // A DPI change can leave the logical layout size unchanged.
+  @override
+  void didChangeMetrics() => _scheduleGeometry();
+
+  void _scheduleGeometry() {
+    if (_geometryScheduled) return;
+    _geometryScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _geometryScheduled = false;
+      if (mounted) _reportGeometry();
+    });
   }
 
-  void _reportWidgetPosition() async {
+  void _reportGeometry() async {
+    await _controller.ready;
+    if (!mounted) return;
     final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null) {
-      await _controller.ready;
-      if (!mounted) return;
-      final position = box.localToGlobal(Offset.zero);
-      unawaited(
-        _controller._setPosition(
-          position,
-          widget.scaleFactor ?? View.of(context).devicePixelRatio,
-        ),
-      );
-    }
+    if (box == null || !box.attached || !box.hasSize || box.size.isEmpty) return;
+    final scale = widget.scaleFactor ?? View.of(context).devicePixelRatio;
+    unawaited(_controller._setSize(box.size, scale));
+    unawaited(_controller._setPosition(box.localToGlobal(Offset.zero), scale));
   }
 
   @override
   void dispose() {
-    super.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _platformUtil.removeListener(this);
     _cursorSubscription?.cancel();
     _controller.dispose();
     _focusNode.dispose();
     _listener.dispose();
+    super.dispose();
   }
 }

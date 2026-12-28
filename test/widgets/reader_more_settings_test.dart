@@ -70,6 +70,34 @@ void main() {
     }
   }
 
+  testWidgets('writing direction preserves automatic and explicit columns',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: const Scaffold(
+          body: SingleChildScrollView(child: ReadingMoreSettings())),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> select(String label) async {
+      final segment = find.text(label);
+      await tester.ensureVisible(segment);
+      await tester.tap(segment);
+      await tester.pumpAndSettle();
+    }
+
+    for (final count in [0, 2, 1]) {
+      if (count != 0) await select(count == 2 ? '双列' : '单列');
+      expect(Prefs().bookStyle.maxColumnCount, count);
+      await select('竖排');
+      expect(Prefs().bookStyle.maxColumnCount, count);
+      await select('横排');
+      expect(Prefs().bookStyle.maxColumnCount, count);
+    }
+  });
+
   testWidgets('blank paragraphs can be ignored in every writing direction',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

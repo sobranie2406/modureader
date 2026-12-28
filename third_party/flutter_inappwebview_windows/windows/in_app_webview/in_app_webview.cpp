@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <nlohmann/json.hpp>
@@ -3644,16 +3645,20 @@ namespace flutter_inappwebview_plugin
   }
 
   // flutter_view
-  void InAppWebView::setSurfaceSize(size_t width, size_t height, float scale_factor)
+  void InAppWebView::setSurfaceSize(double width, double height, float scale_factor)
   {
     if (!webViewController) {
       return;
     }
 
     if (surface_ && width > 0 && height > 0) {
+      // Round only after scaling so the texture and WebView share physical pixel bounds.
+      const auto scaled_width = static_cast<float>(std::round(width * scale_factor));
+      const auto scaled_height = static_cast<float>(std::round(height * scale_factor));
+      if (scaled_width < 1 || scaled_height < 1) {
+        return;
+      }
       scaleFactor_ = scale_factor;
-      auto scaled_width = width * scale_factor;
-      auto scaled_height = height * scale_factor;
 
       RECT bounds;
       bounds.left = 0;
@@ -3673,7 +3678,7 @@ namespace flutter_inappwebview_plugin
       }
 
       if (surfaceSizeChangedCallback_) {
-        surfaceSizeChangedCallback_(width, height);
+        surfaceSizeChangedCallback_(static_cast<size_t>(width), static_cast<size_t>(height));
       }
     }
   }
