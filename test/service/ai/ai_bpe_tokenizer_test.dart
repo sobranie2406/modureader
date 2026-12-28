@@ -204,10 +204,14 @@ void main() {
     expect(
         count(tools: const [tool]),
         base +
-            8 +
-            tokenizer.count(tool.name) +
-            tokenizer.count(tool.description) +
-            tokenizer.count(jsonEncode(tool.inputJsonSchema)));
+            tokenizer.count(jsonEncode({
+              'type': 'function',
+              'function': {
+                'name': tool.name,
+                'description': tool.description,
+                'parameters': tool.inputJsonSchema,
+              },
+            })));
     // Reasoning content is counted only for requests carrying tools.
     expect(
         registry.countMessages(

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:langchain_core/chat_models.dart';
+import 'package:langchain_core/tools.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
+import 'package:modu_reader/service/ai/ai_usage_estimator.dart';
 import 'package:modu_reader/service/ai/index.dart';
 
 class _RecordingClient extends http.BaseClient {
@@ -129,5 +131,28 @@ void main() {
     });
     final messages = body!['messages'] as List;
     expect((messages[0] as Map).containsKey('reasoning_content'), isFalse);
+  });
+
+  test('prefix fingerprint changes with tools, system prompt and first message',
+      () {
+    final messages = [ChatMessage.humanText('question')];
+    final a = AiTokenEstimator.requestPrefixFingerprint(messages: messages);
+    expect(AiTokenEstimator.requestPrefixFingerprint(messages: messages), a);
+    expect(
+        AiTokenEstimator.requestPrefixFingerprint(
+            messages: messages, systemMessage: ChatMessage.system('sys')),
+        isNot(a));
+    expect(
+        AiTokenEstimator.requestPrefixFingerprint(
+            messages: messages,
+            tools: const [
+              ToolSpec(
+                  name: 't', description: 'd', inputJsonSchema: <String, dynamic>{}),
+            ]),
+        isNot(a));
+    expect(
+        AiTokenEstimator.requestPrefixFingerprint(
+            messages: [ChatMessage.humanText('other')]),
+        isNot(a));
   });
 }

@@ -20,6 +20,8 @@ AiCalibrationSample _sample({
   bool promptEstimated = false,
   bool completionEstimated = false,
   bool inputFromTokenizer = false,
+  String? prefixFingerprint,
+  int requestCount = 1,
 }) =>
     AiCalibrationSample(
       providerId: provider,
@@ -37,6 +39,8 @@ AiCalibrationSample _sample({
       promptEstimated: promptEstimated,
       completionEstimated: completionEstimated,
       inputFromTokenizer: inputFromTokenizer,
+      prefixFingerprint: prefixFingerprint,
+      requestCount: requestCount,
     );
 
 const _provider = 'deepseek';
@@ -261,5 +265,221 @@ void main() {
             model: _model,
             baseTokens: 1000),
         greaterThan(2000));
+  });
+
+  test('cache hits are learned per elapsed-time bucket', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    const start = 1000000;
+    await c.learn(
+        _sample(prompt: 1000, cacheRead: 0, previousPrompt: 0, timestamp: start));
+    // 25 minutes later the prefix is still reused at 98%.
+    final second = start + 25 * 60 * 1000;
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 980,
+        previousPrompt: 1000,
+        timestamp: second));
+    // The 15-60 minute bucket is used directly, without extra decay.
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(second + 25 * 60 * 1000)),
+        980);
+    // A gap without its own samples falls back to the global rate + decay.
+    final fallback = c.cacheHitTokens(
+        providerId: _provider,
+        protocol: _protocol,
+        model: _model,
+        currentInputTokens: 1000,
+        now: DateTime.fromMillisecondsSinceEpoch(
+            second + 3 * 60 * 60 * 1000));
+    expect(fallback, lessThan(500));
+  });
+
+  test('a zero observed hit rate is not clamped up', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    await c.learn(_sample(
+        prompt: 1000, cacheRead: 0, previousPrompt: 0, timestamp: 1000000));
+    await c.learn(_sample(
+        prompt: 1000, cacheRead: 0, previousPrompt: 1000, timestamp: 1060000));
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(1000000 + 60000)),
+        0);
+  });
+
+  test('gap buckets persist and reload from disk', () async {
+    final directory =
+        Directory.systemTemp.createTempSync('modu-calibration-gap-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/calibration.json');
+    final first = AiEstimateCalibrator(fileProvider: () async => file);
+    const start = 1000000;
+    await first.learn(
+        _sample(prompt: 1000, cacheRead: 0, previousPrompt: 0, timestamp: start));
+    final second = start + 25 * 60 * 1000;
+    await first.learn(_sample(
+        prompt: 1000,
+        cacheRead: 980,
+        previousPrompt: 1000,
+        timestamp: second));
+    final reloaded = AiEstimateCalibrator(fileProvider: () async => file);
+    await reloaded.ensureLoaded();
+    expect(
+        reloaded.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(second + 25 * 60 * 1000)),
+        980);
+  });
+
+  test('cache hits are only estimated for the same prompt prefix', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    const start = 1000000;
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 0,
+        previousPrompt: 0,
+        timestamp: start,
+        prefixFingerprint: 'A'));
+    final second = start + 25 * 60 * 1000;
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 980,
+        previousPrompt: 1000,
+        timestamp: second,
+        prefixFingerprint: 'A'));
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(second + 25 * 60 * 1000),
+            prefixFingerprint: 'A'),
+        980);
+    // A different prefix (new content, tools added/removed) cannot reuse it.
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(second + 25 * 60 * 1000),
+            prefixFingerprint: 'B'),
+        0);
+    // A changed prefix starts with no learned hit rate for that prefix.
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 0,
+        previousPrompt: 0,
+        timestamp: second + 30 * 1000,
+        prefixFingerprint: 'B'));
+    // The same prefix without samples reuses the previous prompt as before.
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(second + 25 * 60 * 1000),
+            prefixFingerprint: 'B'),
+        1000);
+  });
+
+  test('multi-request calls learn the call shape without polluting ratios',
+      () async {
+    final c = AiEstimateCalibrator.inMemory();
+    // 3 requests, total prompt 10878, cacheRead 10112.
+    await c.learn(_sample(
+        prompt: 10878,
+        cacheRead: 10112,
+        completion: 783,
+        reasoning: 428,
+        requestCount: 3,
+        timestamp: 1000000,
+        prefixFingerprint: 'P'));
+    expect(
+        c.lastPromptTokens(
+            providerId: _provider, protocol: _protocol, model: _model),
+        3626);
+    // Multi-request samples do not train the single-request ratios.
+    expect(
+        c.estimateOutputTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            baseTokens: 100),
+        100);
+  });
+
+  test('switching prefixes keeps each prefix cache state', () async {
+    final c = AiEstimateCalibrator.inMemory();
+    const start = 1000000;
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 0,
+        previousPrompt: 0,
+        timestamp: start,
+        prefixFingerprint: 'A'));
+    final t2 = start + 60 * 1000;
+    await c.learn(_sample(
+        prompt: 1000,
+        cacheRead: 980,
+        previousPrompt: 1000,
+        timestamp: t2,
+        prefixFingerprint: 'A'));
+    final t3 = t2 + 60 * 1000;
+    await c.learn(_sample(
+        prompt: 2000,
+        cacheRead: 0,
+        previousPrompt: 0,
+        timestamp: t3,
+        prefixFingerprint: 'B'));
+    final t4 = t3 + 60 * 1000;
+    // Switching back to prefix A still finds its learned state.
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 1000,
+            now: DateTime.fromMillisecondsSinceEpoch(t4),
+            prefixFingerprint: 'A'),
+        980);
+    // B only has a baseline and no hit rate yet; reuse its previous prompt.
+    expect(
+        c.cacheHitTokens(
+            providerId: _provider,
+            protocol: _protocol,
+            model: _model,
+            currentInputTokens: 2000,
+            now: DateTime.fromMillisecondsSinceEpoch(t4),
+            prefixFingerprint: 'B'),
+        2000);
+  });
+
+  test('single-request samples do not train the multi-request call shape',
+      () async {
+    final c = AiEstimateCalibrator.inMemory();
+    await c.learn(_sample(
+        prompt: 5000,
+        cacheRead: 4000,
+        previousPrompt: 0,
+        requestCount: 1,
+        timestamp: 1000000,
+        prefixFingerprint: 'A'));
+    // Only multi-request samples train the call-shape fields.
+    final singlePrefixState = c.snapshots.single;
+    expect(singlePrefixState.samples, 1);
   });
 }

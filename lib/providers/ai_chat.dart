@@ -430,6 +430,11 @@ class AiChat extends _$AiChat {
       requestMessages,
       keepReasoning: includeReasoning,
     );
+    final prefixFingerprint = AiTokenEstimator.requestPrefixFingerprint(
+      messages: promptMessagesForEstimate,
+      systemMessage: estimateSystemMessage,
+      tools: estimateTools,
+    );
     final exactInputTokens = usePluginTokenizer
         ? AiTokenizerRegistry.instance.countMessages(
             promptMessagesForEstimate,
@@ -448,13 +453,6 @@ class AiChat extends _$AiChat {
           tools: estimateTools,
           includeReasoning: includeReasoning,
         );
-    // Prompt caches are shared across requests, so even a new conversation
-    // can reuse the previous request's prefix.
-    final previousPromptTokens = AiEstimateCalibrator.instance.lastPromptTokens(
-      providerId: serviceId,
-      protocol: protocolCode,
-      model: model,
-    );
     // Exact tokenizer counts are already the real prompt size; applying a
     // ratio learned from heuristic baselines would multiply them again.
     final estimatedInput =
@@ -465,21 +463,23 @@ class AiChat extends _$AiChat {
       baseTokens: rawInputTokens,
       exactTokens: exactInputTokens,
     );
+    // Estimate the first request only. Tool-loop iteration counts vary too
+    // much to predict from cross-call averages without huge overestimates.
     _liveInputTokens = estimatedInput;
-    _liveCachedInputTokens = previousPromptTokens == null
-        ? 0
-        : AiEstimateCalibrator.instance.cacheHitTokens(
-            providerId: serviceId,
-            protocol: protocolCode,
-            model: model,
-            currentInputTokens: estimatedInput,
-            now: DateTime.fromMillisecondsSinceEpoch(now),
-          );
+    _liveCachedInputTokens = AiEstimateCalibrator.instance.cacheHitTokens(
+      providerId: serviceId,
+      protocol: protocolCode,
+      model: model,
+      currentInputTokens: estimatedInput,
+      now: DateTime.fromMillisecondsSinceEpoch(now),
+      prefixFingerprint: prefixFingerprint,
+    );
     AnxLog.info('[AI estimate] input source='
         '${!usePluginTokenizer ? 'builtin(disabled)' : exactInputTokens != null ? forcedRuleId == null ? 'tokenizer(auto)' : 'tokenizer(forced)' : tokenizerRule != null ? 'heuristic(rule not loaded)' : 'heuristic(no matching rule)'} '
         'rule=${tokenizerRule?.id ?? 'none'} provider=$serviceId protocol=$protocolCode model=$model '
         'raw=$rawInputTokens calibrated=$estimatedInput cached=$_liveCachedInputTokens '
-        'system=${estimateSystemMessage != null} tools=${estimateTools.length}');
+        'system=${estimateSystemMessage != null} tools=${estimateTools.length} '
+        'prefix=${prefixFingerprint.substring(0, 8)}');
 
     checkAccess();
     if (requestRunner?.isCancelled == true || _currentSessionId != sessionId) {
@@ -764,8 +764,9 @@ class AiChat extends _$AiChat {
           protocol: protocolCode,
           model: model,
           rawInputTokens: rawInputTokens,
-          previousPromptTokens: previousPromptTokens ?? 0,
           exactInput: exactInputTokens != null,
+          prefixFingerprint: prefixFingerprint,
+          requestCount: usage.requestCount,
         );
       }
     } catch (_) {
@@ -1171,8 +1172,9 @@ class AiChat extends _$AiChat {
     required String protocol,
     required String model,
     required int rawInputTokens,
-    required int previousPromptTokens,
     required bool exactInput,
+    required String prefixFingerprint,
+    required int requestCount,
   }) async {
     try {
       final parsed = parseReasoningContent(content);
@@ -1189,11 +1191,13 @@ class AiChat extends _$AiChat {
             _timelineReplyText(parsed.answerTimeline)),
         baseReasoningTokens: AiTokenEstimator.estimateText(
             _timelineReplyText(parsed.reasoningTimeline)),
-        previousPromptTokens: previousPromptTokens,
+        previousPromptTokens: 0,
         timestamp: usage.timestamp,
         promptEstimated: usage.promptEstimated,
         completionEstimated: usage.completionEstimated,
         inputFromTokenizer: exactInput,
+        prefixFingerprint: prefixFingerprint,
+        requestCount: requestCount,
       ));
     } catch (error) {
       AnxLog.warning('AI estimate calibration update failed: $error');

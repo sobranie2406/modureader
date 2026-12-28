@@ -73,6 +73,40 @@ abstract final class AiTokenEstimator {
     return tokens;
   }
 
+  /// Stable fingerprint of the prompt prefix that a prompt cache can reuse:
+  /// the system prompt, the tool definitions, and the first message. A
+  /// changed fingerprint means the cached prefix cannot be reused.
+  static String requestPrefixFingerprint({
+    required List<ChatMessage> messages,
+    ChatMessage? systemMessage,
+    List<ToolSpec>? tools,
+  }) {
+    final buffer = StringBuffer();
+    if (systemMessage != null) buffer.write(_messageText(systemMessage));
+    buffer.write('\u0001');
+    for (final tool in tools ?? const <ToolSpec>[]) {
+      buffer
+        ..write(tool.name)
+        ..write('\u0002')
+        ..write(tool.description)
+        ..write('\u0002')
+        ..write(jsonEncode(tool.inputJsonSchema))
+        ..write('\u0003');
+    }
+    buffer.write('\u0001');
+    if (messages.isNotEmpty) buffer.write(_messageText(messages.first));
+    return _fnv1a32(buffer.toString());
+  }
+
+  static String _fnv1a32(String text) {
+    var hash = 0x811c9dc5;
+    for (final code in text.codeUnits) {
+      hash ^= code;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
   /// Estimates a model response from its visible text, reasoning text, and any
   /// tool calls it emitted.
   static int estimateResponse({

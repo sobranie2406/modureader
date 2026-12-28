@@ -232,10 +232,15 @@ class AiTokenizerRegistry extends ChangeNotifier {
     }
     if (tools != null) {
       for (final tool in tools) {
-        total += AiTokenEstimator.tokensPerTool;
-        total += tokenizer.count(tool.name);
-        total += tokenizer.count(tool.description);
-        total += tokenizer.count(jsonEncode(tool.inputJsonSchema));
+        // Count the same JSON shape an OpenAI-compatible request carries.
+        total += tokenizer.count(jsonEncode({
+          'type': 'function',
+          'function': {
+            'name': tool.name,
+            'description': tool.description,
+            'parameters': tool.inputJsonSchema,
+          },
+        }));
       }
     }
     if (_countLogged.add('${rule.id}|messages')) {
