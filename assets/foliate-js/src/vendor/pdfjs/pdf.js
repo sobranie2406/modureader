@@ -6929,6 +6929,27 @@ const LINE_CAP_STYLES = ["butt", "round", "square"];
 const LINE_JOIN_STYLES = ["miter", "round", "bevel"];
 const NORMAL_CLIP = {};
 const EO_CLIP = {};
+// Some scans wrap every tile in its own identical clip. Canvas antialiases
+// fractional clips, exposing the page underneath integer-aligned image edges.
+// Only discard a redundant clip scoped to exactly one matching image.
+function isImageTileClip({ fnArray: fn, argsArray: args }, i) {
+  const ops = _util.OPS;
+  if (fn[i - 2] !== ops.save || fn[i - 1] !== ops.constructPath ||
+      fn[i + 1] !== ops.endPath || fn[i + 2] !== ops.transform) {
+    return false;
+  }
+  const image = fn[i + 3] === ops.dependency ? i + 4 : i + 3;
+  if (fn[image] !== ops.paintImageXObject || fn[image + 1] !== ops.restore) {
+    return false;
+  }
+  const [path, rect] = args[i - 1];
+  if (path.length !== 1 || path[0] !== ops.rectangle) {
+    return false;
+  }
+  const [x, y, w, h] = rect;
+  const [a, b, c, d, e, f] = args[i + 2];
+  return w > 0 && h > 0 && a === w && b === 0 && c === 0 && d === h && e === x && f === y;
+}
 class CanvasGraphics {
   constructor(canvasCtx, commonObjs, objs, canvasFactory, filterFactory, {
     optionalContentConfig,
@@ -7026,7 +7047,9 @@ class CanvasGraphics {
       }
       fnId = fnArray[i];
       if (fnId !== _util.OPS.dependency) {
-        this[fnId].apply(this, argsArray[i]);
+        if (fnId !== _util.OPS.clip || !isImageTileClip(operatorList, i)) {
+          this[fnId].apply(this, argsArray[i]);
+        }
       } else {
         for (const depObjId of argsArray[i]) {
           const objsPool = depObjId.startsWith("g_") ? commonObjs : objs;
