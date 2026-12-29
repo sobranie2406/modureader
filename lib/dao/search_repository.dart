@@ -8,8 +8,8 @@ import 'package:modu_reader/models/search_result_data.dart';
 class SearchRepository {
   const SearchRepository();
 
-  /// [includeBooks] and [includeNotes] let the search page skip a whole source
-  /// instead of querying it and discarding the result.
+  /// Callers without a separate bookmark filter (e.g. plugins) keep the
+  /// original behavior of including bookmarks only when notes are enabled.
   Future<SearchResultData> search(
     String keyword, {
     int? bookId,
@@ -18,22 +18,26 @@ class SearchRepository {
     int? limit,
     bool includeBooks = true,
     bool includeNotes = true,
-    bool bookmarksOnly = false,
+    bool? includeBookmarks,
   }) async {
     final query = keyword.trim();
-    if (query.isEmpty || (!includeBooks && !includeNotes)) {
+    final bookmarks = includeBookmarks ?? includeNotes;
+    if (query.isEmpty || (!includeBooks && !includeNotes && !bookmarks)) {
       return SearchResultData.empty;
     }
 
     final books =
         includeBooks ? await bookDao.searchBooks(query) : const <Book>[];
-    if (!includeNotes) {
+    if (!includeNotes && !bookmarks) {
       return SearchResultData(
           books: books, noteGroups: const <SearchNoteGroup>[]);
     }
     final notes = await bookNoteDao.searchBookNotesAdvanced(
       keyword: query,
-      types: bookmarksOnly ? const ['bookmark'] : null,
+      types: [
+        if (includeNotes) ...BookNoteDao.textMarkTypes,
+        if (bookmarks) 'bookmark',
+      ],
       bookId: bookId,
       from: from,
       to: to,

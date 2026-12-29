@@ -84,6 +84,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('search-scope-books')));
       await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
+      await tester.tap(find.byKey(const ValueKey('search-scope-bookmarks')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '目标语言');
       await tester.pump(const Duration(milliseconds: 350));

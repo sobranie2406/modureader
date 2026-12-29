@@ -235,7 +235,7 @@ void main() {
         (tester) async {
       Prefs().eInkMode = eink;
       await mount(tester, shelf: true, shelfBooks: []);
-      final label = find.text('搜索书籍、笔记或设置');
+      final label = find.text('搜索图书、笔记、书签、设置');
       expect(label, findsOneWidget);
       final inkFinder =
           find.ancestor(of: label, matching: find.byType(InkWell)).first;

@@ -19,14 +19,8 @@ import 'package:modu_reader/widgets/common/container/filled_container.dart';
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.notesOnly = false, this.bookId});
 
-  static String shelfHint(BuildContext context) {
-    final l10n = L10n.of(context);
-    return switch (Localizations.localeOf(context).languageCode) {
-      'zh' || 'en' => ModuStrings.text(
-          context, '搜索书籍、笔记或设置', 'Search books, notes or settings'),
-      _ => '${l10n.searchBooksOrNotes} · ${l10n.navBarSettings}',
-    };
-  }
+  static String shelfHint(BuildContext context) =>
+      _searchHint(context, const SearchScope(), true);
 
   final bool notesOnly;
   final int? bookId;
@@ -51,7 +45,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(searchQueryProvider.notifier).state = '';
-      // Shelf search starts with all three sources; note searches skip books
+      // Shelf search starts with all four sources; note searches skip books
       // and settings, so the scope bar is not shown in that mode.
       final shelf = !widget.notesOnly && widget.bookId == null;
       ref.read(searchScopeProvider.notifier).state = SearchScope(
@@ -137,8 +131,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       if (showScopeBar && scope.isEmpty) {
         return Center(
           child: Text(
-            ModuStrings.text(context, '请至少选择「书籍」「笔记」或「设置」',
-                'Select Books, Notes, or Settings'),
+            ModuStrings.text(
+                context, '请至少选择一个搜索范围', 'Select at least one search scope'),
             key: const ValueKey('search-scope-empty'),
             textAlign: TextAlign.center,
           ),
@@ -171,23 +165,25 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 24,
               children: [
-                if (!showScopeBar || scope.books || scope.notes)
+                if (!showScopeBar ||
+                    scope.books ||
+                    scope.notes ||
+                    scope.bookmarks)
                   asyncResult.when(
                     data: (result) => Column(spacing: 24, children: [
                       if (showScopeBar && scope.books)
                         _SearchResult(
                             id: 'books',
-                            title: L10n.of(context).books,
+                            title: l10n.books,
                             empty: result.books.isEmpty,
                             child: _SearchBookResult(books: result.books)),
                       if (!showScopeBar || scope.notes)
-                        _SearchResult(
-                            id: 'notes',
-                            title: scope.bookmarksOnly
-                                ? L10n.of(context).readingBookmark
-                                : L10n.of(context).notes,
-                            empty: result.noteGroups.isEmpty,
-                            child: _SearchNoteResult(group: result.noteGroups)),
+                        _annotationSection(l10n, result.noteGroups,
+                            split: showScopeBar && scope.bookmarks,
+                            bookmarks: false),
+                      if (showScopeBar && scope.bookmarks)
+                        _annotationSection(l10n, result.noteGroups,
+                            split: scope.notes, bookmarks: true),
                     ]),
                     loading: () => const Center(
                         child: EinkStaticIndicator(
@@ -312,6 +308,27 @@ class _SearchBookResult extends ConsumerWidget {
   }
 }
 
+Widget _annotationSection(L10n l10n, List<SearchNoteGroup> groups,
+    {required bool split, required bool bookmarks}) {
+  // Only a combined shelf query needs partitioning. In-book searches stay mixed.
+  if (split) {
+    groups = groups
+        .map((group) => group.copyWith(
+              notes: group.notes
+                  .where((note) => (note.type == 'bookmark') == bookmarks)
+                  .toList(),
+            ))
+        .where((group) => group.notes.isNotEmpty)
+        .toList();
+  }
+  return _SearchResult(
+    id: bookmarks ? 'bookmarks' : 'notes',
+    title: bookmarks ? l10n.readingBookmark : l10n.notes,
+    empty: groups.isEmpty,
+    child: _SearchNoteResult(group: groups),
+  );
+}
+
 class _SearchNoteResult extends ConsumerWidget {
   const _SearchNoteResult({required this.group});
 
@@ -389,7 +406,7 @@ class _SearchScopeBar extends StatelessWidget {
             const SizedBox(width: 8),
             FilterChip(
               key: const ValueKey('search-scope-notes'),
-              selected: scope.notes && !scope.bookmarksOnly,
+              selected: scope.notes,
               label: Text(l10n.notes),
               onSelected: (value) =>
                   onChanged((current) => current.copyWith(notes: value)),
@@ -397,12 +414,10 @@ class _SearchScopeBar extends StatelessWidget {
             const SizedBox(width: 8),
             FilterChip(
               key: const ValueKey('search-scope-bookmarks'),
-              selected: scope.bookmarksOnly,
+              selected: scope.bookmarks,
               label: Text(l10n.readingBookmark),
-              onSelected: (value) => onChanged((_) => value
-                  ? const SearchScope(
-                      books: false, settings: false, bookmarksOnly: true)
-                  : const SearchScope()),
+              onSelected: (value) =>
+                  onChanged((current) => current.copyWith(bookmarks: value)),
             ),
             const SizedBox(width: 8),
             FilterChip(
@@ -422,37 +437,33 @@ class _SearchScopeBar extends StatelessWidget {
 /// Hint follows the selected sources so the field never promises books while
 /// only notes are being searched.
 String _searchHint(BuildContext context, SearchScope scope, bool showScopeBar) {
-  if (!showScopeBar) {
-    return ModuStrings.text(
-        context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
-  }
-  if (scope.bookmarksOnly) {
-    return ModuStrings.text(
-        context, '搜索书签、备注或章节', 'Search bookmarks, notes or chapters');
-  }
+  String noteHint() => ModuStrings.text(
+      context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
+  if (!showScopeBar) return noteHint();
   if (scope.isEmpty) {
     return ModuStrings.text(context, '请选择搜索范围', 'Select a search scope');
   }
-  // A settings-only query gets its own hint.
-  if (!scope.books && !scope.notes && scope.settings) {
+  final l10n = L10n.of(context);
+  final labels = [
+    if (scope.books) l10n.books,
+    if (scope.notes) l10n.notes,
+    if (scope.bookmarks) l10n.readingBookmark,
+    if (scope.settings) l10n.navBarSettings,
+  ];
+  if (labels.length == 1) {
+    if (scope.books) {
+      return ModuStrings.text(context, '搜索书名、作者', 'Search titles and authors');
+    }
+    if (scope.notes) return noteHint();
+    if (scope.bookmarks) {
+      return ModuStrings.text(
+          context, '搜索书签、备注或章节', 'Search bookmarks, notes or chapters');
+    }
     return ModuStrings.text(context, '搜索设置项：关联微信读书、主题、同步…',
         'Search settings: WeRead, theme, sync…');
   }
-  if (!scope.books) {
-    final noteHint = ModuStrings.text(
-        context, '搜索笔记：摘录、批注、章节', 'Search notes: excerpts, comments, chapters');
-    return scope.settings
-        ? ModuStrings.text(context, '搜索笔记或设置', 'Search notes or settings')
-        : noteHint;
-  }
-  if (!scope.notes) {
-    final bookHint =
-        ModuStrings.text(context, '搜索书名、作者', 'Search titles and authors');
-    return scope.settings
-        ? ModuStrings.text(context, '搜索书籍或设置', 'Search books or settings')
-        : bookHint;
-  }
-  return scope.settings
-      ? SearchPage.shelfHint(context)
-      : L10n.of(context).searchBooksOrNotes;
+  return switch (Localizations.localeOf(context).languageCode) {
+    'zh' => '${l10n.contextMenuSearch}${labels.join("、")}',
+    _ => '${l10n.contextMenuSearch} · ${labels.join(" · ")}',
+  };
 }

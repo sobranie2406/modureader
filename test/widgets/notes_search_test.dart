@@ -23,7 +23,7 @@ class SearchFixture extends SearchRepository {
       int? limit,
       bool includeBooks = true,
       bool includeNotes = true,
-      bool bookmarksOnly = false}) async {
+      bool? includeBookmarks}) async {
     queries.add(keyword);
     scopes.add(bookId);
     booksIncluded.add(includeBooks);

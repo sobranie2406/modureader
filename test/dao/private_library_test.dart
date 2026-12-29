@@ -8,6 +8,7 @@ import 'package:modu_reader/models/bookmark.dart';
 import 'package:modu_reader/providers/search.dart';
 import 'package:modu_reader/widgets/reading_page/widgets/bookmark.dart';
 import 'package:modu_reader/widgets/book_notes/book_notes_list.dart';
+import 'package:modu_reader/widgets/book_notes/book_note_tile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,10 +128,19 @@ void main() {
     await container
         .read(bookmarkProvider(2).notifier)
         .addBookmark(draft.copyWith(bookId: 2));
-    final result = await const SearchRepository()
-        .search('Matching', includeBooks: false, bookmarksOnly: true);
+    final result = await const SearchRepository().search('Matching',
+        includeBooks: false, includeNotes: false, includeBookmarks: true);
     expect(result.noteGroups.single.notes.single.id, saved.id);
     expect(result.noteGroups.single.notes.single.color, 'FF0000');
+    final notes = await const SearchRepository()
+        .search('Matching', includeBooks: false, includeBookmarks: false);
+    expect(notes.noteGroups.single.notes.single.type, 'highlight');
+    final both = await const SearchRepository().search('Matching');
+    expect(both.noteGroups.single.notes.map((note) => note.type),
+        unorderedEquals(['highlight', 'bookmark']));
+    final booksOnly =
+        await const SearchRepository().search('Matching', includeNotes: false);
+    expect(booksOnly.noteGroups, isEmpty);
     final mark =
         (await bookNoteDao.selectBookNoteByCfiAndBookId(saved.cfi, 1)).single;
     expect(mark.type, 'highlight');
@@ -155,6 +165,7 @@ void main() {
       final db = await DBHelper().database;
       await db.update('tb_books', {'file_path': 'file/sample.pdf'},
           where: 'id=1');
+      await db.update('tb_notes', {'chapter': '地貌'}, where: 'book_id=1');
       book = await bookDao.selectBookById(1);
       final now = DateTime.now();
       final note = await c.read(bookmarkProvider(1).notifier).addBookmark(
@@ -233,8 +244,6 @@ void main() {
     expect(jumped, 'epubcfi(/6/50)');
     await t.pumpWidget(app(const SearchPage()));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('search-scope-bookmarks')));
-    await t.pump();
     await t.enterText(find.byType(TextField), '地理勘误');
     await t.pump(const Duration(milliseconds: 330));
     await waitFor(find.text('古代地理勘误'));
@@ -248,6 +257,18 @@ void main() {
             .single
             .id,
         id);
+    expect(
+        find.byKey(const ValueKey('search-section-bookmarks')), findsOneWidget);
+    await t.enterText(find.byType(TextField), '地貌');
+    await t.pump(const Duration(milliseconds: 330));
+    await waitFor(find.text('Matching note 1'));
+    final tiles = find.byType(BookNoteTile);
+    expect(t.widgetList<BookNoteTile>(tiles).map((tile) => tile.note.type),
+        ['highlight', 'bookmark']);
+    await t.tap(find.byKey(const ValueKey('search-scope-notes')));
+    await t.pump();
+    await waitFor(find.text('古代地理勘误'));
+    expect(find.byKey(const ValueKey('search-section-notes')), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
   });
 

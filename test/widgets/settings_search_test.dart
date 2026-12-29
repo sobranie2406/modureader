@@ -26,7 +26,7 @@ class _EmptyRepository extends SearchRepository {
       int? limit,
       bool includeBooks = true,
       bool includeNotes = true,
-      bool bookmarksOnly = false}) async {
+      bool? includeBookmarks}) async {
     if (fail) throw StateError('Database unavailable');
     return SearchResultData.empty;
   }

@@ -11,10 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ScopeCall {
-  const ScopeCall(this.books, this.notes, this.bookId);
+  const ScopeCall(this.books, this.notes, this.bookmarks, this.bookId);
 
   final bool books;
   final bool notes;
+  final bool bookmarks;
   final int? bookId;
 }
 
@@ -28,8 +29,9 @@ class ScopeFixture extends SearchRepository {
       int? limit,
       bool includeBooks = true,
       bool includeNotes = true,
-      bool bookmarksOnly = false}) async {
-    calls.add(ScopeCall(includeBooks, includeNotes, bookId));
+      bool? includeBookmarks}) async {
+    calls.add(ScopeCall(
+        includeBooks, includeNotes, includeBookmarks ?? includeNotes, bookId));
     return SearchResultData.empty;
   }
 }
@@ -66,69 +68,49 @@ void main() {
   testWidgets('all sources default on and can be narrowed independently',
       (tester) async {
     await pumpSearch(tester);
-    expect(chipSelected(tester, 'search-scope-books'), isTrue);
-    expect(chipSelected(tester, 'search-scope-notes'), isTrue);
-
+    const sources = ['books', 'notes', 'bookmarks', 'settings'];
+    for (final source in sources) {
+      expect(chipSelected(tester, 'search-scope-$source'), isTrue);
+    }
     await tester.enterText(find.byType(TextField), '关键词');
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(repository.calls.last.books, isTrue);
-    expect(repository.calls.last.notes, isTrue);
-    expect(repository.calls.last.bookId, isNull);
-    expect(find.byKey(const ValueKey('search-section-books')), findsOneWidget);
-    expect(find.byKey(const ValueKey('search-section-notes')), findsOneWidget);
 
-    final initialCalls = repository.calls.length;
-    for (final selected in [false, true]) {
-      await tester.tap(find.byKey(const ValueKey('search-scope-settings')));
-      await tester.pumpAndSettle();
-      expect(chipSelected(tester, 'search-scope-settings'), selected);
-      expect(repository.calls.length, initialCalls);
+    // Check all 16 combinations, including settings alone and no selection.
+    for (var mask = 15; mask >= 0; mask--) {
+      bool enabled(int index) => (mask & (1 << index)) != 0;
+      for (final (index, source) in sources.indexed) {
+        final key = 'search-scope-$source';
+        if (chipSelected(tester, key) == enabled(index)) continue;
+        final calls = repository.calls.length;
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        if (source == 'settings' || mask == 0 || mask == 8) {
+          expect(repository.calls.length, calls);
+        }
+      }
+      for (final (index, source) in sources.indexed) {
+        expect(chipSelected(tester, 'search-scope-$source'), enabled(index));
+        expect(find.byKey(ValueKey('search-section-$source')),
+            enabled(index) ? findsOneWidget : findsNothing);
+      }
+      if (mask == 4) {
+        expect(
+            tester
+                .widget<TextField>(find.byType(TextField))
+                .decoration!
+                .hintText,
+            '搜索书签、备注或章节');
+      }
+      if (enabled(0) || enabled(1) || enabled(2)) {
+        final call = repository.calls.last;
+        expect(call.books, enabled(0));
+        expect(call.notes, enabled(1));
+        expect(call.bookmarks, enabled(2));
+        expect(call.bookId, isNull);
+      }
     }
-
-    // The books source is not queried when it is deselected.
-    await tester.tap(find.byKey(const ValueKey('search-scope-books')));
-    await tester.pumpAndSettle();
-    expect(chipSelected(tester, 'search-scope-books'), isFalse);
-    expect(repository.calls.last.books, isFalse);
-    expect(repository.calls.last.notes, isTrue);
-    expect(find.byKey(const ValueKey('search-section-books')), findsNothing);
-    expect(find.byKey(const ValueKey('search-section-notes')), findsOneWidget);
-
-    // Books only.
-    await tester.tap(find.byKey(const ValueKey('search-scope-books')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
-    await tester.pumpAndSettle();
-    expect(repository.calls.last.books, isTrue);
-    expect(repository.calls.last.notes, isFalse);
-    expect(find.byKey(const ValueKey('search-section-books')), findsOneWidget);
-    expect(find.byKey(const ValueKey('search-section-notes')), findsNothing);
-
-    // All three sources default on, including Settings.
-    await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
-    await tester.pumpAndSettle();
-    expect(chipSelected(tester, 'search-scope-settings'), isTrue);
-    expect(
-        find.byKey(const ValueKey('search-section-settings')), findsOneWidget);
-
-    // Unchecking all three sources announces the empty state instead of
-    // silently searching everything. Only the final uncheck (leaving nothing
-    // selected) must skip the repository; unchecking books while notes remain
-    // still searches those notes.
-    await tester.tap(find.byKey(const ValueKey('search-scope-books')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('search-scope-notes')));
-    await tester.pumpAndSettle();
-    expect(chipSelected(tester, 'search-scope-books'), isFalse);
-    expect(chipSelected(tester, 'search-scope-notes'), isFalse);
-    expect(chipSelected(tester, 'search-scope-settings'), isTrue);
-    final callsBefore = repository.calls.length;
-    await tester.tap(find.byKey(const ValueKey('search-scope-settings')));
-    await tester.pumpAndSettle();
-    expect(chipSelected(tester, 'search-scope-settings'), isFalse);
     expect(find.byKey(const ValueKey('search-scope-empty')), findsOneWidget);
-    expect(repository.calls.length, callsBefore);
     expect(tester.takeException(), isNull);
   });
 
@@ -142,6 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.calls.single.books, isFalse);
     expect(repository.calls.single.notes, isTrue);
+    expect(repository.calls.single.bookmarks, isTrue);
     expect(repository.calls.single.bookId, 42);
     expect(tester.takeException(), isNull);
   });
