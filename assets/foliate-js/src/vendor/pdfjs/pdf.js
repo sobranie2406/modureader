@@ -6934,21 +6934,38 @@ const EO_CLIP = {};
 // Only discard a redundant clip scoped to exactly one matching image.
 function isImageTileClip({ fnArray: fn, argsArray: args }, i) {
   const ops = _util.OPS;
-  if (fn[i - 2] !== ops.save || fn[i - 1] !== ops.constructPath ||
-      fn[i + 1] !== ops.endPath || fn[i + 2] !== ops.transform) {
+  if (fn[i - 2] !== ops.save || fn[i - 1] !== ops.constructPath || fn[i + 1] !== ops.endPath) {
     return false;
   }
-  const image = fn[i + 3] === ops.dependency ? i + 4 : i + 3;
-  if (fn[image] !== ops.paintImageXObject || fn[image + 1] !== ops.restore) {
+  const nested = fn[i + 2] === ops.save;
+  const transform = nested ? i + 3 : i + 2;
+  const image = fn[transform + 1] === ops.dependency ? transform + 2 : transform + 1;
+  if (fn[transform] !== ops.transform || fn[image] !== ops.paintImageXObject ||
+      fn[image + 1] !== ops.restore || (nested && fn[image + 2] !== ops.restore)) {
     return false;
   }
   const [path, rect] = args[i - 1];
-  if (path.length !== 1 || path[0] !== ops.rectangle) {
+  const [a, b, c, d, e, f] = args[transform];
+  if (b !== 0 || c !== 0 || a === 0 || d === 0) {
     return false;
   }
-  const [x, y, w, h] = rect;
-  const [a, b, c, d, e, f] = args[i + 2];
-  return w > 0 && h > 0 && a === w && b === 0 && c === 0 && d === h && e === x && f === y;
+  if (path.length === 1 && path[0] === ops.rectangle) {
+    const [x, y, w, h] = rect;
+    return a === w && d === h && e === x && f === y;
+  }
+  // Microsoft Print to PDF outlines each strip and flips the image vertically.
+  // Check all four corners, not just the bounding box of an arbitrary path.
+  if (path.length !== 5 || path[0] !== ops.moveTo || path[1] !== ops.lineTo ||
+      path[2] !== ops.lineTo || path[3] !== ops.lineTo || path[4] !== ops.closePath) {
+    return false;
+  }
+  const [x, y, right, top, x2, bottom, left, y2] = rect;
+  if (x !== left || right !== x2 || top !== y || bottom !== y2 || right <= x || bottom <= y) {
+    return false;
+  }
+  // The print driver rounds each coordinate and extent independently.
+  return Math.abs(x - Math.min(e, e + a)) < 0.0001 && Math.abs(right - Math.max(e, e + a)) < 0.0001 &&
+    Math.abs(y - Math.min(f, f + d)) < 0.0001 && Math.abs(bottom - Math.max(f, f + d)) < 0.0001;
 }
 class CanvasGraphics {
   constructor(canvasCtx, commonObjs, objs, canvasFactory, filterFactory, {
@@ -7047,7 +7064,7 @@ class CanvasGraphics {
       }
       fnId = fnArray[i];
       if (fnId !== _util.OPS.dependency) {
-        if (fnId !== _util.OPS.clip || !isImageTileClip(operatorList, i)) {
+        if ((fnId !== _util.OPS.clip && fnId !== _util.OPS.eoClip) || !isImageTileClip(operatorList, i)) {
           this[fnId].apply(this, argsArray[i]);
         }
       } else {
