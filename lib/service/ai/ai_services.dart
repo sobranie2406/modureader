@@ -95,6 +95,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultModel: 'deepseek/deepseek-v4-flash',
     ),
     AiServiceOption(
+      identifier: 'litellm',
+      title: 'LiteLLM',
+      logo: 'assets/images/providers/litellm.png',
+      defaultUrl: 'http://localhost:4000/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'gpt-4o-mini',
+    ),
+    AiServiceOption(
       identifier: 'aimlapi',
       title: 'AI/ML API',
       logo: 'assets/images/providers/aimlapi.png',

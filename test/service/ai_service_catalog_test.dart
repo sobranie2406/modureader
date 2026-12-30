@@ -90,4 +90,27 @@ void main() {
     );
     expect(config.headers, isEmpty);
   });
+
+  test('includes a LiteLLM preset for a proxy on this machine', () {
+    final services = buildDefaultAiServices();
+    final liteLLM = services.firstWhere(
+      (service) => service.identifier == 'litellm',
+    );
+
+    expect(liteLLM.title, 'LiteLLM');
+    expect(liteLLM.logo, 'assets/images/providers/litellm.png');
+    expect(liteLLM.defaultUrl, 'http://localhost:4000/v1/chat/completions');
+    expect(liteLLM.defaultApiKey, 'YOUR_API_KEY');
+    expect(liteLLM.defaultModel, isNotEmpty);
+    expect(services.first.identifier, 'openai');
+    expect(services.last.identifier, 'aimlapi');
+
+    final config = LangchainAiConfig.fromProvider(
+      providerId: liteLLM.identifier,
+      model: liteLLM.defaultModel,
+      apiKey: 'secret',
+      url: liteLLM.defaultUrl,
+    );
+    expect(config.headers, isEmpty);
+  });
 }

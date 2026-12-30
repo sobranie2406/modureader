@@ -159,6 +159,84 @@ void main() {
           ['legacy', 'offline', 'online', 'unknown']);
     });
 
+    test('lists a LiteLLM proxy\'s chat models from /model/info', () async {
+      final info = jsonEncode({
+        'data': [
+          {
+            'model_name': 'claude-sonnet',
+            'model_info': {'mode': 'chat'},
+          },
+          {
+            'model_name': 'claude-sonnet',
+            'model_info': {'mode': 'chat'},
+          },
+          {
+            'model_name': 'gpt-mini',
+            'model_info': {'mode': 'responses'},
+          },
+          {
+            'model_name': 'my-finetune',
+            'model_info': {'mode': null},
+          },
+          {'model_name': 'no-info'},
+          {
+            'model_name': 'text-embedding',
+            'model_info': {'mode': 'embedding'},
+          },
+          {
+            'model_name': 'image-gen',
+            'model_info': {'mode': 'image_generation'},
+          },
+          {
+            'model_name': 'whisper',
+            'model_info': {'mode': 'audio_transcription'},
+          },
+          {
+            'model_name': 'openai/*',
+            'model_info': {'mode': 'chat'},
+          },
+        ],
+      });
+      final requested = <http.Request>[];
+      final client = MockClient((request) async {
+        requested.add(request);
+        return http.Response(info, 200);
+      });
+
+      expect(
+        await fetchAiModels(
+          url: 'http://localhost:4000/v1/chat/completions',
+          apiKey: 'sk-proxy',
+          liteLLM: true,
+          client: client,
+        ),
+        ['claude-sonnet', 'gpt-mini', 'my-finetune', 'no-info'],
+      );
+      expect(requested.single.url.toString(),
+          'http://localhost:4000/v1/model/info');
+      expect(requested.single.headers['Authorization'], 'Bearer sk-proxy');
+      expect(requested.single.headers.keys.map((key) => key.toLowerCase()),
+          unorderedEquals(['authorization', 'accept']));
+
+      final plain = buildAiModelsRequest(
+        url: 'http://localhost:4000/v1/chat/completions',
+        apiKey: 'sk-proxy',
+        protocol: AiProtocol.openai,
+      );
+      expect(plain.uri.toString(), 'http://localhost:4000/v1/models');
+    });
+
+    test('finds LiteLLM /model/info under a path prefix', () {
+      final request = buildAiModelsRequest(
+        url: 'https://gateway.example.com/litellm/v1/chat/completions',
+        apiKey: 'sk-proxy',
+        protocol: AiProtocol.openai,
+        liteLLM: true,
+      );
+      expect(request.uri.toString(),
+          'https://gateway.example.com/litellm/v1/model/info');
+    });
+
     test('keeps only models that write text from TrustedRouter', () async {
       final catalog = jsonEncode({
         'data': [

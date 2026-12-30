@@ -4,6 +4,8 @@ import 'package:modu_reader/models/ai_provider.dart';
 import 'package:http/http.dart' as http;
 
 /// Fetches the list of available model IDs from an OpenAI-compatible /models endpoint.
+/// A LiteLLM proxy ([liteLLM]) is asked for /model/info instead, which says
+/// what each of its models is.
 ///
 /// Returns a sorted list of model ID strings on success, or throws an exception
 /// with a descriptive message on failure.
@@ -11,6 +13,7 @@ Future<List<String>> fetchAiModels({
   required String url,
   required String apiKey,
   AiProtocol protocol = AiProtocol.openai,
+  bool liteLLM = false,
   Duration timeout = const Duration(seconds: 10),
   http.Client? client,
 }) async {
@@ -18,6 +21,7 @@ Future<List<String>> fetchAiModels({
     url: url,
     apiKey: apiKey,
     protocol: protocol,
+    liteLLM: liteLLM,
   );
   final ownedClient = client == null ? http.Client() : null;
   final activeClient = client ?? ownedClient!;
@@ -41,6 +45,7 @@ Future<List<String>> fetchAiModels({
   if (data is! Map) {
     throw const FormatException('模型列表响应格式无效');
   }
+  if (liteLLM && protocol == AiProtocol.openai) return _liteLLMChatModels(data);
   final rawModels = data['data'] ?? data['models'];
   final models = rawModels is List ? rawModels : const <dynamic>[];
 
@@ -72,6 +77,7 @@ AiModelsRequest buildAiModelsRequest({
   required String url,
   required String apiKey,
   required AiProtocol protocol,
+  bool liteLLM = false,
 }) {
   final endpoint = Uri.tryParse(url.trim());
   if (endpoint == null ||
@@ -83,7 +89,9 @@ AiModelsRequest buildAiModelsRequest({
 
   return switch (protocol) {
     AiProtocol.openai => AiModelsRequest(
-        uri: _modelsUri(endpoint, defaultVersion: 'v1'),
+        uri: liteLLM
+            ? _liteLLMModelInfoUri(_modelsUri(endpoint, defaultVersion: 'v1'))
+            : _modelsUri(endpoint, defaultVersion: 'v1'),
         headers: {
           'Authorization': 'Bearer $apiKey',
           'Accept': 'application/json',
@@ -124,6 +132,39 @@ Uri _modelsUri(Uri endpoint, {required String defaultVersion}) {
   if (segments.isEmpty) segments.add(defaultVersion);
   segments.add('models');
   return endpoint.replace(pathSegments: segments, query: null, fragment: null);
+}
+
+/// LiteLLM serves /model/info next to /models (`/v1/model/info`).
+Uri _liteLLMModelInfoUri(Uri modelsUri) {
+  final segments = [...modelsUri.pathSegments]..removeLast();
+  return modelsUri.replace(pathSegments: [...segments, 'model', 'info']);
+}
+
+/// LiteLLM modes that answer a chat request. A model LiteLLM has no metadata
+/// for (such as a private fine-tune) reports no mode and is kept.
+const _liteLLMChatModes = {'chat', 'responses'};
+
+/// A LiteLLM proxy's /model/info lists each deployment with its mode, so
+/// embedding, image, speech and rerank routes are left out of the chat model
+/// list. Wildcard routes such as `openai/*` are not a model to pick, and a name
+/// with several deployments behind it is listed once.
+List<String> _liteLLMChatModels(Map data) {
+  final entries = data['data'];
+  if (entries is! List) {
+    throw const FormatException(
+        'LiteLLM /model/info response has no data list');
+  }
+  final ids = <String>{};
+  for (final entry in entries) {
+    if (entry is! Map) continue;
+    final name = entry['model_name'];
+    if (name is! String || name.isEmpty || name.contains('*')) continue;
+    final info = entry['model_info'];
+    final mode = info is Map ? info['mode'] : null;
+    if (mode is String && !_liteLLMChatModes.contains(mode)) continue;
+    ids.add(name);
+  }
+  return ids.toList()..sort();
 }
 
 Uri _geminiModelsUri(Uri endpoint) {

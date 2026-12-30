@@ -39,3 +39,6 @@ The AI/ML API apple-touch icon was retrieved from its official site on 2026-12-1
 and saved unchanged. The TrustedRouter apple-touch icon was retrieved from its
 official site on 2026-12-26 and saved unchanged. The MartLLM apple-touch icon
 (180×180 PNG) was retrieved from its official site on 2026-12-27 and saved unchanged.
+
+`litellm.png` is the LiteLLM apple-touch icon (180×180 PNG), retrieved from the
+official LiteLLM site on 2026-12-29 and saved unchanged.
