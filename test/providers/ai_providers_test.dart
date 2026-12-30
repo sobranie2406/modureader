@@ -216,6 +216,38 @@ void main() {
     expect(Prefs().selectedAiService, 'deepseek');
   });
 
+  test('adds the Infer preset without changing an existing selection',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': 'deepseek',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'deepseek',
+          'title': 'DeepSeek',
+          'url': 'https://api.deepseek.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': true,
+          'isBuiltin': true,
+          'model': 'deepseek-v4-flash',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+    final infer = providers.firstWhere((provider) => provider.id == 'infer');
+
+    expect(infer.title, 'Infer');
+    expect(infer.url, 'https://infer.flow7.org/v1/chat/completions');
+    expect(infer.protocol.name, 'openai');
+    expect(infer.model, 'infer/claude-sonnet-5-6:low-cost');
+    expect(infer.apiKeys, isEmpty);
+    expect(providers.first.id, 'deepseek');
+    expect(Prefs().selectedAiService, 'deepseek');
+  });
+
   test('disabling the selected provider selects another enabled provider',
       () async {
     SharedPreferences.setMockInitialValues({});

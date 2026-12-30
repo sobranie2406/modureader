@@ -17,7 +17,8 @@ enum ProviderBrand {
   siliconflow,
   aimlapi,
   trustedrouter,
-  martllm;
+  martllm,
+  infer;
 
   String get asset => 'assets/images/providers/$name.png';
 }
@@ -46,6 +47,7 @@ const _brandDomains = {
   ProviderBrand.aimlapi: ['aimlapi.com'],
   ProviderBrand.trustedrouter: ['trustedrouter.com'],
   ProviderBrand.martllm: ['martllm.com'],
+  ProviderBrand.infer: ['infer.flow7.org'],
 };
 
 const _brandNames = {
@@ -65,6 +67,7 @@ const _brandNames = {
   ProviderBrand.aimlapi: ['ai/ml api', 'aimlapi'],
   ProviderBrand.trustedrouter: ['trustedrouter'],
   ProviderBrand.martllm: ['martllm'],
+  ProviderBrand.infer: ['infer'],
 };
 
 /// Includes imported/custom providers. Prefer the actual service's host (so an

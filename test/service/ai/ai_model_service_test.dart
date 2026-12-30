@@ -159,6 +159,66 @@ void main() {
           ['legacy', 'offline', 'online', 'unknown']);
     });
 
+    test('leaves Infer video models out of the list', () async {
+      final catalog = jsonEncode({
+        'object': 'list',
+        'data': [
+          {
+            'id': 'infer/claude-sonnet-5-6:low-cost',
+            'object': 'model',
+            'owned_by': 'infer',
+            'relay': {'kind': 'exact'},
+          },
+          {
+            'id': 'infer/gpt-6.3-astra:official',
+            'object': 'model',
+            'owned_by': 'infer',
+            'relay': {'kind': 'exact'},
+          },
+          {
+            'id': 'infer/MiniMax-H3:stable',
+            'object': 'model',
+            'owned_by': 'infer',
+            'relay': {'kind': 'video_generation'},
+          },
+          {'id': 'infer/no-relay:low-cost', 'object': 'model'},
+        ],
+      });
+      final requested = <http.Request>[];
+      final client = MockClient((request) async {
+        requested.add(request);
+        return http.Response(catalog, 200);
+      });
+
+      expect(
+        await fetchAiModels(
+          url: 'https://infer.flow7.org/v1/chat/completions',
+          apiKey: 'secret',
+          client: client,
+        ),
+        [
+          'infer/claude-sonnet-5-6:low-cost',
+          'infer/gpt-6.3-astra:official',
+          'infer/no-relay:low-cost',
+        ],
+      );
+      expect(
+          requested.single.url.toString(), 'https://infer.flow7.org/v1/models');
+      expect(requested.single.headers['Authorization'], 'Bearer secret');
+
+      // Look-alike hosts keep the full list.
+      for (final url in [
+        'https://infer.flow7.org.example.net/v1/chat/completions',
+        'https://proxy.example/infer.flow7.org/v1/chat/completions',
+      ]) {
+        expect(
+          await fetchAiModels(url: url, apiKey: 'secret', client: client),
+          contains('infer/MiniMax-H3:stable'),
+          reason: url,
+        );
+      }
+    });
+
     test('keeps only models that write text from TrustedRouter', () async {
       final catalog = jsonEncode({
         'data': [

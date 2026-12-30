@@ -145,9 +145,16 @@ Uri _geminiModelsUri(Uri endpoint) {
 /// TrustedRouter does the same and gives each model a modality such as
 /// `text+image->text`; keep models that accept and return text.
 /// MartLLM includes unavailable models in its catalog.
+/// Infer lists its video models on the same endpoint and marks each one with a
+/// `relay.kind` ending in `_generation`; keep the rest.
 /// Other services keep their full list.
 bool _isChatModel(Uri modelsUri, dynamic model) {
   final host = modelsUri.host.toLowerCase();
+  if (host == 'infer.flow7.org') {
+    final relay = model is Map ? model['relay'] : null;
+    final kind = relay is Map ? relay['kind'] : null;
+    return kind is! String || !kind.endsWith('_generation');
+  }
   if (host == 'api.martllm.com' && model is Map) {
     return model['available'] != false;
   }

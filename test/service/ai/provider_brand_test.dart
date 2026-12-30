@@ -35,6 +35,7 @@ void main() {
       'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
       'https://api.trustedrouter.com/v1': ProviderBrand.trustedrouter,
       'https://api.martllm.com/v1': ProviderBrand.martllm,
+      'https://infer.flow7.org/v1': ProviderBrand.infer,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -52,6 +53,7 @@ void main() {
       'AI/ML API': ProviderBrand.aimlapi,
       'TrustedRouter': ProviderBrand.trustedrouter,
       'MartLLM': ProviderBrand.martllm,
+      'Infer': ProviderBrand.infer,
     }.entries) {
       expect(
           resolveProviderBrand(
@@ -77,6 +79,16 @@ void main() {
               title: '自定义 OpenAI 兼容',
               model: entry.key)),
           entry.value);
+    }
+  });
+
+  test('names that only contain "inference" do not get the Infer brand', () {
+    for (final title in ['Inference API', 'My inference proxy', 'Inferno']) {
+      expect(
+          resolveProviderBrand(
+              custom(url: 'https://proxy.example/v1', title: title)),
+          isNull,
+          reason: title);
     }
   });
 

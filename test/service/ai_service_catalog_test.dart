@@ -90,4 +90,28 @@ void main() {
     );
     expect(config.headers, isEmpty);
   });
+
+  test('includes an Infer preset on the exact API host', () {
+    final services = buildDefaultAiServices();
+    final infer = services.firstWhere(
+      (service) => service.identifier == 'infer',
+    );
+
+    expect(infer.title, 'Infer');
+    expect(infer.logo, 'assets/images/providers/infer.png');
+    expect(infer.defaultUrl, 'https://infer.flow7.org/v1/chat/completions');
+    expect(Uri.parse(infer.defaultUrl).host, 'infer.flow7.org');
+    expect(infer.defaultApiKey, 'YOUR_API_KEY');
+    expect(infer.defaultModel, 'infer/claude-sonnet-5-6:low-cost');
+    expect(services.first.identifier, 'openai');
+    expect(services.last.identifier, 'aimlapi');
+
+    final config = LangchainAiConfig.fromProvider(
+      providerId: infer.identifier,
+      model: infer.defaultModel,
+      apiKey: 'secret',
+      url: infer.defaultUrl,
+    );
+    expect(config.headers, isEmpty);
+  });
 }
