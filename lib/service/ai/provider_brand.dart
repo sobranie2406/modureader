@@ -18,7 +18,8 @@ enum ProviderBrand {
   aimlapi,
   trustedrouter,
   martllm,
-  litellm;
+  litellm,
+  infer;
 
   String get asset => 'assets/images/providers/$name.png';
 }
@@ -48,6 +49,7 @@ const _brandDomains = {
   ProviderBrand.trustedrouter: ['trustedrouter.com'],
   ProviderBrand.martllm: ['martllm.com'],
   ProviderBrand.litellm: ['litellm.ai'],
+  ProviderBrand.infer: ['infer.flow7.org'],
 };
 
 const _brandNames = {
@@ -68,6 +70,7 @@ const _brandNames = {
   ProviderBrand.trustedrouter: ['trustedrouter'],
   ProviderBrand.martllm: ['martllm'],
   ProviderBrand.litellm: ['litellm'],
+  ProviderBrand.infer: ['infer'],
 };
 
 /// Includes imported/custom providers. Prefer the actual service's host (so an

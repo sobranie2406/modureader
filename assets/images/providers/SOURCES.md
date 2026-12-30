@@ -42,3 +42,6 @@ official site on 2026-12-26 and saved unchanged. The MartLLM apple-touch icon
 
 `litellm.png` is the LiteLLM apple-touch icon (180×180 PNG), retrieved from the
 official LiteLLM site on 2026-12-29 and saved unchanged.
+
+`infer.png` is the Infer apple-touch icon (180×180 PNG), retrieved from the
+official Infer site on 2026-12-30 and saved unchanged.

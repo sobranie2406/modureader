@@ -103,6 +103,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultModel: 'gpt-4o-mini',
     ),
     AiServiceOption(
+      identifier: 'infer',
+      title: 'Infer',
+      logo: 'assets/images/providers/infer.png',
+      defaultUrl: 'https://infer.flow7.org/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'infer/claude-sonnet-5-6:low-cost',
+    ),
+    AiServiceOption(
       identifier: 'aimlapi',
       title: 'AI/ML API',
       logo: 'assets/images/providers/aimlapi.png',
