@@ -4,10 +4,13 @@ import 'package:modu_reader/enums/bgimg_alignment.dart';
 import 'package:modu_reader/enums/bgimg_type.dart';
 import 'package:modu_reader/models/bgimg.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
+import 'package:modu_reader/utils/image_content_type.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'dart:ui' as ui;
 
 part 'bgimg.g.dart';
 
@@ -104,47 +107,83 @@ class Bgimg extends _$Bgimg {
   }
 
   /// Import day image
-  Future<void> importImg() async {
+  /// Returns false when the picked file cannot be decoded or uses an
+  /// unsupported format, so the caller can warn instead of storing a broken
+  /// image that renders as a flat colour block.
+  Future<bool> importImg() async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: false,
     );
 
     if (result == null) {
-      return;
+      return false;
     }
 
     File image = File(result.files.single.path!);
 
     AnxLog.info('BookDetail: Image path: ${image.path}');
 
-    final extName = image.path.split('.').last;
+    final extName = await _decodedExtension(image);
+    if (extName == null) return false;
     final newName = '${DateTime.now().millisecondsSinceEpoch}.$extName';
     final newPath = '${getBgimgDir().path}${Platform.pathSeparator}$newName';
 
     await image.copy(newPath);
     ref.invalidateSelf();
+    return true;
   }
 
   /// Import night version for specified day image
-  Future<void> importNightImg(String dayImagePath) async {
+  Future<bool> importNightImg(String dayImagePath) async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.image,
       allowMultiple: false,
     );
 
     if (result == null) {
-      return;
+      return false;
     }
 
     File image = File(result.files.single.path!);
     AnxLog.info('Bgimg: Import night image for $dayImagePath');
 
+    if (await _decodedExtension(image) == null) return false;
     final nightName = _getNightImageName(dayImagePath);
     final newPath = '${getBgimgDir().path}${Platform.pathSeparator}$nightName';
 
     await image.copy(newPath);
     ref.invalidateSelf();
+    return true;
+  }
+
+  Future<String?> _decodedExtension(File image) async {
+    if (kIsWeb) return null;
+    final bytes = await image.readAsBytes();
+    final mime = imageContentType(bytes);
+    final ext = switch (mime) {
+      'image/jpeg' => 'jpg',
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      'image/bmp' => 'bmp',
+      'image/avif' => 'avif',
+      _ => null,
+    };
+    if (ext == null) {
+      AnxLog.info('Bgimg: Unsupported image encoding: ${image.path}');
+      return null;
+    }
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      frame.image.dispose();
+      codec.dispose();
+    } catch (e) {
+      AnxLog.info('Bgimg: Image decode failed: ${image.path}, $e');
+      return null;
+    }
+    return ext;
   }
 
   /// Delete night version of specified day image

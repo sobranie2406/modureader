@@ -1,5 +1,6 @@
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/utils/toast/common.dart';
 import '../reader_menu_group.dart';
 import 'dart:io';
 
@@ -58,6 +59,16 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _importBackground(Future<bool> Function() import) async {
+    final ok = await import();
+    if (!ok && mounted) {
+      AnxToast.show(ModuStrings.text(
+          context,
+          '图片无法读取或格式不支持，请使用 JPG、PNG、WebP 等常见格式。',
+          'Could not read this image. Use JPG, PNG or WebP.'));
+    }
+  }
+
   void applyBgimg(BgimgModel bgimgModel, {bool useNight = false}) {
     // Save user's selected mode, preserve existing blur and opacity
     final current = _stylePrefs.bgimg;
@@ -91,7 +102,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
         ],
       ),
       onTap: () {
-        ref.read(bgimgProvider.notifier).importImg();
+        _importBackground(ref.read(bgimgProvider.notifier).importImg);
       },
     );
   }
@@ -161,80 +172,72 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // Bottom layer: Left side day image (use Positioned to cover left half plus middle)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                right: 0,
-                child: ClipPath(
-                  clipper: _LeftDiagonalClipper(offset: _diagonalOffset),
+              // Paired day/night items split diagonally; single images show the
+              // whole picture instead of a solid placeholder covering half of it.
+              if (hasNightImg) ...[
+                Positioned.fill(
+                  child: ClipPath(
+                    clipper: _LeftDiagonalClipper(offset: _diagonalOffset),
+                    child: GestureDetector(
+                      onTap: () => applyBgimg(bgimgModel, useNight: false),
+                      child: dayImage,
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: ClipPath(
+                    clipper: _RightDiagonalClipper(offset: _diagonalOffset),
+                    child: GestureDetector(
+                      onTap: () => applyBgimg(bgimgModel, useNight: true),
+                      child: nightImage,
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _DiagonalLinePainter(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withAlpha(80),
+                        offset: _diagonalOffset,
+                      ),
+                    ),
+                  ),
+                ),
+              ] else
+                Positioned.fill(
                   child: GestureDetector(
                     onTap: () => applyBgimg(bgimgModel, useNight: false),
                     child: dayImage,
                   ),
                 ),
-              ),
-              // Bottom layer: Right side night image or import button
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                right: 0,
-                child: ClipPath(
-                  clipper: _RightDiagonalClipper(offset: _diagonalOffset),
-                  child: hasNightImg
-                      ? GestureDetector(
-                          onTap: () => applyBgimg(bgimgModel, useNight: true),
-                          child: nightImage,
-                        )
-                      : Container(
-                          color: Theme.of(context).colorScheme.surfaceContainer,
-                        ),
-                ),
-              ),
-              // Middle layer: Diagonal separator
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _DiagonalLinePainter(
-                      color:
-                          Theme.of(context).colorScheme.onSurface.withAlpha(80),
-                      offset: _diagonalOffset,
-                    ),
-                  ),
-                ),
-              ),
-              // Import night image button (placed on top of the right area)
+              // Import night image button sits in the corner so it never masks
+              // the day image or looks like a colour block in the library.
               if (showImportNightButton)
                 Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: MediaQuery.of(context).size.width * 0.4,
+                  right: 8,
+                  top: 8,
                   child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
                     onTap: () {
-                      ref
+                      _importBackground(() => ref
                           .read(bgimgProvider.notifier)
-                          .importNightImg(bgimgModel.path);
+                          .importNightImg(bgimgModel.path));
                     },
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_photo_alternate_outlined,
-                              color: Theme.of(context).colorScheme.onSurface),
-                          SizedBox(height: 4),
-                          Text(
-                            L10n.of(context).readingPageStyleImportNightImage,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainer
+                            .withAlpha(220),
                       ),
+                      child: Icon(Icons.add_photo_alternate_outlined,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.onSurface),
                     ),
                   ),
                 ),
@@ -389,7 +392,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
   Widget buildAssetBgimgItem(BgimgModel bgimgModel) {
     final dayImage = Image.asset(
       bgimgModel.path,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
       alignment: bgimgModel.alignment.alignment,
       width: double.infinity,
       height: _itemHeight,
@@ -399,7 +402,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
     if (bgimgModel.nightPath != null) {
       nightImage = Image.asset(
         bgimgModel.nightPath!,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         alignment: bgimgModel.alignment.alignment,
         width: double.infinity,
         height: _itemHeight,
@@ -425,7 +428,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
     final dayImage = Image.file(
       File(dayPath),
       key: ValueKey('${dayPath}_$timestamp'),
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
       alignment: bgimgModel.alignment.alignment,
       width: double.infinity,
       height: _itemHeight,
@@ -438,7 +441,7 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
       nightImage = Image.file(
         File(nightPath),
         key: ValueKey('${nightPath}_$timestamp'),
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         alignment: bgimgModel.alignment.alignment,
         width: double.infinity,
         height: _itemHeight,

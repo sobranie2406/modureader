@@ -20,5 +20,11 @@ String? imageContentType(Uint8List bytes) {
     return 'image/webp';
   }
   if (startsWith([0x42, 0x4d])) return 'image/bmp';
+  if (startsWith([0x52, 0x49, 0x46, 0x46]) &&
+      startsWith([0x66, 0x74, 0x79, 0x70], 8) &&
+      (startsWith([0x61, 0x76, 0x69, 0x66], 12) ||
+          startsWith([0x61, 0x76, 0x69, 0x73], 12))) {
+    return 'image/avif';
+  }
   return null;
 }
