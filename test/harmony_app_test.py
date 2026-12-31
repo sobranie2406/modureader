@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,20 @@ from patch_app import ANCHOR_COUNTS, PATCHES, install, plan
 
 
 class AppCompatibilityTest(unittest.TestCase):
+    def test_skill_panel_transitions_keep_vertical_anchors_on_ohos(self):
+        source = ROOT / 'lib/widgets/ai/ai_chat_stream.dart'
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / source.relative_to(ROOT)
+            target.parent.mkdir(parents=True)
+            target.write_bytes(source.read_bytes())
+            subprocess.run(['git', 'apply', str(ROOT / 'scripts/harmony/skill_transitions.patch')],
+                           cwd=temp, check=True)
+            adapted = target.read_text()
+            for alignment, axis in [('topCenter', '-1.0'), ('bottomCenter', '1.0')]:
+                self.assertEqual(adapted.count('axisAlignment: ' + axis), 1)
+                adapted = adapted.replace('axisAlignment: ' + axis, 'alignment: Alignment.' + alignment)
+            self.assertEqual(adapted, source.read_text())
+
     def test_removed_onboarding_leaves_one_changelog_sheet_per_entry(self):
         self.assertFalse((ROOT / 'lib/page/onboarding_screen.dart').exists())
         for relative in ('lib/service/initialization_check.dart',

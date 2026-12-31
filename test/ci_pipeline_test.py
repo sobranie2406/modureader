@@ -69,7 +69,8 @@ class SdkTest(unittest.TestCase):
         def lookup(job=run, item=artifact):
             with patch.object(sdk, "api", side_effect=[
                 dict(tag_name="v1.3.15"), dict(object=dict(type="commit", sha="a"*40)),
-                dict(workflow_runs=[job]), dict(artifacts=[item]),
+                dict(workflow_runs=[job]), *([dict(total_count=0, jobs=[])] if job["conclusion"] == "failure" else []),
+                dict(artifacts=[item]),
             ]):
                 return sdk.find_release_sdk(name)
 
@@ -79,6 +80,22 @@ class SdkTest(unittest.TestCase):
             self.assertIsNone(lookup(job={**run, **change}))
         for change in [dict(name="other"), dict(expired=True), dict(digest=None)]:
             self.assertIsNone(lookup(item={**artifact, **change}))
+
+    def test_only_post_release_notification_failures_allow_sdk_reuse(self):
+        run = dict(conclusion="failure", id=42)
+        jobs = [dict(name="linux-x64-appimage", conclusion="success"),
+                dict(name="release", conclusion="success"),
+                dict(name="notify-qq / announce", conclusion="failure")]
+        with patch.object(sdk, "api", return_value=dict(total_count=3, jobs=jobs)):
+            self.assertTrue(sdk.published_packages_passed(run))
+            for i in (0, 1):
+                jobs[i]["conclusion"] = "skipped"
+                self.assertFalse(sdk.published_packages_passed(run))
+                jobs[i]["conclusion"] = "success"
+            jobs[2]["name"] = "quality / Flutter Test 0"
+            self.assertFalse(sdk.published_packages_passed(run))
+        with patch.object(sdk, "api", return_value=dict(total_count=4, jobs=jobs)):
+            self.assertFalse(sdk.published_packages_passed(run))
 
     @patch.object(sdk, "compatible_host", return_value=True)
     @patch.object(sdk, "check_install")

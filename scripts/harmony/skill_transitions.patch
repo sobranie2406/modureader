@@ -1,0 +1,16 @@
+--- a/lib/widgets/ai/ai_chat_stream.dart
++++ b/lib/widgets/ai/ai_chat_stream.dart
+@@ -1856,5 +1856,5 @@
+                                               child: SizeTransition(
+                                                 sizeFactor: animation,
+-                                                alignment: Alignment.topCenter,
++                                                axisAlignment: -1.0,
+                                                 child: child,
+                                               ),
+@@ -1900,5 +1900,5 @@
+                                         SizeTransition(
+                                       sizeFactor: animation,
+-                                      alignment: Alignment.bottomCenter,
++                                      axisAlignment: 1.0,
+                                       child: FadeTransition(
+                                         opacity: animation,

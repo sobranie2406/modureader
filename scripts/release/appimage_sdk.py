@@ -20,6 +20,23 @@ def api(path):
         ["gh", "api", f"repos/{REPO}/{path}"], text=True, timeout=15))
 
 
+def published_packages_passed(run):
+    if run["conclusion"] == "success":
+        return True
+    if run["conclusion"] != "failure":
+        return False
+    # A failed announcement runs after publication. Never reuse failed builds.
+    result = api(f"actions/runs/{run['id']}/jobs?per_page=100")
+    jobs = result["jobs"]
+    if result["total_count"] != len(jobs):
+        return False
+    passed = {job["name"] for job in jobs if job["conclusion"] == "success"}
+    failed = {job["name"] for job in jobs if job["conclusion"] == "failure"}
+    return ({"linux-x64-appimage", "release"} <= passed
+            and bool(failed) and failed <= {"notify-qq / announce", "notify-telegram / announce"}
+            and all(job["conclusion"] in ("success", "skipped", "failure") for job in jobs))
+
+
 def find_release_sdk(name):
     """Only a successful package run at the exact stable tag may supply code."""
     if os.environ.get("GITHUB_REPOSITORY") != REPO:
@@ -30,10 +47,10 @@ def find_release_sdk(name):
     ref = api(f"git/ref/tags/{tag}")["object"]
     if ref["type"] != "commit" or not re.fullmatch(r"[a-f0-9]{40}", ref["sha"]):
         return
-    runs = api(f"actions/workflows/build.yaml/runs?head_sha={ref['sha']}&status=success&event=workflow_dispatch")
+    runs = api(f"actions/workflows/build.yaml/runs?head_sha={ref['sha']}&status=completed&event=workflow_dispatch")
     for run in runs["workflow_runs"]:
         if (run["head_repository"]["full_name"] != REPO or run["head_sha"] != ref["sha"]
-                or run["head_branch"] != f"release/{tag[1:]}" or run["conclusion"] != "success"):
+                or run["head_branch"] != f"release/{tag[1:]}" or not published_packages_passed(run)):
             continue
         items = api(f"actions/runs/{run['id']}/artifacts?name={name}")["artifacts"]
         for artifact in items:
