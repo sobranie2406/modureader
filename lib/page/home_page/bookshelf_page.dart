@@ -493,7 +493,12 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
           child: SelectionChromeSwitcher(
             key: const ValueKey('bookshelf-body-chrome'),
             selectionMode: _selectionMode,
-            normal: buildFilterBar(),
+            normal: ListenableBuilder(
+              listenable: Prefs(),
+              builder: (context, _) => Prefs().showReadingStatusFilter
+                  ? buildFilterBar()
+                  : const SizedBox.shrink(),
+            ),
             selection: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: BookSelectionActions(
