@@ -1,24 +1,13 @@
-import 'dart:io';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:modu_reader/service/installed_fonts.dart';
 
-import 'package:modu_reader/utils/get_path/get_base_path.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final fontPreviewProvider =
     FutureProvider.autoDispose.family<String?, String>((ref, filename) async {
-  if (filename.contains('/') || filename.contains('\\')) return null;
   try {
-    final file = File('${getFontDir().path}/$filename');
-    final bytes = await file.readAsBytes();
-    final family = 'preview_${sha256.convert(bytes)}';
-    final loader = FontLoader(family);
-    loader.addFont(Future.value(bytes.buffer.asByteData()));
-    await loader.load();
-    return family;
+    return await loadInstalledFamily(filename);
   } catch (_) {
     return null;
   }

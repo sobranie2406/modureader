@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:modu_reader/service/installed_fonts.dart';
 
 import 'package:modu_reader/models/storege_info_model.dart';
 import 'package:modu_reader/service/ai/ai_history.dart';
@@ -142,8 +143,13 @@ class StorageInfo extends _$StorageInfo {
   }
 
   Future<void> deleteFile(File file) async {
-    await file.delete();
+    final fonts = getFontDir();
+    if (file.parent.path == fonts.path) {
+      await removeInstalledFont(file.uri.pathSegments.last, directory: fonts);
+      ref.invalidate(fontListProvider);
+    } else {
+      await file.delete();
+    }
     state = AsyncData(await build());
-    ref.watch(fontListProvider.notifier).refresh();
   }
 }

@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
@@ -76,8 +77,8 @@ class _NotesPageState extends ConsumerState<NotesPage> {
       fontSize: 24,
       fontWeight: FontWeight.bold,
     );
-    TextStyle textStyle =
-        const TextStyle(fontSize: 18, fontFamily: 'SourceHanSerif');
+    TextStyle textStyle = TextStyle(
+        fontSize: 18, fontFamily: interfaceFontFamily ?? 'SourceHanSerif');
 
     return notesStats.when(
       data: (data) {
@@ -153,10 +154,10 @@ class _NotesPageState extends ConsumerState<NotesPage> {
     TextStyle textStyle = const TextStyle(
       fontSize: 20,
     );
-    TextStyle titleStyle = const TextStyle(
+    TextStyle titleStyle = TextStyle(
       overflow: TextOverflow.ellipsis,
       fontSize: 18,
-      fontFamily: 'SourceHanSerif',
+      fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
       fontWeight: FontWeight.bold,
     );
     TextStyle readingTimeStyle = const TextStyle(

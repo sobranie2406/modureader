@@ -16,11 +16,38 @@ class FontsSettingPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fontList = ref.watch(fontsProvider);
     final downloads = ref.watch(fontDownloadsProvider);
+    final available =
+        ref.watch(fontMirrorAvailableProvider).asData?.value == true;
+    final mirror = available && ref.watch(useFontMirrorProvider);
     final fonts = fontList.asData?.value ?? openFontDownloads;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(L10n.of(context).downloadFonts),
+        actions: [
+          if (available)
+            PopupMenuButton<bool>(
+              tooltip: ModuStrings.text(
+                  context, '开源字体下载源', 'Open font download source'),
+              initialValue: mirror,
+              onSelected: (value) =>
+                  ref.read(useFontMirrorProvider.notifier).state = value,
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                    value: false,
+                    checked: !mirror,
+                    child: const Text('GitHub')),
+                CheckedPopupMenuItem(
+                    value: true, checked: mirror, child: const Text('Gitee')),
+              ],
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(mirror ? 'Gitee' : 'GitHub'),
+                    const Icon(Icons.arrow_drop_down),
+                  ])),
+            ),
+        ],
       ),
       body: SafeArea(
         child: Align(

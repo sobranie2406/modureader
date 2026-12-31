@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:modu_reader/service/installed_fonts.dart';
+
 import 'package:modu_reader/service/book_import_source.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 
@@ -37,6 +39,7 @@ Future<void> importFont({
   FontTarget target = FontTarget.body,
   Prefs? stylePrefs,
   bool folder = false,
+  bool applySingle = true,
 }) async {
   final mobileFolder = folder && (Platform.isAndroid || Platform.isIOS);
   try {
@@ -82,7 +85,7 @@ Future<void> importFont({
         onApplied: onApplied,
         target: target,
         stylePrefs: stylePrefs,
-        applySingle: !folder);
+        applySingle: !folder && applySingle);
     final context = navigatorKey.currentContext;
     if (context != null && context.mounted) {
       final l10n = L10n.of(context);
@@ -147,6 +150,7 @@ Future<FontImportResult> importFontFiles(
       // when the user replaces a font under the same filename.
       final hash = await sha256.bind(copied.openRead()).first;
       await copied.rename('${directory.path}/${file.name}');
+      if (file.name == interfaceFontFilename) await restoreInterfaceFont();
       imported++;
       selected = FontModel(
           label: label,

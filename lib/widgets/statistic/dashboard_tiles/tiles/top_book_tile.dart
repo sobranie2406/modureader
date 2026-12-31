@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/models/statistic_data_model.dart';
 import 'package:modu_reader/providers/book_daily_reading_provider.dart';
 import 'package:modu_reader/providers/statistic_data.dart';
@@ -50,9 +51,9 @@ class TopBookTile extends StatisticsDashboardTileBase {
         final seconds = entry.values.first;
         final heroTag = 'history_top_book_${book.id}';
 
-        final TextStyle bookTitleStyle = const TextStyle(
+        final TextStyle bookTitleStyle = TextStyle(
           fontSize: 20,
-          fontFamily: 'SourceHanSerif',
+          fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
           fontWeight: FontWeight.bold,
           overflow: TextOverflow.ellipsis,
         );

@@ -8,6 +8,8 @@ import 'package:modu_reader/service/feedback/runtime_diagnostics.dart';
 import 'package:modu_reader/service/ios_linked_books.dart';
 import 'package:modu_reader/widgets/common/app_scroll_behavior.dart';
 import 'dart:async';
+import 'package:modu_reader/service/installed_fonts.dart';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/app_route_surface.dart';
@@ -228,6 +230,7 @@ Future<void> _startConfiguredApp(String diagnosticVersion) async {
   // If no migration needed, initialize paths normally
   if (!_needsMigration) {
     await initBasePath();
+    await restoreInterfaceFont();
     await BookSources.initialize(Directory(documentPath));
     await AnxLog.init();
     AnxError.init();
@@ -638,6 +641,7 @@ class _MigrationWrapperState extends State<_MigrationWrapper> {
   Future<void> _onMigrationComplete() async {
     // Initialize paths and DB after migration
     await initBasePath();
+    await restoreInterfaceFont();
     await BookSources.initialize(Directory(documentPath));
     await AnxLog.init();
     AnxError.init();

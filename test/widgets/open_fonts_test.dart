@@ -91,6 +91,50 @@ void main() {
     }
   });
 
+  test('mirror must match every pinned file and cannot set the download URL',
+      () async {
+    final manifest = [
+      for (final entry in openFonts.entries)
+        {
+          'file': entry.key,
+          'size': entry.value.size,
+          'sha256': entry.value.sha256,
+          'source': 'https://example.org/untrusted'
+        },
+    ];
+    for (final valid in [true, false]) {
+      if (!valid) manifest.last['sha256'] = 'bad';
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await http.runWithClient(() async {
+        container.listen(fontMirrorAvailableProvider, (_, __) {});
+        expect(await container.read(fontMirrorAvailableProvider.future), valid);
+      },
+          () => MockClient((request) async {
+                expect(request.url.host, 'gitee.com');
+                return http.Response(jsonEncode(manifest), 200);
+              }));
+      container.read(useFontMirrorProvider.notifier).state = true;
+      final downloads = container.read(fontDownloadsProvider.notifier);
+      final font = openFontDownloads.first;
+      Uri? requested;
+      downloads.dio.interceptors
+          .add(InterceptorsWrapper(onRequest: (options, handler) {
+        requested = options.uri;
+        handler.resolve(Response(
+            requestOptions: options,
+            data: ResponseBody.fromString('invalid', 200),
+            statusCode: 200));
+      }));
+      await downloads.startDownload(font);
+      expect(
+          requested!.host, valid ? 'gitee.com' : 'raw.githubusercontent.com');
+      if (valid) expect(requested!.path, endsWith('/fonts-v1/${font.id}'));
+      expect(container.read(fontDownloadsProvider)[font.id]!.error,
+          contains('checksum'));
+    }
+  });
+
   test('a bad download is discarded without replacing the built-in font',
       () async {
     final builtin = await File('${getFontDir().path}/$bundledFontFilename')

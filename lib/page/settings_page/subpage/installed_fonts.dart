@@ -121,8 +121,28 @@ class _InstalledFontsPageState extends ConsumerState<InstalledFontsPage> {
                       padding: EdgeInsets.zero,
                       child: ListTile(
                         leading: const Icon(Icons.font_download_outlined),
-                        title: FontNamePreview.installed(
-                            file.uri.pathSegments.last),
+                        title: Text(installedFontDisplayName(
+                            file.uri.pathSegments.last)),
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: Text(t('字体预览', 'Font preview')),
+                            content: fontPreviewBuilder(
+                                file.uri.pathSegments.last,
+                                (family) => Text(
+                                      '春风又绿江南岸，明月何时照我还？\n繁體中文 · Aa Bb Cc 0123',
+                                      style: TextStyle(
+                                          fontFamily: family,
+                                          fontSize: 22,
+                                          height: 1.5),
+                                    )),
+                            actions: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: Text(t('关闭', 'Close')))
+                            ],
+                          ),
+                        ),
                         subtitle:
                             file.uri.pathSegments.last == bundledFontFilename
                                 ? Text(t('应用内置', 'Bundled with the app'))

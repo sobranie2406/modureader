@@ -8,6 +8,7 @@ import 'package:modu_reader/enums/excerpt_share_template.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:modu_reader/providers/font_list.dart';
+import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import 'package:modu_reader/utils/get_path/get_temp_dir.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/save_img.dart';
@@ -165,18 +166,20 @@ class _ExcerptShareBottomSheetState
                 padding: const EdgeInsets.all(16.0),
                 child: FittedBox(
                   fit: BoxFit.contain,
-                  child: ExcerptShareCard(
-                    key: _cardKey,
-                    bookTitle: widget.bookTitle,
-                    author: widget.author,
-                    excerpt: widget.excerpt,
-                    chapter: widget.chapter,
-                    template: _template,
-                    font: _font,
-                    textColor: _textColor,
-                    backgroundColor: _backgroundColor,
-                    backgroundImage: _backgroundImage,
-                  ),
+                  child: fontPreviewBuilder(
+                      _font.litePath,
+                      (family) => ExcerptShareCard(
+                            key: _cardKey,
+                            bookTitle: widget.bookTitle,
+                            author: widget.author,
+                            excerpt: widget.excerpt,
+                            chapter: widget.chapter,
+                            template: _template,
+                            fontFamily: family,
+                            textColor: _textColor,
+                            backgroundColor: _backgroundColor,
+                            backgroundImage: _backgroundImage,
+                          )),
                 ),
               ),
             ),

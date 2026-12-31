@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:chinese_font_library/chinese_font_library.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
@@ -150,11 +151,13 @@ ThemeData colorSchema(
 
   ThemeData themeData = switch (brightness) {
     Brightness.light => FlexThemeData.light(
+        fontFamily: interfaceFontFamily,
         useMaterial3: true,
         swapLegacyOnMaterial3: true,
         colorScheme: colorScheme,
       ),
     Brightness.dark => FlexThemeData.dark(
+        fontFamily: interfaceFontFamily,
         useMaterial3: true,
         swapLegacyOnMaterial3: true,
         darkIsTrueBlack: prefsNotifier.trueDarkMode,

@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:flutter/services.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
@@ -51,12 +53,25 @@ class DocumentTextStyle {
   }
 
   final bool serif, justify;
+  // TextField and SelectableText merge null families with the interface theme.
+  static final _systemFamily =
+      Typography.material2021(platform: defaultTargetPlatform)
+          .black
+          .bodyLarge
+          ?.fontFamily;
+
   TextStyle get textStyle => TextStyle(
       fontSize: size,
       height: height,
       letterSpacing: spacing,
       fontFamily: FontModel.deviceFamily(font) ??
-          (font.isNotEmpty ? font : (serif ? 'SourceHanSerif' : null)),
+          (font.isNotEmpty
+              ? font
+              : serif
+                  ? 'SourceHanSerif'
+                  : interfaceFontFamily == null
+                      ? null
+                      : _systemFamily),
       fontWeight:
           FontWeight.values[((weight * 400 / 100).round() - 1).clamp(0, 8)]);
   TextAlign get alignment => switch (textAlignment) {

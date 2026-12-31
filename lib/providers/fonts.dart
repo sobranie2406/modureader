@@ -11,6 +11,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_riverpod/flutter_riverpod.dart'
+    show FutureProvider, StateProvider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'fonts.g.dart';
@@ -68,6 +70,33 @@ abstract class FontDownloadState with _$FontDownloadState {
 }
 
 const _raw = 'https://raw.githubusercontent.com/';
+const _mirror =
+    'https://gitee.com/sobranie2406/modu-models/releases/download/fonts-v1';
+
+// Never take file paths or digests from the mirror. Only offer it when it
+// advertises the same pinned files as the bundled catalog.
+final fontMirrorAvailableProvider =
+    FutureProvider.autoDispose<bool>((ref) async {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  try {
+    final response = await client
+        .get(Uri.parse('$_mirror/manifest.json'))
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) return false;
+    final files = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return openFonts.entries.every((entry) => files.any((file) =>
+        file is Map &&
+        file['file'] == entry.key &&
+        file['size'] == entry.value.size &&
+        file['sha256'] == entry.value.sha256));
+  } catch (_) {
+    return false;
+  }
+});
+
+final useFontMirrorProvider = StateProvider<bool>((ref) => false);
+
 final openFontDownloads = [
   for (final entry in openFonts.entries)
     RemoteFontModel(
@@ -130,6 +159,9 @@ class FontDownloads extends _$FontDownloads {
     if (state[fontId]?.status == DownloadStatus.downloading) return;
     final fontDir = getFontDir();
     final source = openFonts[fontId];
+    final mirror = source != null &&
+        ref.read(useFontMirrorProvider) &&
+        ref.read(fontMirrorAvailableProvider).asData?.value == true;
     for (final filePath in font.files) {
       final fileName = filePath.split('/').last;
       if (source == null
@@ -159,7 +191,11 @@ class FontDownloads extends _$FontDownloads {
         staging = await fontDir.createTemp('.font-download-');
         final tempFile = File('${staging.path}/font.part');
         await dio.download(
-          source == null ? '$fontBaseUrl$filePath' : '$_raw${source.path}',
+          source == null
+              ? '$fontBaseUrl$filePath'
+              : mirror
+                  ? '$_mirror/$fontId'
+                  : '$_raw${source.path}',
           tempFile.path,
           cancelToken: cancelToken,
           options: Options(

@@ -607,7 +607,8 @@ class DataFilesDetailTab extends StatelessWidget {
                       title: Text(file.path.split(Platform.pathSeparator).last),
                       subtitle: showDelete ? fileSizeWidget(file) : null,
                       trailing: showDelete
-                          ? file.path.endsWith('SourceHanSerifSC-Regular.otf')
+                          ? file.uri.pathSegments.last ==
+                                  'SourceHanSerifSC-Regular.otf'
                               ? null
                               : DeleteConfirm(
                                   delete: () {

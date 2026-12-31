@@ -3,7 +3,6 @@ import 'package:modu_reader/main.dart';
 import 'package:modu_reader/models/font_model.dart';
 import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
-import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'dart:io';
 
@@ -34,20 +33,6 @@ class FontList extends _$FontList {
         name: 'customFont$i',
         path: element.path.split(Platform.pathSeparator).last,
       ));
-    }
-    for (var font in fontList) {
-      if (font.path.isEmpty) {
-        continue;
-      }
-
-      final fontLoader = FontLoader(font.path);
-      final fontData =
-          await File(getFontDir().path + Platform.pathSeparator + font.path)
-              .readAsBytes();
-
-      fontLoader.addFont(Future.value(fontData.buffer.asByteData()));
-
-      await fontLoader.load();
     }
     return fontList;
   }

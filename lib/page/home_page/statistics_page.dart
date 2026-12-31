@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/reading_time.dart';
@@ -129,12 +130,12 @@ class DateBooks extends ConsumerStatefulWidget {
 }
 
 class _DateBooksState extends ConsumerState<DateBooks> {
-  final TextStyle titleStyle = const TextStyle(
-    fontSize: 30,
-    fontFamily: 'SourceHanSerif',
-    fontWeight: FontWeight.bold,
-    overflow: TextOverflow.ellipsis,
-  );
+  TextStyle get titleStyle => TextStyle(
+        fontSize: 30,
+        fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
+        fontWeight: FontWeight.bold,
+        overflow: TextOverflow.ellipsis,
+      );
 
   final pendingDeletions = <ReadingTimeDeletion>{};
 
@@ -297,12 +298,12 @@ class BookStatisticItem extends StatelessWidget {
 
   final Book book;
   final int readingTime;
-  final TextStyle bookTitleStyle = const TextStyle(
-    fontSize: 20,
-    fontFamily: 'SourceHanSerif',
-    fontWeight: FontWeight.bold,
-    overflow: TextOverflow.ellipsis,
-  );
+  TextStyle get bookTitleStyle => TextStyle(
+        fontSize: 20,
+        fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
+        fontWeight: FontWeight.bold,
+        overflow: TextOverflow.ellipsis,
+      );
   final TextStyle bookAuthorStyle = const TextStyle(
     fontSize: 12,
     color: Colors.grey,

@@ -2,12 +2,72 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/open_fonts.dart';
 import 'package:modu_reader/utils/font_parser.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 
 const bundledFontFilename = 'SourceHanSerifSC-Regular.otf';
+const _interfaceKey = 'interfaceFont';
+String get interfaceFontFilename =>
+    Prefs.isReady ? Prefs().prefs.getString(_interfaceKey) ?? '' : '';
+
+// The engine retains registered faces. Reuse identical bytes across previews,
+// sharing and the interface, without keeping an extra copy in Dart.
+final _registeredFamilies = <String, Future<void>>{};
+String? _interfaceFamily;
+String? get interfaceFontFamily =>
+    interfaceFontFilename.isEmpty ? null : _interfaceFamily;
+
+Future<String> loadInstalledFamily(String filename) async {
+  if (filename == bundledFontFilename) return 'SourceHanSerif';
+  if (!isLocalFontFilename(filename)) {
+    throw const FormatException('Invalid font');
+  }
+  final file = File('${getFontDir().path}/$filename');
+  if (await FileSystemEntity.type(file.path, followLinks: false) !=
+      FileSystemEntityType.file) {
+    throw const FileSystemException('Missing font');
+  }
+  getFontNameFromFile(file, requireNameTable: true);
+  final family = 'preview_${await sha256.bind(file.openRead()).first}';
+  try {
+    await (_registeredFamilies[family] ??= (FontLoader(family)
+          ..addFont(file.readAsBytes().then(ByteData.sublistView)))
+        .load());
+  } catch (_) {
+    _registeredFamilies.remove(family);
+    rethrow;
+  }
+  return family;
+}
+
+Future<void> selectInterfaceFont(String filename) async {
+  final family = filename.isEmpty ? null : await loadInstalledFamily(filename);
+  final prefs = Prefs().prefs;
+  final saved = filename.isEmpty
+      ? await prefs.remove(_interfaceKey)
+      : await prefs.setString(_interfaceKey, filename);
+  if (!saved) throw StateError('Could not save interface font');
+  _interfaceFamily = family;
+  Prefs().notifyExternalChange();
+}
+
+Future<void> restoreInterfaceFont() async {
+  final filename = interfaceFontFilename;
+  if (filename.isEmpty) return;
+  try {
+    _interfaceFamily = await loadInstalledFamily(filename);
+  } catch (_) {
+    _interfaceFamily = null;
+    await Prefs().prefs.remove(_interfaceKey);
+  }
+  Prefs().notifyExternalChange();
+}
+
 final _removedFonts = StreamController<String>.broadcast(sync: true);
 Stream<String> get removedFonts => _removedFonts.stream;
 
@@ -58,6 +118,10 @@ Future<Set<String>> removeInstalledFont(String filename,
   final prefs = Prefs().prefs;
   final previous = <String, String>{};
   final updates = <String, String?>{};
+  if (prefs.getString(_interfaceKey) == filename) {
+    previous[_interfaceKey] = filename;
+    updates[_interfaceKey] = null;
+  }
   bool usesFile(Map font) {
     final path = font['path'];
     final leaf = path is String && path.startsWith(RegExp(r'https?://'))
@@ -140,6 +204,7 @@ Future<Set<String>> removeInstalledFont(String filename,
     }
     rethrow;
   }
+  if (updates.containsKey(_interfaceKey)) _interfaceFamily = null;
   _removedFonts.add(filename);
   Prefs().notifyExternalChange();
   return updates.keys.toSet();

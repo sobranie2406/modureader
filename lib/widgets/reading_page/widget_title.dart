@@ -1,11 +1,12 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/widgets/reading_page/more_settings/more_settings.dart';
 import 'package:flutter/material.dart';
 
-const readerMenuTitleStyle = TextStyle(
-  fontSize: 28,
-  fontFamily: 'SourceHanSerif',
-  fontWeight: FontWeight.bold,
-);
+TextStyle get readerMenuTitleStyle => TextStyle(
+      fontSize: 28,
+      fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
+      fontWeight: FontWeight.bold,
+    );
 
 TextStyle? readerSubmenuTitleStyle(BuildContext context) => Theme.of(context)
     .textTheme

@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:flutter/material.dart';
 
 class BookDetailTypography {
@@ -18,7 +19,7 @@ class BookDetailTypography {
 
   static TextStyle title(BuildContext context) => TextStyle(
         fontSize: 24,
-        fontFamily: 'SourceHanSerif',
+        fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
         fontFamilyFallback: _serifFallback,
         fontWeight: FontWeight.bold,
         color: Theme.of(context).textTheme.bodyLarge!.color,
@@ -26,7 +27,7 @@ class BookDetailTypography {
 
   static TextStyle author(BuildContext context) => TextStyle(
         fontSize: 15,
-        fontFamily: 'SourceHanSerif',
+        fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
         fontFamilyFallback: _serifFallback,
         color: Theme.of(context).textTheme.bodyLarge!.color,
       );

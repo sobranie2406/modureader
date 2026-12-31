@@ -1,3 +1,4 @@
+import 'package:modu_reader/service/installed_fonts.dart';
 import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
@@ -35,11 +36,11 @@ class BookNotesPage extends ConsumerStatefulWidget {
 
 class _BookNotesPageState extends ConsumerState<BookNotesPage> {
   Widget bookInfo(BuildContext context, Book book, int numberOfNotes) {
-    TextStyle titleStyle = const TextStyle(
+    TextStyle titleStyle = TextStyle(
       fontSize: 24,
       fontWeight: FontWeight.bold,
       overflow: TextOverflow.ellipsis,
-      fontFamily: 'SourceHanSerif',
+      fontFamily: interfaceFontFamily ?? 'SourceHanSerif',
     );
     return FilledContainer(
       padding: const EdgeInsets.all(10.0),
@@ -391,7 +392,7 @@ class _BookNotesPageState extends ConsumerState<BookNotesPage> {
     TextStyle textStyle = TextStyle(
         fontSize: 18,
         color: Theme.of(context).textTheme.bodyLarge!.color,
-        fontFamily: 'SourceHanSerif');
+        fontFamily: interfaceFontFamily ?? 'SourceHanSerif');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

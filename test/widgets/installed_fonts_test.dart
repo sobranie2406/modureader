@@ -1,6 +1,10 @@
 import 'package:modu_reader/widgets/settings/font_name_preview.dart';
 import 'dart:io';
 
+import 'package:modu_reader/utils/color_scheme.dart';
+import 'package:modu_reader/service/ocr/document_text_style.dart';
+import 'package:modu_reader/widgets/book_detail_typography.dart';
+
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/main.dart';
@@ -88,12 +92,94 @@ void main() {
     expect(File('${getFontDir().path}/import.ttf').existsSync(), isTrue);
   });
 
+  testWidgets('interface font is independent of reading and survives reopening',
+      (tester) async {
+    final prefs = Prefs().prefs;
+    await prefs.setString('font', '{"path":"body.ttf"}');
+    await prefs.setString('englishFont', '{"path":"english.otf"}');
+    await show(tester, page: const FontManagementPage());
+    expect(find.text('Follow system'), findsOneWidget);
+    await tester.tap(find.text('Interface font'));
+    await tester.pumpAndSettle();
+    expect(find.text('import.ttf'), findsOneWidget);
+    await tester.tap(find.text('Source Han Serif (Bundled subset)'));
+    await tester.pumpAndSettle();
+    expect(interfaceFontFilename, bundledFontFilename);
+    expect(interfaceFontFamily, 'SourceHanSerif');
+    expect(const DocumentTextStyle().textStyle.fontFamily, 'Roboto');
+    expect(const DocumentTextStyle(font: 'body.ttf').textStyle.fontFamily,
+        'body.ttf');
+    await restoreInterfaceFont();
+    final context = tester.element(find.byType(FontManagementPage));
+    for (final mode in Brightness.values) {
+      await Prefs().saveThemeModeToPrefs(mode.name);
+      final theme = colorSchema(Prefs(), context, mode);
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'SourceHanSerif');
+      expect(theme.textTheme.titleLarge?.fontFamily, 'SourceHanSerif');
+    }
+    await tester.tap(find.text('Interface font'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Follow system'));
+    await tester.pumpAndSettle();
+    expect(interfaceFontFamily, isNull);
+    expect(find.text('Follow system'), findsOneWidget);
+    expect(prefs.getString('font'), '{"path":"body.ttf"}');
+    expect(prefs.getString('englishFont'), '{"path":"english.otf"}');
+  });
+
+  testWidgets('custom interface font applies to titles and resets on removal',
+      (tester) async {
+    await show(tester, page: const FontManagementPage());
+    final context = tester.element(find.byType(FontManagementPage));
+    await tester.runAsync(() async {
+      await File('assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf')
+          .copy('${getFontDir().path}/import.ttf');
+      await selectInterfaceFont('import.ttf');
+    });
+    await tester.pumpAndSettle();
+    final family = interfaceFontFamily;
+    expect(family, startsWith('preview_'));
+    expect(BookDetailTypography.title(context).fontFamily, family);
+    expect(
+        colorSchema(Prefs(), context, Brightness.light)
+            .textTheme
+            .bodyMedium
+            ?.fontFamily,
+        family);
+    expect(find.text('Atkinson Hyperlegible Next Regular'), findsOneWidget);
+    await tester.runAsync(() async {
+      await removeInstalledFont('import.ttf', directory: getFontDir());
+    });
+    await tester.pumpAndSettle();
+    expect(interfaceFontFamily, isNull);
+    expect(interfaceFontFilename, isEmpty);
+    expect(find.text('Follow system'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+      'an unavailable font at startup falls back without changing reading preferences',
+      () async {
+    await Prefs().prefs.setString('interfaceFont', 'missing.ttf');
+    await restoreInterfaceFont();
+    expect(interfaceFontFilename, isEmpty);
+    expect(interfaceFontFamily, isNull);
+    await selectInterfaceFont(bundledFontFilename);
+    await expectLater(selectInterfaceFont('import.ttf'), throwsFormatException);
+    expect(interfaceFontFilename, bundledFontFilename);
+    await selectInterfaceFont('');
+  });
+
   testWidgets('font management groups actions and opens installed fonts',
       (tester) async {
     await show(tester, page: const FontManagementPage());
     final rows = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
-    expect(rows.map((row) => (row.title as Text).data),
-        ['Download Fonts', 'Import fonts', 'Manage installed fonts']);
+    expect(rows.map((row) => (row.title as Text).data), [
+      'Interface font',
+      'Download Fonts',
+      'Import fonts',
+      'Manage installed fonts'
+    ]);
     await tester.tap(find.text('Manage installed fonts'));
     await tester.pumpAndSettle();
     expect(find.byType(InstalledFontsPage), findsOneWidget);

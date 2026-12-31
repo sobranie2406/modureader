@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:modu_reader/enums/excerpt_share_template.dart';
-import 'package:modu_reader/models/font_model.dart';
 import 'package:flutter/material.dart';
 import 'package:mongol/mongol.dart';
 
@@ -11,7 +10,7 @@ class ExcerptShareCard extends StatelessWidget {
   final String excerpt;
   final String? chapter;
   final ExcerptShareTemplateEnum template;
-  final FontModel font;
+  final String? fontFamily;
   final Color textColor;
   final Color backgroundColor;
   final String? backgroundImage;
@@ -23,7 +22,7 @@ class ExcerptShareCard extends StatelessWidget {
     required this.excerpt,
     this.chapter,
     required this.template,
-    required this.font,
+    required this.fontFamily,
     required this.textColor,
     required this.backgroundColor,
     this.backgroundImage,
@@ -60,31 +59,11 @@ class ExcerptShareCard extends StatelessWidget {
     );
   }
 
-  TextStyle _getTextStyle() {
-    FontWeight weight = FontWeight.normal;
-    final path = font.litePath;
-    switch (font.name) {
-      case 'system':
-        return TextStyle(
-          color: textColor,
-          fontWeight: weight,
-        );
-      default:
-        if (path.contains('SourceHanSerifSC')) {
-          return TextStyle(
-            color: textColor,
-            fontWeight: weight,
-            fontFamily: 'SourceHanSerif',
-          );
-        } else {
-          return TextStyle(
-            color: textColor,
-            fontWeight: weight,
-            fontFamily: path,
-          );
-        }
-    }
-  }
+  TextStyle _getTextStyle() => TextStyle(
+        color: textColor,
+        fontWeight: FontWeight.normal,
+        fontFamily: fontFamily,
+      );
 
   Widget _getModuLogo({double fontSize = 12, Color? color}) {
     color ??= textColor;
