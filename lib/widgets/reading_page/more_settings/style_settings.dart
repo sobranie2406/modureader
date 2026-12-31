@@ -292,7 +292,7 @@ class _StyleSettingsState extends State<StyleSettings> {
     return StyleSlider(
       key: const ValueKey('reader-heading-spacing'),
       icon: Icons.vertical_align_center,
-      label: ModuStrings.text(context, '章节标题间距', 'Heading spacing'),
+      label: ModuStrings.text(context, '标题间距', 'Heading gap'),
       value: bookStyle.headingSpacing,
       onChanged: (double value) {
         setState(() {
