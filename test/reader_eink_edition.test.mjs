@@ -5,13 +5,13 @@ import vm from 'node:vm'
 
 const script = readFileSync(new URL('../android-eink/src/main/assets/ink.js', import.meta.url), 'utf8')
 
-function reader(ext, version = 70, tocMode) {
+function reader(ext, version = 70, tocMode, convertChineseMode) {
   const events = [], scripts = []
   const ctx = {
     navigator: { userAgent: 'Chrome/' + version },
     location: { search: new URLSearchParams({
       url: JSON.stringify('/book/test.' + ext),
-      settings: JSON.stringify({ size: 20, spacing: 16, margin: 6, crop: true, tocMode }),
+      settings: JSON.stringify({ size: 20, spacing: 16, margin: 6, crop: true, tocMode, convertChineseMode }),
     }).toString() },
     history: { replaceState(_, __, url) {
       const params = new URLSearchParams(url)
@@ -26,6 +26,14 @@ function reader(ext, version = 70, tocMode) {
   vm.runInNewContext(script, ctx)
   return { ctx, events, scripts }
 }
+
+test('Ink passes per-book Chinese conversion to the shared reader for text books only', () => {
+  assert.equal(reader('epub').ctx.rules.convertChineseMode, 'none')
+  for (const mode of ['none', 's2t', 't2s']) {
+    assert.equal(reader('epub', 70, 'original', mode).ctx.rules.convertChineseMode, mode)
+    assert.equal(reader('pdf', 70, 'original', mode).ctx.rules.convertChineseMode, 'none')
+  }
+})
 
 test('Ink starts EPUB without the PDF engine, scripts or page animation', async () => {
   const { ctx, events, scripts } = reader('epub')

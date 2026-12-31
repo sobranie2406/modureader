@@ -53,3 +53,8 @@ https://github.com/PaddlePaddle/PaddleOCR
 See lib/service/ocr/ocr_models.dart for SHA-256 checksums and byte lengths,
 and LICENSES/PaddleOCR-Apache-2.0.txt for the license. Modu's lightweight
 pre/postprocessing and UI integration are independently implemented.
+
+Offline Chinese conversion uses opencc-js 1.4.2 (MIT, Copyright (c) 2020-2021
+The nk2028 Project), including opencc-data dictionaries (Apache-2.0).
+Source: https://github.com/nk2028/opencc-js (npm dist/esm/full.js, unmodified).
+See LICENSES/opencc-js-1.4.2.txt for both licenses.

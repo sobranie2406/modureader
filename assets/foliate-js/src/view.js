@@ -839,6 +839,7 @@ export class View extends HTMLElement {
     void entry.promise.catch(() => {})
     return entry
   }
+  clearTtsPrefetch() { this.#ttsDocuments.clear() }
   discardTTSSection(index) { this.#ttsDocuments.delete(index) }
   #warmTTSSections() {
     const current = this.tts?.sectionIndex

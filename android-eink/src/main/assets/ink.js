@@ -25,7 +25,7 @@
     justify: true, hyphenate: true, textAlign: 'justify', selectionLocale: 'zh-CN'
   }
   params.set('style', JSON.stringify(style))
-  params.set('readingRules', JSON.stringify({convertChineseMode:'none', epubTocMode:prefs.tocMode || 'auto'}))
+  params.set('readingRules', JSON.stringify({convertChineseMode:pdf ? 'none' : prefs.convertChineseMode || 'none', epubTocMode:prefs.tocMode || 'auto'}))
   history.replaceState(null, '', '?' + params)
   var results = []
   window.inkSearch = async function (query) {

@@ -2534,7 +2534,10 @@ export class Paginator extends HTMLElement {
         this.#container.append(view.element)
         this.#pendingViews.add(view)
         try {
-          const loading = view.load(src, doc => this.#styleDocument(doc), ({ vertical, rtl }) => {
+          const loading = view.load(src, doc => {
+            this.#styleDocument(doc)
+            this.prepareContinuousDocument?.(doc)
+          }, ({ vertical, rtl }) => {
             if (vertical) throw new Error('Continuous scroll requires horizontal writing')
             return this.#beforeRender({ vertical, rtl })
           })

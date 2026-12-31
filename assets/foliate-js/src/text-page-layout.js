@@ -49,10 +49,11 @@ export function preparePageRuns(doc) {
   }
   const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   const words = new Intl.Segmenter(undefined, { granularity: 'word' })
-  const runs = []
+  const runs = [], sources = []
   const template = doc.createElementNS('http://www.w3.org/1999/xhtml', 'modu-page-run')
   template.setAttribute('style', runStyle)
   for (const node of nodes) {
+    const start = runs.length
     const fragment = doc.createDocumentFragment()
     const append = text => {
       const run = template.cloneNode(false)
@@ -73,6 +74,7 @@ export function preparePageRuns(doc) {
         } else append(segment)
       }
     }
+    sources.push({node, start, end: runs.length})
     node.replaceWith(fragment)
   }
   // Move atomic note markers with their text line without changing their font/baseline.
@@ -80,9 +82,22 @@ export function preparePageRuns(doc) {
     !el.parentElement.closest(noteSelector) && !insidePublisherBlock(el, protectedBlocks))
   const noteStyles = notes.map(el => [el, ['position', 'top'].map(name =>
     [name, el.style.getPropertyValue(name), el.style.getPropertyPriority(name)])])
-  const state = { runs, notes, noteStyles, protectedBlocks }
+  const state = { runs, sources, notes, noteStyles, protectedBlocks }
   documents.set(doc, state)
   return state
+}
+
+// A mode switch needs whole phrases again, including the original text nodes.
+export function restorePageRuns(doc) {
+  resetPageAlignment(doc)
+  const state = documents.get(doc)
+  if (!state) return
+  const { runs, sources } = state
+  for (const {node, start, end} of sources) {
+    runs[start].replaceWith(node)
+    for (let i = start + 1; i < end; i++) runs[i].remove()
+  }
+  documents.delete(doc)
 }
 
 export function resetPageAlignment(doc) {

@@ -114,7 +114,7 @@ internal class BookClient(private val book: Book, private val font: File) : WebV
         if (url.scheme != "https" || url.authority != "ink.invalid") return deny()
         return try {
             when (val path = url.path) {
-                "/index.html", "/ink.js", "/dist/bundle.js", "/dist/pdf-legacy.js", "/dist/pdf-legacy.worker.js" ->
+                "/index.html", "/ink.js", "/src/vendor/opencc.js", "/dist/bundle.js", "/dist/pdf-legacy.js", "/dist/pdf-legacy.worker.js" ->
                     WebResourceResponse(if (path.endsWith(".html")) "text/html" else "application/javascript",
                         "utf-8", view.context.assets.open(path.drop(1)))
                 "/font" -> WebResourceResponse("font/ttf", null, font.inputStream())

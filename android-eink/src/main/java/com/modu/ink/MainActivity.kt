@@ -311,6 +311,7 @@ class MainActivity : Activity() {
         root.addView(footer)
         setContentView(root)
         val settings = JSONObject()
+            .put("convertChineseMode", prefs.getString("chinese:$id", "none"))
             .put("tocMode", prefs.getString("toc:$id", "auto"))
             .put("cover", prefs.getBoolean("covers",false) && !File(cacheDir,"$id.jpg").exists())
             .put("font", font.exists() && prefs.getBoolean("font", false))
@@ -437,6 +438,18 @@ class MainActivity : Activity() {
             "字号　${prefs.getInt("size",22)}" to { choose("size","字号",(14..42 step 2).toList()) },
             "行距　${prefs.getInt("spacing",16)/10f}" to { choose("spacing","行距（十分之一倍）",listOf(12,14,16,18,20,22,24)) },
             "页边距" to { choose("margin","页边距（%）",listOf(0,3,6,9,12,15)) },
+            "简繁转换" to {
+                val current = prefs.getString("chinese:$id", "none")
+                val modes = mapOf("none" to "原文", "t2s" to "简体", "s2t" to "繁体")
+                options("本书简繁转换", modes.map { (mode, name) ->
+                    (if (mode == current) "✓ $name" else name) to {
+                        if (mode != current) {
+                            prefs.edit().putString("chinese:$id", mode).apply()
+                            redraw()
+                        }
+                    }
+                })
+            },
             "竖排　" + state("vertical") to { toggle("vertical") }))
     }
     private fun links(title: String, list: JSONArray) {

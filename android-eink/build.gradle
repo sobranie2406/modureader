@@ -9,7 +9,7 @@ def (inkVersion, inkBuild) = file('../pubspec.yaml').readLines()
 def inkAssets = layout.buildDirectory.dir('generated/inkAssets')
 def readerAssets = tasks.register('readerAssets', Sync) {
     from('../assets/foliate-js') {
-        include 'index.html', 'dist/*.js', 'dist/*.txt'
+        include 'index.html', 'src/vendor/opencc.js', 'dist/*.js', 'dist/*.txt'
         filesMatching('index.html') {
             filter { line -> line.replace('./reader-bootstrap.js', './ink.js') }
         }
