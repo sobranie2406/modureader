@@ -639,7 +639,15 @@ class Resources {
         // Fixed/image pages save a spine-only CFI without an indirection.
         // It means the start of that original section, not an empty text range.
         const textAnchor = cfi.includes('!')
-        const anchor = textAnchor ? doc => CFI.toRange(doc, parts) : () => 0
+        const anchor = textAnchor
+          ? doc => {
+              try { return CFI.toRange(doc, parts) ?? 0 }
+              catch (e) {
+                console.warn('Saved CFI anchor unavailable; restored chapter start', e)
+                return 0
+              }
+            }
+          : () => 0
         return { index, anchor, textAnchor }
     }
 }

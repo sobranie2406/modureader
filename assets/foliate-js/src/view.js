@@ -622,7 +622,15 @@ export class View extends HTMLElement {
     else {
       const parts = CFI.parse(cfi)
       const index = CFI.fake.toIndex((parts.parent ?? parts).shift())
-      const anchor = cfi.includes('!') ? doc => CFI.toRange(doc, parts) : () => 0
+      const anchor = cfi.includes('!')
+        ? doc => {
+            try { return CFI.toRange(doc, parts) ?? 0 }
+            catch (e) {
+              console.warn('Saved CFI anchor unavailable; restored chapter start', e)
+              return 0
+            }
+          }
+        : () => 0
       return { index, anchor, textAnchor: cfi.includes('!') }
     }
   }

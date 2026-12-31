@@ -187,8 +187,8 @@ export const compare = (a, b) => {
 
 const isTextNode = ({ nodeType }) => nodeType === 3 || nodeType === 4
 const isElementNode = ({ nodeType }) => nodeType === 1
-const isTransparent = node => node.__moduPageRun === true ||
-    node.__moduTextFilter === true || node.__moduTranslationSource === true
+const isTransparent = node => node?.__moduPageRun === true ||
+    node?.__moduTextFilter === true || node?.__moduTranslationSource === true
 const isParallelOutput = node => node?.__moduTranslationOutput === true &&
     node.parentNode?.firstChild?.__moduTranslationSource === true
 
@@ -255,6 +255,7 @@ const partsToNode = (node, parts, filter) => {
         node = newNode
     }
     const { offset } = parts[parts.length - 1]
+    if (!node) return null
     if (!Array.isArray(node)) return { node, offset }
     // get underlying text node and offset from the chunk
     let sum = 0
@@ -263,6 +264,9 @@ const partsToNode = (node, parts, filter) => {
         if (sum + length >= offset) return { node: n, offset: offset - sum }
         sum += length
     }
+    // The saved CFI points past the text available in this rendition of the
+    // chapter. Signal an invalid anchor instead of returning undefined.
+    return null
 }
 
 const nodeToParts = (node, offset, filter) => {
@@ -315,6 +319,7 @@ export const toRange = (doc, parts, filter) => {
     const root = doc.documentElement
     const start = partsToNode(root, startParts[0], filter)
     const end = partsToNode(root, endParts[0], filter)
+    if (!start || !end) return null
 
     const range = doc.createRange()
 
