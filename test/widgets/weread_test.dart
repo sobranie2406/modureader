@@ -266,7 +266,9 @@ void main() {
         (tester) async {
       await size(tester, width: width);
       final store = MemoryWereadStore(), api = FakeWereadApi();
-      await store.bind(api.details);
+      const bookTitle = '毒堇之杯：苏格拉底、希腊黄金时代与正当的生活';
+      const author = '贝塔妮·休斯';
+      await store.bind({...api.details, 'title': bookTitle, 'author': author});
       String? adopted;
       await tester.pumpWidget(app(Scaffold(
           body: SingleChildScrollView(
@@ -282,15 +284,17 @@ void main() {
       expect(api.infos, 0);
       expect(api.reviewCalls, 0);
       expect(find.text('75.4%'), findsOneWidget);
-      final theme = Theme.of(tester.element(find.byType(WereadBookCard)));
-      expect(
-          tester.widget<Text>(find.text('Candidate')).style,
-          BookDetailTypography.title(
-              tester.element(find.byType(WereadBookCard))));
-      expect(
-          tester.widget<Text>(find.text('Author')).style,
-          BookDetailTypography.author(
-              tester.element(find.byType(WereadBookCard))));
+      final context = tester.element(find.byType(WereadBookCard));
+      final theme = Theme.of(context);
+      final titleStyle = tester.widget<Text>(find.text(bookTitle)).style!;
+      final authorStyle = tester.widget<Text>(find.text(author)).style!;
+      expect(titleStyle, BookDetailTypography.title(context));
+      expect(authorStyle, BookDetailTypography.author(context));
+      for (final style in [titleStyle, authorStyle]) {
+        expect(style.fontFamily, 'SourceHanSerif');
+        expect(style.fontFamilyFallback,
+            containsAll(['Songti SC', 'Noto Serif CJK SC', 'SimSun']));
+      }
       for (final title in [
         'WeRead · External information',
         'WeRead rating',
