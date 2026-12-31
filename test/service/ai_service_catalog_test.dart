@@ -137,4 +137,29 @@ void main() {
     );
     expect(config.headers, isEmpty);
   });
+
+  test('includes an AI API (aiapi.network) preset on the exact API host', () {
+    final services = buildDefaultAiServices();
+    final aiapi = services.firstWhere(
+      (service) => service.identifier == 'aiapi-network',
+    );
+
+    expect(aiapi.title, 'AI API (aiapi.network)');
+    expect(aiapi.logo, 'assets/images/providers/aiapinetwork.png');
+    expect(aiapi.defaultUrl, 'https://api.aiapi.network/v1/chat/completions');
+    expect(Uri.parse(aiapi.defaultUrl).host, 'api.aiapi.network');
+    expect(aiapi.defaultApiKey, 'YOUR_API_KEY');
+    expect(aiapi.defaultModel, 'deepseek-v4.1-flash');
+    expect(services.first.identifier, 'openai');
+    expect(services.last.identifier, 'aimlapi');
+
+    final config = LangchainAiConfig.fromProvider(
+      providerId: aiapi.identifier,
+      model: aiapi.defaultModel,
+      apiKey: 'secret',
+      url: aiapi.defaultUrl,
+    );
+    expect(config.baseUrl, 'https://api.aiapi.network/v1');
+    expect(config.headers, isEmpty);
+  });
 }

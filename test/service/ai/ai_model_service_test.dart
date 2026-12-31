@@ -299,6 +299,52 @@ void main() {
       }
     });
 
+    test('keeps only text models from AI API (aiapi.network)', () async {
+      final catalog = jsonEncode({
+        'object': 'list',
+        'data': [
+          {'id': 'text-b', 'object': 'model', 'type': 'text'},
+          {'id': 'text-a', 'object': 'model', 'type': 'text'},
+          {'id': 'picture', 'object': 'model', 'type': 'image'},
+          {'id': 'clip', 'object': 'model', 'type': 'video'},
+          {'id': 'voice', 'object': 'model', 'type': 'audio'},
+          {'id': 'vectors', 'object': 'model', 'type': 'embeddings'},
+          {'id': 'untyped', 'object': 'model'},
+        ],
+      });
+      final requested = <http.Request>[];
+      final client = MockClient((request) async {
+        requested.add(request);
+        return http.Response(catalog, 200);
+      });
+
+      expect(
+        await fetchAiModels(
+          url: 'https://api.aiapi.network/v1/chat/completions',
+          apiKey: 'secret',
+          client: client,
+        ),
+        ['text-a', 'text-b', 'untyped'],
+      );
+      expect(requested.single.url.toString(),
+          'https://api.aiapi.network/v1/models');
+      expect(requested.single.headers['Authorization'], 'Bearer secret');
+      expect(requested.single.headers.keys.map((key) => key.toLowerCase()),
+          unorderedEquals(['authorization', 'accept']));
+
+      // Look-alike hosts keep the full list.
+      for (final url in [
+        'https://api.aiapi.network.example.net/v1/chat/completions',
+        'https://proxy.example/api.aiapi.network/v1/chat/completions',
+      ]) {
+        expect(
+          await fetchAiModels(url: url, apiKey: 'secret', client: client),
+          contains('picture'),
+          reason: url,
+        );
+      }
+    });
+
     test('keeps only models that write text from TrustedRouter', () async {
       final catalog = jsonEncode({
         'data': [

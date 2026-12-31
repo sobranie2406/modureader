@@ -111,6 +111,14 @@ List<AiServiceOption> buildDefaultAiServices() {
       defaultModel: 'infer/claude-sonnet-5-6:low-cost',
     ),
     AiServiceOption(
+      identifier: 'aiapi-network',
+      title: 'AI API (aiapi.network)',
+      logo: 'assets/images/providers/aiapinetwork.png',
+      defaultUrl: 'https://api.aiapi.network/v1/chat/completions',
+      defaultApiKey: 'YOUR_API_KEY',
+      defaultModel: 'deepseek-v4.1-flash',
+    ),
+    AiServiceOption(
       identifier: 'aimlapi',
       title: 'AI/ML API',
       logo: 'assets/images/providers/aimlapi.png',

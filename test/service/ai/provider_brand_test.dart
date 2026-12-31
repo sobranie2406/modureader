@@ -37,6 +37,7 @@ void main() {
       'https://api.martllm.com/v1': ProviderBrand.martllm,
       'https://proxy.litellm.ai/v1': ProviderBrand.litellm,
       'https://infer.flow7.org/v1': ProviderBrand.infer,
+      'https://api.aiapi.network/v1': ProviderBrand.aiapinetwork,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -57,6 +58,7 @@ void main() {
       'LiteLLM': ProviderBrand.litellm,
       'My LiteLLM proxy': ProviderBrand.litellm,
       'Infer': ProviderBrand.infer,
+      'AI API (aiapi.network)': ProviderBrand.aiapinetwork,
     }.entries) {
       expect(
           resolveProviderBrand(
@@ -87,6 +89,17 @@ void main() {
 
   test('names that only contain "inference" do not get the Infer brand', () {
     for (final title in ['Inference API', 'My inference proxy', 'Inferno']) {
+      expect(
+          resolveProviderBrand(
+              custom(url: 'https://proxy.example/v1', title: title)),
+          isNull,
+          reason: title);
+    }
+  });
+
+  test('generic "AI API" titles do not get the AI API (aiapi.network) brand',
+      () {
+    for (final title in ['AI API', 'My AI API', '自定义 AI API']) {
       expect(
           resolveProviderBrand(
               custom(url: 'https://proxy.example/v1', title: title)),

@@ -188,6 +188,8 @@ Uri _geminiModelsUri(Uri endpoint) {
 /// MartLLM includes unavailable models in its catalog.
 /// Infer lists its video models on the same endpoint and marks each one with a
 /// `relay.kind` ending in `_generation`; keep the rest.
+/// AI API (aiapi.network) also lists image, video, audio and embedding models
+/// and gives each entry a `type`; keep `text` and entries without one.
 /// Other services keep their full list.
 bool _isChatModel(Uri modelsUri, dynamic model) {
   final host = modelsUri.host.toLowerCase();
@@ -195,6 +197,10 @@ bool _isChatModel(Uri modelsUri, dynamic model) {
     final relay = model is Map ? model['relay'] : null;
     final kind = relay is Map ? relay['kind'] : null;
     return kind is! String || !kind.endsWith('_generation');
+  }
+  if (host == 'api.aiapi.network') {
+    final type = model is Map ? model['type'] : null;
+    return type is! String || type == 'text';
   }
   if (host == 'api.martllm.com' && model is Map) {
     return model['available'] != false;

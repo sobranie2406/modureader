@@ -45,3 +45,6 @@ official LiteLLM site on 2026-12-29 and saved unchanged.
 
 `infer.png` is the Infer apple-touch icon (180×180 PNG), retrieved from the
 official Infer site on 2026-12-30 and saved unchanged.
+
+`aiapinetwork.png` is the AI API (aiapi.network) apple-touch icon (180×180 PNG),
+retrieved from the official AI API site on 2026-12-30 and saved unchanged.

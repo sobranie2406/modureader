@@ -282,6 +282,40 @@ void main() {
     expect(Prefs().selectedAiService, 'deepseek');
   });
 
+  test('adds the AI API preset without changing an existing selection',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'selectedAiService': 'deepseek',
+      'aiProviders': jsonEncode([
+        {
+          'id': 'deepseek',
+          'title': 'DeepSeek',
+          'url': 'https://api.deepseek.com/v1/chat/completions',
+          'protocol': 'openai',
+          'enabled': true,
+          'isBuiltin': true,
+          'model': 'deepseek-v4-flash',
+        },
+      ]),
+    });
+    await Prefs().initPrefs();
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final providers = container.read(aiProvidersProvider);
+    final aiapi =
+        providers.firstWhere((provider) => provider.id == 'aiapi-network');
+
+    expect(aiapi.title, 'AI API (aiapi.network)');
+    expect(aiapi.url, 'https://api.aiapi.network/v1/chat/completions');
+    expect(aiapi.protocol.name, 'openai');
+    expect(aiapi.model, 'deepseek-v4.1-flash');
+    expect(aiapi.apiKeys, isEmpty);
+    expect(resolveProviderBrand(aiapi), ProviderBrand.aiapinetwork);
+    expect(providers.first.id, 'deepseek');
+    expect(Prefs().selectedAiService, 'deepseek');
+  });
+
   test('disabling the selected provider selects another enabled provider',
       () async {
     SharedPreferences.setMockInitialValues({});
