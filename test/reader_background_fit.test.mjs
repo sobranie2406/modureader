@@ -27,6 +27,34 @@ test('background fit supports Windows-style contain without stretching or croppi
     /BgimgFitEnum\.contain => BoxFit\.contain/)
 })
 
+test('background alignment reaches the reader CSS', async () => {
+  const paginator = await read('assets/foliate-js/src/paginator.js')
+  const start = paginator.indexOf('const getBackground = (bgimgUrl)')
+  const end = paginator.indexOf('const makeMarginals')
+  const {applyBackground} = runInNewContext(
+    paginator.slice(start, end) + '\n({applyBackground})')
+  const position = (alignment) => {
+    const el = {style: {}}
+    applyBackground(el, 'bg.jpg', 0, 1, 'contain', alignment)
+    return el.style.backgroundPosition
+  }
+  assert.equal(position('center'), 'center center')
+  assert.equal(position('top'), 'center top')
+  assert.equal(position('bottom'), 'center bottom')
+  assert.equal(position('left'), 'left center')
+  assert.equal(position('right'), 'right center')
+
+  assert.match(await read('assets/foliate-js/src/book.js'),
+    /setAttribute\('bgimg-alignment', style\.bgimgAlignment \?\? 'center'\)/)
+  for (const finalPath of [
+    'lib/page/book_player/epub_player.dart',
+    'lib/utils/webView/gererate_url.dart',
+    'lib/utils/webView/webview_initial_variable.dart',
+  ]) {
+    assert.match(await read(finalPath), /bgimgAlignment/, finalPath)
+  }
+})
+
 test('every localization catalog defines the contain fit label', async () => {
   const files = (await readdir(new URL('../lib/l10n/', import.meta.url)))
       .filter((file) => file.endsWith('.arb'))

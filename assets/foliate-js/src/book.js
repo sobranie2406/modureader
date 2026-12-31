@@ -1782,6 +1782,7 @@ const setStyle = (oldStyle) => {
   }
   const paintKeys = ['backgroundColor', 'fontColor', 'readingNightMode',
     'backgroundImage', 'bgimgBlur', 'bgimgOpacity', 'bgimgFit', 'verticalPageChrome',
+    'bgimgAlignment',
     'pageCurl', 'selectionSafeInsets']
   // Flutter resends the full settings payload when Android hides its system bars.
   // A horizontal chapter does not use the vertical gutters for pagination.
@@ -1861,6 +1862,7 @@ const setStyle = (oldStyle) => {
   reader.view.renderer.setAttribute('bgimg-blur', style.bgimgBlur ?? 0)
   reader.view.renderer.setAttribute('bgimg-opacity', style.bgimgOpacity ?? 1)
   reader.view.renderer.setAttribute('bgimg-fit', style.bgimgFit ?? 'cover')
+  reader.view.renderer.setAttribute('bgimg-alignment', style.bgimgAlignment ?? 'center')
 
   const fontSize = Number(style.fontSize)
   const newStyle = {

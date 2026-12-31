@@ -75,6 +75,7 @@ Future<void> webviewInitialVariable(
           pageCurl: ${Prefs().pageCurl},
           maxColumnCount: ${bookStyle.maxColumnCount},
           headingSpacing: ${bookStyle.headingSpacing},
+          bgimgAlignment: '${Prefs().bgimg.alignment.name}',
       }
       let readingRules = {
         convertChineseMode: '${Prefs().readingRules.convertChineseMode.name}',
