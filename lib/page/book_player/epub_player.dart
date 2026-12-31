@@ -1343,6 +1343,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         customCSSEnabled: ${Prefs().customCssSelection(cssBookKey).enabled},
         useBookStyles: ${stylePrefs.useBookStyles},
         headingFontSize: ${style.headingFontSize},
+        headingSpacing: ${style.headingSpacing},
         codeHighlightTheme: '${stylePrefs.codeHighlightTheme.code}',
       })
       ''');

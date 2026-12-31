@@ -74,6 +74,7 @@ Future<void> webviewInitialVariable(
           pageTurnStyle: '${Prefs().pageTurnStyle.name}',
           pageCurl: ${Prefs().pageCurl},
           maxColumnCount: ${bookStyle.maxColumnCount},
+          headingSpacing: ${bookStyle.headingSpacing},
       }
       let readingRules = {
         convertChineseMode: '${Prefs().readingRules.convertChineseMode.name}',

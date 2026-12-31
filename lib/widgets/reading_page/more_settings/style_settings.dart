@@ -4,6 +4,7 @@ import '../reader_menu_group.dart';
 import 'package:modu_reader/enums/text_alignment.dart';
 import 'package:modu_reader/enums/writing_mode.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/book_style.dart';
 import 'package:modu_reader/page/reading_page.dart';
 import 'package:modu_reader/widgets/icon_and_text.dart';
@@ -265,7 +266,7 @@ class _StyleSettingsState extends State<StyleSettings> {
       ]);
     }
 
-    Widget headingFontSizeSlider(BookStyle bookStyle, StateSetter setState) {
+  Widget headingFontSizeSlider(BookStyle bookStyle, StateSetter setState) {
       bool enabled = !_document && !_stylePrefs.useBookStyles;
       return StyleSlider(
         key: const ValueKey('reader-heading-size'),
@@ -286,7 +287,28 @@ class _StyleSettingsState extends State<StyleSettings> {
       );
     }
 
-    Widget textAlignment() {
+  Widget headingSpacingSlider(BookStyle bookStyle, StateSetter setState) {
+    bool enabled = !_document && !_stylePrefs.useBookStyles;
+    return StyleSlider(
+      key: const ValueKey('reader-heading-spacing'),
+      icon: Icons.vertical_align_center,
+      label: ModuStrings.text(context, '章节标题间距', 'Heading spacing'),
+      value: bookStyle.headingSpacing,
+      onChanged: (double value) {
+        setState(() {
+          bookStyle.headingSpacing = value;
+          _saveBookStyle(bookStyle);
+        });
+      },
+      min: 0,
+      max: 2,
+      divisions: 20,
+      labelFormatter: (value) => value.toStringAsFixed(1),
+      enabled: enabled,
+    );
+  }
+
+  Widget textAlignment() {
       final items = [
         {
           "icon": Icons.auto_awesome,
@@ -397,6 +419,9 @@ class _StyleSettingsState extends State<StyleSettings> {
             ReaderSettingAvailability(
                 enabled: !_document,
                 child: headingFontSizeSlider(bookStyle, setState)),
+            ReaderSettingAvailability(
+                enabled: !_document,
+                child: headingSpacingSlider(bookStyle, setState)),
           ],
         ),
       );

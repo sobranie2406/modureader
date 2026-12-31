@@ -28,4 +28,20 @@ void main() {
       expect(() => BookStyle.fromJson(jsonEncode(data)), throwsFormatException);
     }
   });
+
+  test('heading spacing defaults, persists and falls back when invalid', () {
+    expect(BookStyle().headingSpacing, 0.5);
+    final style = BookStyle(headingSpacing: 1.2);
+    expect(style.toMap()['headingSpacing'], 1.2);
+    expect(jsonDecode(style.toJson())['headingSpacing'], 1.2);
+    expect(BookStyle.fromJson(style.toJson()).headingSpacing, 1.2);
+    expect(style.copyWith(fontSize: 1.6).headingSpacing, 1.2);
+    expect(style.copyWith(headingSpacing: 0).headingSpacing, 0);
+    final legacy = BookStyle().toMap()..remove('headingSpacing');
+    expect(BookStyle.fromJson(jsonEncode(legacy)).headingSpacing, 0.5);
+    for (final invalid in [-0.1, 2.1]) {
+      final data = {...BookStyle().toMap(), 'headingSpacing': invalid};
+      expect(BookStyle.fromJson(jsonEncode(data)).headingSpacing, 0.5);
+    }
+  });
 }

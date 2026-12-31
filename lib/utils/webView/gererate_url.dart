@@ -142,6 +142,7 @@ String generateUrl(
     'customCSSEnabled': Prefs().customCssSelection(cssBookKey).enabled,
     'useBookStyles': stylePrefs.useBookStyles,
     'headingFontSize': bookStyle.headingFontSize,
+    'headingSpacing': bookStyle.headingSpacing,
     'codeHighlightTheme': stylePrefs.codeHighlightTheme.code,
   };
 
