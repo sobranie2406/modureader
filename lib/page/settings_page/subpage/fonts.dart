@@ -1,3 +1,5 @@
+import 'package:modu_reader/l10n/modu_strings.dart';
+import 'package:modu_reader/service/open_fonts.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:flutter/material.dart';
@@ -13,149 +15,150 @@ class FontsSettingPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fontList = ref.watch(fontsProvider);
+    final downloads = ref.watch(fontDownloadsProvider);
+    final fonts = fontList.asData?.value ?? openFontDownloads;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(L10n.of(context).downloadFonts),
       ),
-      body: fontList.when(
-        data: (fonts) {
-          if (fonts.isEmpty) {
-            return const Center(
-              child: EinkStaticIndicator(child: CircularProgressIndicator()),
-            );
-          }
-
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: ListView.builder(
-                itemCount: fonts.length,
-                itemBuilder: (context, index) {
-                  final font = fonts[index];
-                  return FilledContainer(
-                    margin: const EdgeInsets.all(8.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // This upstream specimen contains missing CJK glyphs.
-                        // Use the actual bundled face, not a system-font stand-in.
-                        if (font.name.trim().toLowerCase() ==
-                            'atkinson hyperlegible next')
-                          const Padding(
-                            padding: EdgeInsets.all(20),
-                            child: Center(
-                              child: Text(
-                                'ABCDEFGHIJK abcdefghijk\n0123456789',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'AtkinsonPreview',
-                                  fontSize: 28,
-                                  height: 1.4,
-                                  fontWeight: FontWeight.w400,
-                                ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 840),
+            child: ListView.builder(
+              itemCount: fonts.length + (fontList.hasError ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == fonts.length) {
+                  return Center(
+                      child: TextButton.icon(
+                    onPressed: () => ref.invalidate(fontsProvider),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(ModuStrings.text(
+                        context, '重新加载更多字体', 'Retry loading more fonts')),
+                  ));
+                }
+                final font = fonts[index];
+                final source = openFonts[font.id];
+                return FilledContainer(
+                  margin: const EdgeInsets.all(8.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // This upstream specimen contains missing CJK glyphs.
+                      // Use the actual bundled face, not a system-font stand-in.
+                      if (font.name.trim().toLowerCase() ==
+                          'atkinson hyperlegible next')
+                        const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Center(
+                            child: Text(
+                              'ABCDEFGHIJK abcdefghijk\n0123456789',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'AtkinsonPreview',
+                                fontSize: 28,
+                                height: 1.4,
+                                fontWeight: FontWeight.w400,
                               ),
-                            ),
-                          )
-                        else if (font.preview.isNotEmpty)
-                          Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 480),
-                              child: LayoutBuilder(
-                                  builder: (context, constraints) =>
-                                      CachedNetworkImage(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface,
-                                        imageUrl:
-                                            'https://fonts.anxcye.com/${font.preview}',
-                                        width: constraints.maxWidth,
-                                        height: (constraints.maxWidth * 0.28)
-                                            .clamp(96.0, 140.0),
-                                        fit: BoxFit.contain,
-                                        placeholder: (context, url) =>
-                                            const Center(
-                                          child: EinkStaticIndicator(
-                                              child:
-                                                  CircularProgressIndicator()),
-                                        ),
-                                        errorWidget: (context, url, error) =>
-                                            const Icon(Icons.error),
-                                      )),
                             ),
                           ),
-                        const Divider(),
-                        Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                font.name,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(font.desc),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                alignment: WrapAlignment.end,
-                                spacing: 8,
-                                children: [
-                                  TextButton.icon(
-                                    onPressed: () {
-                                      launchUrlString(
-                                        font.official,
-                                        mode: LaunchMode.externalApplication,
-                                      );
-                                    },
-                                    icon: const Icon(Icons.link),
-                                    label: Text(
-                                      L10n.of(context).fontOfficialWebsite,
-                                      style: TextStyle(
-                                        color: Theme.of(context).primaryColor,
-                                        decoration: TextDecoration.underline,
+                        )
+                      else if (font.preview.isNotEmpty)
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    CachedNetworkImage(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      imageUrl: '$fontBaseUrl${font.preview}',
+                                      width: constraints.maxWidth,
+                                      height: (constraints.maxWidth * 0.28)
+                                          .clamp(96.0, 140.0),
+                                      fit: BoxFit.contain,
+                                      placeholder: (context, url) =>
+                                          const Center(
+                                        child: EinkStaticIndicator(
+                                            child: CircularProgressIndicator()),
                                       ),
-                                    ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: () {
-                                      launchUrlString(
-                                        font.license.url,
-                                        mode: LaunchMode.externalApplication,
-                                      );
-                                    },
-                                    icon: const Icon(Icons.link),
-                                    label: Text(
-                                      font.license.name,
-                                      style: TextStyle(
-                                        color: Theme.of(context).primaryColor,
-                                        decoration: TextDecoration.underline,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              _buildDownloadButton(context, ref, font),
-                            ],
+                                      errorWidget: (context, url, error) =>
+                                          const Icon(Icons.error),
+                                    )),
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      if (source == null) const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              source == null
+                                  ? font.name
+                                  : ModuStrings.text(
+                                      context, source.zh, source.en),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(font.desc),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 8,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () {
+                                    launchUrlString(
+                                      font.official,
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.link),
+                                  label: Text(
+                                    L10n.of(context).fontOfficialWebsite,
+                                    style: TextStyle(
+                                      color: Theme.of(context).primaryColor,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () {
+                                    launchUrlString(
+                                      font.license.url,
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.link),
+                                  label: Text(
+                                    font.license.name,
+                                    style: TextStyle(
+                                      color: Theme.of(context).primaryColor,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            _buildDownloadButton(
+                                context, ref, font, downloads[font.id]),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-          );
-        },
-        loading: () => const Center(
-            child: EinkStaticIndicator(child: CircularProgressIndicator())),
-        error: (error, stack) => Center(
-          child: Text(L10n.of(context).fontFailedToLoadFonts),
+          ),
         ),
       ),
     );
@@ -165,8 +168,8 @@ class FontsSettingPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     RemoteFontModel font,
+    FontDownloadState? downloadState,
   ) {
-    final downloadState = ref.watch(fontDownloadsProvider)[font.id];
     final fontDownloads = ref.read(fontDownloadsProvider.notifier);
     final isAllFilesDownloaded =
         font.files.every((file) => fontDownloads.isDownloaded(font.id, file));

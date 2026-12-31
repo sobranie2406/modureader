@@ -12,6 +12,12 @@ ReadAny Team; see LICENSES/ReadAny-GPL-3.0-or-later.txt.
 Source: https://github.com/sobranie2406/modureader
 Third-party notices remain in their original source and dependency distributions.
 
+The bundled Source Han Serif CN subset is derived from Adobe's 2017 font
+with Reserved Font Name 'Source'. Optional downloads use unmodified fonts.
+See LICENSES/SourceHanSerif-OFL.txt, LICENSES/SourceHanSans-OFL.txt,
+LICENSES/LXGWWenKai-OFL.txt and LICENSES/Literata-OFL.txt for SIL OFL 1.1
+terms and individual copyright notices.
+
 The font-download specimen uses an unmodified Atkinson Hyperlegible Next Regular
 font, Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors.
 Source: https://github.com/googlefonts/atkinson-hyperlegible-next

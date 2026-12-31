@@ -134,6 +134,10 @@ Future<void> main(List<String> arguments) async {
       'BGE embedding models': 'LICENSES/BGE-Embedding-MIT.txt',
       'E5 embedding model': 'LICENSES/E5-Embedding-MIT.txt',
       'PP-OCRv4 / RapidOCR models': 'LICENSES/PaddleOCR-Apache-2.0.txt',
+      'Source Han Serif': 'LICENSES/SourceHanSerif-OFL.txt',
+      'Source Han Sans': 'LICENSES/SourceHanSans-OFL.txt',
+      'LXGW WenKai': 'LICENSES/LXGWWenKai-OFL.txt',
+      'Literata': 'LICENSES/Literata-OFL.txt',
       'Atkinson Hyperlegible Next': 'LICENSES/AtkinsonHyperlegibleNext-OFL.txt',
     }.entries) {
       yield LicenseEntryWithLineBreaks(

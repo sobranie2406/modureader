@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/service/open_fonts.dart';
 import 'package:modu_reader/utils/font_parser.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 
@@ -18,6 +19,12 @@ bool isLocalFontFilename(String name) =>
 
 String installedFontDisplayName(String filename) {
   if (!isLocalFontFilename(filename)) return filename;
+  final openFont = openFonts[filename];
+  if (openFont != null) {
+    return Prefs().effectiveLocale.languageCode == 'zh'
+        ? openFont.zh
+        : openFont.en;
+  }
   if (filename == bundledFontFilename) {
     final locale = Prefs().effectiveLocale;
     if (locale.languageCode == 'zh') {

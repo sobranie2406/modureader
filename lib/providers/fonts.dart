@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:modu_reader/providers/font_list.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
-import 'package:modu_reader/utils/get_path/get_temp_dir.dart';
+import 'package:modu_reader/service/installed_fonts.dart';
+import 'package:modu_reader/service/open_fonts.dart';
+import 'package:modu_reader/utils/font_parser.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -64,46 +67,80 @@ abstract class FontDownloadState with _$FontDownloadState {
   }) = _FontDownloadState;
 }
 
+const _raw = 'https://raw.githubusercontent.com/';
+final openFontDownloads = [
+  for (final entry in openFonts.entries)
+    RemoteFontModel(
+      id: entry.key,
+      name: entry.value.en,
+      files: [entry.key],
+      size: entry.value.size,
+      preview: '',
+      desc: '${(entry.value.size / 1048576).toStringAsFixed(1)} MiB',
+      official: entry.value.official,
+      license:
+          LicenseModel(name: 'SIL OFL 1.1', url: '$_raw${entry.value.license}'),
+    ),
+];
+
+bool _canDownloadExternalFile(String path) {
+  final name = path.split('/').last;
+  return isLocalFontFilename(name) &&
+      name.toLowerCase() != bundledFontFilename.toLowerCase() &&
+      !openFonts.keys.any((key) => key.toLowerCase() == name.toLowerCase());
+}
+
 @Riverpod(keepAlive: true)
 class Fonts extends _$Fonts {
-  final Dio dio = Dio();
-
   @override
   Future<List<RemoteFontModel>> build() async {
-    final response = await http.get(Uri.parse(fontManifestUrl));
-    if (response.statusCode == 200) {
-      final List<dynamic> jsonList = jsonDecode(response.body);
-      return jsonList.map((json) => RemoteFontModel.fromJson(json)).toList();
-    } else {
-      throw Exception('Failed to load fonts manifest');
+    final response = await http
+        .get(Uri.parse(fontManifestUrl))
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw const FormatException('Font manifest unavailable');
     }
+    final jsonList = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return [
+      ...openFontDownloads,
+      for (final font in jsonList.map((item) => RemoteFontModel.fromJson(item)))
+        if (!openFonts.containsKey(font.id) &&
+            font.files.isNotEmpty &&
+            font.files.every(_canDownloadExternalFile))
+          font,
+    ];
   }
 }
 
 @Riverpod(keepAlive: true)
 class FontDownloads extends _$FontDownloads {
+  final dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+  ));
+
   @override
   Map<String, FontDownloadState> build() {
+    ref.onDispose(() => dio.close(force: true));
     return {};
   }
 
   Future<void> startDownload(RemoteFontModel font) async {
     final fontId = font.id;
-    final tempDir = await getAnxTempDir();
+    if (state[fontId]?.status == DownloadStatus.downloading) return;
     final fontDir = getFontDir();
-    final dio = Dio();
-
-    if (!fontDir.existsSync()) {
-      fontDir.createSync(recursive: true);
-    }
-
+    final source = openFonts[fontId];
     for (final filePath in font.files) {
       final fileName = filePath.split('/').last;
-      final tempFilePath = '${tempDir.path}/$fileName';
-      final finalFilePath = '${fontDir.path}${Platform.pathSeparator}$fileName';
-
+      if (source == null
+          ? !_canDownloadExternalFile(filePath)
+          : filePath != fontId) {
+        throw const FormatException('Invalid font filename');
+      }
+      if (isDownloaded(fontId, filePath)) continue;
+      final finalFile = File('${fontDir.path}/$fileName');
       final knownFileSize = font.size;
-
+      Directory? staging;
       final cancelToken = CancelToken();
 
       state = {
@@ -118,9 +155,12 @@ class FontDownloads extends _$FontDownloads {
       };
 
       try {
+        await fontDir.create(recursive: true);
+        staging = await fontDir.createTemp('.font-download-');
+        final tempFile = File('${staging.path}/font.part');
         await dio.download(
-          '$fontBaseUrl$filePath',
-          tempFilePath,
+          source == null ? '$fontBaseUrl$filePath' : '$_raw${source.path}',
+          tempFile.path,
           cancelToken: cancelToken,
           options: Options(
             headers: {
@@ -133,8 +173,8 @@ class FontDownloads extends _$FontDownloads {
               total = knownFileSize;
             }
 
-            if (total != -1) {
-              final progress = received / total;
+            if (total > 0 && !cancelToken.isCancelled) {
+              final progress = (received / total).clamp(0.0, 1.0);
               state = {
                 ...state,
                 fontId: state[fontId]!.copyWith(progress: progress)
@@ -143,35 +183,25 @@ class FontDownloads extends _$FontDownloads {
           },
         );
 
-        final tempFile = File(tempFilePath);
-        if (await tempFile.exists()) {
-          final finalFile = File(finalFilePath);
-          if (await finalFile.exists()) {
-            await finalFile.delete();
-          }
-
-          final finalDirectory = Directory(finalFilePath.substring(
-              0, finalFilePath.lastIndexOf(Platform.pathSeparator)));
-          if (!await finalDirectory.exists()) {
-            await finalDirectory.create(recursive: true);
-          }
-
-          await tempFile.copy(finalFilePath);
-          await tempFile.delete();
-
-          state = {
-            ...state,
-            fontId: state[fontId]!.copyWith(
-              status: DownloadStatus.completed,
-              progress: 1.0,
-            )
-          };
+        if (source != null &&
+            (await tempFile.length() != source.size ||
+                (await sha256.bind(tempFile.openRead()).first).toString() !=
+                    source.sha256)) {
+          throw const FormatException('Font checksum mismatch');
         }
+        getFontNameFromFile(tempFile, requireNameTable: true);
+        if (cancelToken.isCancelled) return;
+        await tempFile.rename(finalFile.path);
+        ref.invalidate(fontListProvider);
+        state = {
+          ...state,
+          fontId: state[fontId]!.copyWith(
+            status: DownloadStatus.completed,
+            progress: 1.0,
+          )
+        };
       } catch (e) {
-        if (e is DioException && e.type == DioExceptionType.cancel) {
-          return;
-        }
-
+        if (cancelToken.isCancelled) return;
         state = {
           ...state,
           fontId: state[fontId]!.copyWith(
@@ -179,9 +209,11 @@ class FontDownloads extends _$FontDownloads {
             error: e.toString(),
           )
         };
+        return;
       } finally {
-        // refresh font list
-        ref.watch(fontListProvider.notifier).refresh();
+        if (staging != null && await staging.exists()) {
+          await staging.delete(recursive: true);
+        }
       }
     }
   }
