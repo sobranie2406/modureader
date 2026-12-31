@@ -445,6 +445,8 @@
   "readingPageStyleDeleteNightImage": "夜間画像を削除",
   "readingPageStyleBgimgFit": "表示",
   "readingPageStyleBgimgFitCover": "カバー",
+
+  "readingPageStyleBgimgFitContain": "フィット",
   "readingPageStyleBgimgFitStretch": "伸縮",
   "readingPageStyleBgimgBlur": "ぼかし",
   "readingPageStyleBgimgOpacity": "不透明度",

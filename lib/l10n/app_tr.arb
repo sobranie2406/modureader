@@ -447,6 +447,8 @@
   "readingPageStyleDeleteNightImage": "Gece görüntüsünü sil",
   "readingPageStyleBgimgFit": "Dolgu",
   "readingPageStyleBgimgFitCover": "Kapla",
+
+  "readingPageStyleBgimgFitContain": "Sığdır",
   "readingPageStyleBgimgFitStretch": "Esnet",
   "readingPageStyleBgimgBlur": "Bulanıklaştırma",
   "readingPageStyleBgimgOpacity": "Opaklık",

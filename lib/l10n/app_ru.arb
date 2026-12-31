@@ -447,6 +447,8 @@
   "readingPageStyleDeleteNightImage": "Удалить ночное изображение",
   "readingPageStyleBgimgFit": "Заполнение",
   "readingPageStyleBgimgFitCover": "С обрезкой",
+
+  "readingPageStyleBgimgFitContain": "Вписать",
   "readingPageStyleBgimgFitStretch": "Растянуть",
   "readingPageStyleBgimgBlur": "Размытие",
   "readingPageStyleBgimgOpacity": "Прозрачность",

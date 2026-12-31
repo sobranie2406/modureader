@@ -226,7 +226,11 @@ const applyBackground = (el, bgimgUrl, blur, opacity, fit) => {
   el.style.backgroundPosition = 'center center'
   el.style.backgroundRepeat = 'no-repeat'
   el.style.backgroundAttachment = 'scroll'
-  el.style.backgroundSize = fit === 'stretch' ? '100% 100%' : 'cover'
+  el.style.backgroundSize = fit === 'stretch'
+    ? '100% 100%'
+    : fit === 'contain'
+      ? 'contain'
+      : 'cover'
   el.style.filter = (blur && blur > 0) ? `blur(${blur}px)` : ''
   el.style.opacity = (opacity != null) ? opacity : 1
   // Expand the background element beyond its grid cell when blur is active so

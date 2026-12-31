@@ -1,5 +1,6 @@
 enum BgimgFitEnum {
   cover('cover'),
+  contain('contain'),
   stretch('stretch');
 
   const BgimgFitEnum(this.code);

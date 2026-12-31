@@ -479,6 +479,8 @@
   "readingPageStyleDeleteNightImage": "刪夜圖",
   "readingPageStyleBgimgFit": "填充",
   "readingPageStyleBgimgFitCover": "鋪滿",
+
+  "readingPageStyleBgimgFitContain": "適應",
   "readingPageStyleBgimgFitStretch": "拉伸",
   "readingPageStyleBgimgBlur": "虛化",
   "readingPageStyleBgimgOpacity": "透明度",

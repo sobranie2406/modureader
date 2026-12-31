@@ -522,6 +522,10 @@ class _BgimgSelectorState extends ConsumerState<BgimgSelector> {
         label: l10n.readingPageStyleBgimgFitCover,
       ),
       SegmentButtonItem<BgimgFitEnum>(
+        value: BgimgFitEnum.contain,
+        label: l10n.readingPageStyleBgimgFitContain,
+      ),
+      SegmentButtonItem<BgimgFitEnum>(
         value: BgimgFitEnum.stretch,
         label: l10n.readingPageStyleBgimgFitStretch,
       ),

@@ -445,6 +445,8 @@
   "readingPageStyleDeleteNightImage": "Nachtbild löschen",
   "readingPageStyleBgimgFit": "Füllung",
   "readingPageStyleBgimgFitCover": "Cover",
+
+  "readingPageStyleBgimgFitContain": "Einpassen",
   "readingPageStyleBgimgFitStretch": "Strecken",
   "readingPageStyleBgimgBlur": "Weichzeichner",
   "readingPageStyleBgimgOpacity": "Deckkraft",
