@@ -472,7 +472,7 @@ jobs:
             --volume "$PWD/scripts/release/verify_linux_appimage.py:/verify_linux_appimage.py:ro" \
             archlinux:base bash -euc '
               pacman -Syu --noconfirm --needed \
-                gtk3 libepoxy libsecret sqlite bubblewrap xdg-dbus-proxy \
+                gtk3 libatomic libepoxy libsecret sqlite bubblewrap xdg-dbus-proxy \
                 libsoup3 libavif enchant woff2 harfbuzz-icu libgcrypt libtasn1 \
                 libjpeg-turbo libpng lcms2 libwebp openjpeg2 libseccomp gst-plugins-bad-libs \
                 gstreamer gst-plugins-base gst-plugins-good libpulse alsa-lib \

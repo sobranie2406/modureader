@@ -96,7 +96,7 @@ sudo apparmor_parser --skip-read-cache --replace /etc/apparmor.d/bwrap-userns-re
 #### Arch Linux
 
 ```sh
-sudo pacman -Syu --needed bubblewrap xdg-dbus-proxy gtk3 libepoxy libsecret sqlite \
+sudo pacman -Syu --needed bubblewrap xdg-dbus-proxy gtk3 libatomic libepoxy libsecret sqlite \
   libsoup3 libavif enchant woff2 harfbuzz-icu libgcrypt libtasn1 \
   libjpeg-turbo libpng lcms2 libwebp openjpeg2 libseccomp gst-plugins-bad-libs \
   gstreamer gst-plugins-base gst-plugins-good libpulse alsa-lib libglvnd
