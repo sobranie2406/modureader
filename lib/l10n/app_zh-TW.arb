@@ -1,4 +1,5 @@
 {
+  "newYearGreeting": "元旦快樂",
   "settingsAiProviderReasoningEffort": "推理強度",
   "settingsAiProviderReasoningEffortHelp": "預設為「自動」，不會傳送此參數。部分模型或供應商可能忽略此參數；若不支援 reasoning_effort，也可能拒絕請求。",
   "settingsAiProviderReasoningEffortAuto": "自動",

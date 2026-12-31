@@ -1,4 +1,5 @@
 {
+  "newYearGreeting": "元旦快乐",
   "fontImportedAndApplied": "已导入并应用：{font}",
   "@fontImportedAndApplied": {"placeholders": {"font": {"type": "String"}}},
   "fontImportFailedCount": "有 {count} 个字体未能导入。",

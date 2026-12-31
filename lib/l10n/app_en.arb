@@ -1,4 +1,5 @@
 {
+  "newYearGreeting": "Happy New Year!",
   "fontImportedAndApplied": "Imported and applied: {font}",
   "@fontImportedAndApplied": {"placeholders": {"font": {"type": "String"}}},
   "fontImportFailedCount": "{count} font(s) could not be imported.",

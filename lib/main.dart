@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/widgets/app_route_surface.dart';
+import 'package:modu_reader/widgets/new_year_dialog.dart';
 import 'package:modu_reader/utils/app_version.dart';
 import 'package:modu_reader/service/app_brightness.dart';
 import 'package:modu_reader/service/app_icons.dart';
@@ -212,14 +213,14 @@ Future<void> main(List<String> arguments) async {
     // ignore: missing_provider_scope
     runApp(AndroidStorageStartup(start: () async {
       await prepareAndroidStorage();
-      await _startConfiguredApp();
+      await _startConfiguredApp(diagnosticVersion);
     }));
     return;
   }
-  await _startConfiguredApp();
+  await _startConfiguredApp(diagnosticVersion);
 }
 
-Future<void> _startConfiguredApp() async {
+Future<void> _startConfiguredApp(String diagnosticVersion) async {
   // If no migration needed, initialize paths normally
   if (!_needsMigration) {
     await initBasePath();
@@ -261,15 +262,16 @@ Future<void> _startConfiguredApp() async {
   );
 
   runApp(
-    const ProviderScope(
-      child: MyApp(),
+    ProviderScope(
+      child: MyApp(version: diagnosticVersion),
     ),
   );
   if (!_needsMigration) unawaited(DBHelper().repairLegacyBookCovers());
 }
 
 class MyApp extends ConsumerStatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, required this.version});
+  final String version;
 
   @override
   ConsumerState<ConsumerStatefulWidget> createState() => _MyAppState();
@@ -474,6 +476,22 @@ class _MyAppState extends ConsumerState<MyApp>
     AnxLog.info('onWindowClose: Offset: $windowOffset, Size: $windowSize');
   }
 
+  void _scheduleGreeting() {
+    final date = DateTime.now();
+    if (!isNewYearHoliday(date)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final overlay = navigatorKey.currentState?.overlay;
+      if (!mounted ||
+          overlay == null ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      showNewYearGreeting(
+          overlay.context, Prefs().prefs, DateTime.now(), widget.version,
+          eInk: Prefs().eInkMode);
+    });
+  }
+
   @override
   void didChangePlatformBrightness() {
     Prefs().refreshLinkedReadTheme();
@@ -489,6 +507,7 @@ class _MyAppState extends ConsumerState<MyApp>
         state == AppLifecycleState.detached) {
       _themeScheduleTimer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
+      _scheduleGreeting();
       _checkThemeSchedule();
       unawaited(AppIcons.instance.refresh());
       Prefs().refreshLinkedReadTheme();
@@ -535,39 +554,42 @@ class _MyAppState extends ConsumerState<MyApp>
               FlutterSmartDialog.observer,
               heroineController
             ],
-            builder: (context, child) => AppRouteSurface(
-                child: EinkMotionScope(
-              enabled: prefsNotifier.eInkMotionDisabled,
-              child: FlutterSmartDialog.init(
-                toastBuilder: (message) => Builder(
-                    builder: (context) => AnxToast.content(context, message)),
-                loadingBuilder: prefsNotifier.eInkMotionDisabled
-                    ? (message) => Material(
-                          color: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            side: const BorderSide(color: Colors.black),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.hourglass_empty,
-                                    color: Colors.black),
-                                if (message.isNotEmpty) ...[
-                                  const SizedBox(height: 12),
-                                  Text(message,
-                                      style:
-                                          const TextStyle(color: Colors.black)),
-                                ],
-                              ],
+            builder: (context, child) {
+              if (navigatorKey.currentState == null) _scheduleGreeting();
+              return AppRouteSurface(
+                  child: EinkMotionScope(
+                enabled: prefsNotifier.eInkMotionDisabled,
+                child: FlutterSmartDialog.init(
+                  toastBuilder: (message) => Builder(
+                      builder: (context) => AnxToast.content(context, message)),
+                  loadingBuilder: prefsNotifier.eInkMotionDisabled
+                      ? (message) => Material(
+                            color: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              side: const BorderSide(color: Colors.black),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ),
-                        )
-                    : null,
-              )(context, child),
-            )),
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.hourglass_empty,
+                                      color: Colors.black),
+                                  if (message.isNotEmpty) ...[
+                                    const SizedBox(height: 12),
+                                    Text(message,
+                                        style: const TextStyle(
+                                            color: Colors.black)),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          )
+                      : null,
+                )(context, child),
+              ));
+            },
             navigatorKey: navigatorKey,
             locale: prefsNotifier.locale,
             localeListResolutionCallback: _resolveLocale,

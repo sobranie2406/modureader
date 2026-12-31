@@ -74,6 +74,7 @@ const String _prefsBackupEntryValueKey = 'value';
 const retiredEmbeddingPreferenceKeys = {'vectorModelMode', 'vectorModelConfig'};
 
 const Set<String> _prefsImportSkipKeys = {
+  'newYear2027Versions',
   ...retiredEmbeddingPreferenceKeys,
   appIconChoiceKey,
   FtpConnectionStore.key,
@@ -149,6 +150,7 @@ const Set<String> _prefsImportSkipKeys = {
 };
 
 const Set<String> _prefsExportSkipKeys = {
+  'newYear2027Versions',
   ...retiredEmbeddingPreferenceKeys,
   appIconChoiceKey,
   FtpConnectionStore.key,
