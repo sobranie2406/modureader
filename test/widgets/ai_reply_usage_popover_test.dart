@@ -67,6 +67,9 @@ AiUsageRecord _record({
     reasoningTokens: 0,
     totalTokens: inputTokens + cacheReadTokens + outputTokens,
   );
+  // Mid-month so the monthly budget summary always includes this record;
+  // a hardcoded date broke the budget test on the first day of a new month.
+  final sentAt = DateTime(DateTime.now().year, DateTime.now().month, 15, 10);
   final request = AiRequestUsage(
     tokens: tokens,
     promptTokens: inputTokens + cacheReadTokens,
@@ -75,12 +78,12 @@ AiUsageRecord _record({
     promptEstimated: estimated,
     completionEstimated: estimated,
     cost: cost,
-    sentAt: DateTime(2026, 12, 26, 10).millisecondsSinceEpoch,
+    sentAt: sentAt.millisecondsSinceEpoch,
   );
   return AiUsageRecord.fromRequests(
     id: id,
-    startedAt: DateTime(2026, 12, 26, 10),
-    finishedAt: DateTime(2026, 12, 26, 10, 0, 2),
+    startedAt: sentAt,
+    finishedAt: sentAt.add(const Duration(seconds: 2)),
     requests: [request],
     providerId: 'deepseek',
     providerTitle: 'DeepSeek',
