@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:modu_reader/utils/app_version.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 
 const moduReleasePage = 'https://github.com/sobranie2406/modureader/releases';
 const moduReleaseApi =
@@ -154,13 +155,15 @@ class UpdateTransport {
       this.mirrorCheckTimeout = const Duration(seconds: 8),
       this.githubCheckTimeout = const Duration(seconds: 12)})
       : dio = dio ??
-            Dio(BaseOptions(
-                connectTimeout: const Duration(seconds: 15),
-                receiveTimeout: const Duration(seconds: 30),
-                headers: {
-                  'User-Agent': 'Modu-Updater',
-                  'Accept': 'application/vnd.github+json'
-                }));
+            loggedDio(
+                'updates',
+                BaseOptions(
+                    connectTimeout: const Duration(seconds: 15),
+                    receiveTimeout: const Duration(seconds: 30),
+                    headers: {
+                      'User-Agent': 'Modu-Updater',
+                      'Accept': 'application/vnd.github+json'
+                    }));
   final Dio dio;
   final Duration mirrorCheckTimeout, githubCheckTimeout;
 

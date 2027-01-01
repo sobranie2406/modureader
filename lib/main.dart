@@ -18,6 +18,7 @@ import 'package:modu_reader/utils/app_version.dart';
 import 'package:modu_reader/service/app_brightness.dart';
 import 'package:modu_reader/service/app_icons.dart';
 import 'package:modu_reader/utils/reader_route_observer.dart';
+import 'package:modu_reader/utils/log/log_route_observer.dart';
 import 'package:modu_reader/service/feedback/crash_journal.dart';
 import 'package:modu_reader/service/knowledge/bundled_model_defaults.dart';
 import 'package:modu_reader/service/knowledge/book_knowledge_index_queue.dart';
@@ -74,6 +75,8 @@ bool _needsMigration = false;
 MigrationCheckResult? _migrationCheckResult;
 
 Future<void> main(List<String> arguments) async {
+  AnxLog.bootstrap();
+  AnxLog.info('App main start');
   ModuWidgetsBinding();
   listenForExternalBooks();
   externalBookInbox.add(arguments);
@@ -115,15 +118,19 @@ Future<void> main(List<String> arguments) async {
     diagnosticVersion = await getAppVersion();
   } catch (_) {}
   RuntimeDiagnostics.start(diagnosticVersion);
+  AnxLog.info('App start; version=$diagnosticVersion');
   await CrashJournal.initialize(version: diagnosticVersion);
   // Record startup failures too; AnxError later installs the normal handlers
   // with the same journal calls once ordinary logging is initialized.
   FlutterError.onError = (details) {
     CrashJournal.recordError(details.exception, details.stack, framework: true);
     FlutterError.presentError(details);
+    AnxLog.severe(
+        'Framework error: ${details.exceptionAsString()}', details.stack);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
     CrashJournal.recordError(error, stack);
+    AnxLog.severe('Unhandled platform error: $error', stack);
     return false;
   };
   LicenseRegistry.addLicense(() async* {
@@ -174,6 +181,7 @@ Future<void> main(List<String> arguments) async {
             copied && await prefs.setString('customStoragePath', target);
       } catch (_) {
         debugPrint('Storage migration failed; original library retained');
+        AnxLog.warning('Storage migration failed; original library retained');
       }
       // SharedPreferences updates its cache even when persistence fails.
       if (!committed) await prefs.reload();
@@ -190,6 +198,7 @@ Future<void> main(List<String> arguments) async {
     } catch (_) {
       // Unavailable providers must not prevent opening the local library.
       debugPrint('Unable to restore linked-book access');
+      AnxLog.warning('Unable to restore linked-book access');
     }
   }
   AppMotion.platformDisabled = Prefs().eInkMotionDisabled;
@@ -227,16 +236,21 @@ Future<void> main(List<String> arguments) async {
 }
 
 Future<void> _startConfiguredApp(String diagnosticVersion) async {
+  AnxLog.info('Startup: configuring application');
   // If no migration needed, initialize paths normally
   if (!_needsMigration) {
     await initBasePath();
+    AnxLog.info('Startup: base path ready');
     await restoreInterfaceFont();
     await BookSources.initialize(Directory(documentPath));
+    AnxLog.info('Startup: book sources ready');
     await AnxLog.init();
-    AnxError.init();
+    await AnxError.init();
     await DBHelper().initDB();
+    AnxLog.info('Startup: database ready');
     try {
       await PluginHost.instance.initialize();
+      AnxLog.info('Startup: plugin host ready');
     } catch (error) {
       // A broken plugin must never prevent the app from opening.
       AnxLog.severe('Plugin host initialization failed: $error');
@@ -244,6 +258,7 @@ Future<void> _startConfiguredApp(String diagnosticVersion) async {
   }
 
   Server().start();
+  AnxLog.info('Startup: local server started');
 
   audioHandler = await AudioService.init(
     builder: () => TtsHandler(),
@@ -273,6 +288,7 @@ Future<void> _startConfiguredApp(String diagnosticVersion) async {
       child: MyApp(version: diagnosticVersion),
     ),
   );
+  AnxLog.info('Startup: UI attached');
   if (!_needsMigration) unawaited(DBHelper().repairLegacyBookCovers());
 }
 
@@ -506,6 +522,7 @@ class _MyAppState extends ConsumerState<MyApp>
 
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
+    AnxLog.info('Lifecycle: ${state.name}');
     RuntimeDiagnostics.record(RuntimeEvent.lifecycle, state: state.name);
     if (state == AppLifecycleState.detached) CrashJournal.closeSession();
     if (state == AppLifecycleState.paused ||
@@ -558,6 +575,7 @@ class _MyAppState extends ConsumerState<MyApp>
             ),
             navigatorObservers: [
               readerRouteObserver,
+              logRouteObserver,
               FlutterSmartDialog.observer,
               heroineController
             ],
@@ -644,8 +662,9 @@ class _MigrationWrapperState extends State<_MigrationWrapper> {
     await restoreInterfaceFont();
     await BookSources.initialize(Directory(documentPath));
     await AnxLog.init();
-    AnxError.init();
+    await AnxError.init();
     await DBHelper().initDB();
+    AnxLog.info('Startup: database ready after migration');
     try {
       await PluginHost.instance.initialize();
     } catch (error) {

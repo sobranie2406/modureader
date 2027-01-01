@@ -1,6 +1,7 @@
 import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:io';
 import 'dart:convert';
+import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/service/feedback/runtime_diagnostics.dart';
 import 'package:modu_reader/service/tts/media_diagnostics.dart';
 
@@ -8,16 +9,28 @@ import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/utils/save_file_to_download.dart';
 import 'package:modu_reader/utils/get_path/log_file.dart';
+import 'package:modu_reader/utils/log/log_formatter.dart';
+import 'package:modu_reader/utils/share_file.dart';
 import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/utils/log/environment.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
-enum _LogAction { export, clear }
+enum _LogAction { share, export, toggleFormat, clear }
+
+class _LogExport {
+  const _LogExport(this.fileName, this.content);
+  final String fileName;
+  final String content;
+}
 
 class LogPage extends StatefulWidget {
-  const LogPage({super.key});
+  const LogPage({super.key, this.shareFileOverride});
+
+  /// Test seam for the platform share sheet.
+  final Future<void> Function(File file)? shareFileOverride;
 
   @override
   State<LogPage> createState() => _LogPageState();
@@ -34,11 +47,18 @@ class _LogPageState extends State<LogPage> {
   }
 
   Future<void> initData() async {
-    File logFile = await getLogFile();
-    if (!mounted) return;
-    setState(() {
-      logs = logFile.readAsLinesSync().reversed.toList();
-    });
+    try {
+      File logFile = await getLogFile();
+      final lines = logFile.readAsLinesSync().reversed.toList();
+      if (!mounted) return;
+      setState(() {
+        logs = lines;
+      });
+    } catch (error) {
+      AnxLog.warning('Log read failed: ${error.runtimeType}');
+      if (!mounted) return;
+      setState(() => logs = []);
+    }
   }
 
   @override
@@ -59,13 +79,29 @@ class _LogPageState extends State<LogPage> {
             popUpAnimationStyle: AppMotion.style,
             onSelected: (action) {
               switch (action) {
+                case _LogAction.share:
+                  shareLog();
                 case _LogAction.export:
                   exportLog();
+                case _LogAction.toggleFormat:
+                  setState(() {
+                    final prefs = Prefs();
+                    prefs.logFormatEnabled = !prefs.logFormatEnabled;
+                  });
                 case _LogAction.clear:
                   clearLog();
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem(
+                value: _LogAction.share,
+                enabled: !_exporting,
+                child: Row(children: [
+                  const Icon(Icons.share_outlined),
+                  const SizedBox(width: 12),
+                  Text(L10n.of(context).settingsAdvancedLogShareLog),
+                ]),
+              ),
               PopupMenuItem(
                 value: _LogAction.export,
                 enabled: !_exporting,
@@ -73,6 +109,16 @@ class _LogPageState extends State<LogPage> {
                   const Icon(Icons.file_upload_outlined),
                   const SizedBox(width: 12),
                   Text(L10n.of(context).settingsAdvancedLogExportLog),
+                ]),
+              ),
+              PopupMenuItem(
+                value: _LogAction.toggleFormat,
+                child: Row(children: [
+                  Icon(Prefs().logFormatEnabled
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank),
+                  const SizedBox(width: 12),
+                  Text(L10n.of(context).settingsAdvancedLogFormatLog),
                 ]),
               ),
               PopupMenuItem(
@@ -89,7 +135,10 @@ class _LogPageState extends State<LogPage> {
         ],
       ),
       body: ListView(
-        children: [for (final log in logs) logItem(log, context)],
+        children: [
+          for (final log in logs)
+            logItem(log, context, formatEnabled: Prefs().logFormatEnabled)
+        ],
       ),
     );
   }
@@ -99,27 +148,36 @@ class _LogPageState extends State<LogPage> {
     await initData();
   }
 
+  /// Both export and share carry the original, unformatted log text so
+  /// developers receive exactly what was recorded.
+  Future<_LogExport> _buildExport() async {
+    final date = DateTime.now();
+    final fileName =
+        '${MediaDiagnostics.enabled ? 'Modu-iQOO-Log' : 'Modu-Log'}-${date.year}-${date.month}-${date.day}.txt';
+    final environment = await LogEnvironment.collect();
+    final content = MediaDiagnostics.enabled
+        ? RuntimeDiagnostics.preview()
+        : await (await getLogFile()).readAsString();
+    return _LogExport(
+        fileName,
+        'Current export environment / 当前导出环境 (${date.toIso8601String()})\n'
+        '$environment\n\n--- Log / 日志 ---\n$content');
+  }
+
   Future<void> exportLog() async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final date = DateTime.now();
-      final fileName =
-          '${MediaDiagnostics.enabled ? 'Modu-iQOO-Log' : 'Modu-Log'}-${date.year}-${date.month}-${date.day}.txt';
-      final environment = await LogEnvironment.collect();
-      final content = MediaDiagnostics.enabled
-          ? RuntimeDiagnostics.preview()
-          : await (await getLogFile()).readAsString();
+      final export = await _buildExport();
       final filePath = await saveFileToDownload(
           // Diagnostic test builds share only the current-session allowlisted
           // projection, not existing raw logs containing book names/addresses.
-          bytes: Uint8List.fromList(utf8.encode(
-              'Current export environment / 当前导出环境 (${date.toIso8601String()})\n'
-              '$environment\n\n--- Log / 日志 ---\n$content')),
-          fileName: fileName,
+          bytes: Uint8List.fromList(utf8.encode(export.content)),
+          fileName: export.fileName,
           mimeType: 'text/plain');
       if (mounted && filePath != null && filePath.isNotEmpty) {
-        AnxToast.show('${L10n.of(context).commonSaveSuccess}: $fileName',
+        AnxToast.show(
+            '${L10n.of(context).commonSaveSuccess}: ${export.fileName}',
             context: context);
       }
     } catch (error) {
@@ -134,10 +192,45 @@ class _LogPageState extends State<LogPage> {
       if (mounted) setState(() => _exporting = false);
     }
   }
+
+  /// Writes a temporary copy of the original log and opens the system share
+  /// sheet so a report can be sent without searching the file manager.
+  Future<void> shareLog() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final export = await _buildExport();
+      final directory = await getTemporaryDirectory();
+      final file =
+          File('${directory.path}${Platform.pathSeparator}${export.fileName}');
+      await file.writeAsString(export.content, flush: true);
+      final override = widget.shareFileOverride;
+      if (override != null) {
+        await override(file);
+      } else {
+        await shareFile(file: file, title: export.fileName);
+      }
+    } catch (error) {
+      AnxLog.warning('Log share failed: ${error.runtimeType}');
+      if (mounted) {
+        AnxToast.show(L10n.of(context).settingsAdvancedLogShareFailed,
+            context: context);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 }
 
-Widget logItem(String logStr, BuildContext context) {
+Widget logItem(String logStr, BuildContext context,
+    {bool formatEnabled = true}) {
   final log = AnxLog.parse(logStr);
+  final locale = Localizations.localeOf(context);
+  final levelLabel = formatEnabled
+      ? LogFormatter.levelLabel(log.level, locale)
+      : log.level.name;
+  final message =
+      formatEnabled ? LogFormatter.message(log.message, locale) : log.message;
   return SelectionArea(
       child: Container(
     padding: const EdgeInsets.all(20),
@@ -150,7 +243,7 @@ Widget logItem(String logStr, BuildContext context) {
             color: log.color,
             borderRadius: BorderRadius.circular(100),
           ),
-          child: Text(log.level.name,
+          child: Text(levelLabel,
               style: const TextStyle(
                   color: Colors.white,
                   fontSize: 14,
@@ -158,7 +251,7 @@ Widget logItem(String logStr, BuildContext context) {
         ),
         Text(log.time.toString()),
         const SizedBox(height: 5),
-        Text(log.message),
+        Text(message),
         Row(
           children: [
             const Spacer(),

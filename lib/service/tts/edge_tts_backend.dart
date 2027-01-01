@@ -12,6 +12,7 @@ import 'package:modu_reader/service/tts/tts_service.dart';
 import 'package:modu_reader/service/tts/tts_service_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:uuid/uuid.dart';
 
 /// Microsoft Edge Read Aloud client using the current consumer protocol.
@@ -21,7 +22,7 @@ import 'package:uuid/uuid.dart';
 /// longer worked.
 class EdgeTtsClient {
   EdgeTtsClient({http.Client? httpClient})
-      : _httpClient = httpClient ?? http.Client();
+      : _httpClient = loggedHttpClient('tts_edge', inner: httpClient);
 
   static const _trustedClientToken = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
   static const _chromiumFullVersion = '143.0.3650.75';

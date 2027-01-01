@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 import 'package:xml/xml.dart';
 import 'package:modu_reader/models/remote_file.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'sync_client_base.dart';
 import 's3_config.dart';
 import 's3_signer.dart';
@@ -17,7 +18,7 @@ class S3SyncClient extends SyncClientBase {
   S3SyncClient(Map<String, dynamic> config,
       {Dio? dio, DateTime Function()? now, bool library = false})
       : _settings = S3Config(config, library: library),
-        _dio = dio ?? Dio(),
+        _dio = dio ?? loggedDio('s3'),
         _now = now ?? DateTime.now {
     _dio.options.connectTimeout = const Duration(seconds: 12);
   }

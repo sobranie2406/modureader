@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'package:modu_reader/service/offline_model_import.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -17,9 +18,11 @@ class OcrModelStore {
       this.model = OcrModels.defaultModel,
       this.downloadSource = OcrDownloadSource.upstream})
       : _dio = dio ??
-            Dio(BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-            ));
+            loggedDio(
+                'ocr_model',
+                BaseOptions(
+                  connectTimeout: const Duration(seconds: 30),
+                ));
   final Directory? directory;
   final Dio _dio;
   final OcrModelSpec model;

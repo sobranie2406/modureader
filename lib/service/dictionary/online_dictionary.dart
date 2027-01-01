@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:html/parser.dart' as html;
 import 'package:modu_reader/service/dictionary/local_dictionary.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 
 enum OnlineDictionary {
   wiktionaryZh('维基词典 · 中文', 'Wiktionary · Chinese'),
@@ -15,7 +16,7 @@ enum OnlineDictionary {
 
 /// Text-only lookups. Never render remote HTML or load its images/scripts/audio.
 class OnlineDictionaryService {
-  OnlineDictionaryService({Dio? dio}) : _dio = dio ?? Dio();
+  OnlineDictionaryService({Dio? dio}) : _dio = dio ?? loggedDio('dictionary');
   final Dio _dio;
   final _cache = <String, List<DictionaryEntry>>{};
   void close() => _dio.close(force: true);

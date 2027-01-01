@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 
 /// Fetches the list of available model IDs from an OpenAI-compatible /models endpoint.
 /// A LiteLLM proxy ([liteLLM]) is asked for /model/info instead, which says
@@ -23,7 +24,7 @@ Future<List<String>> fetchAiModels({
     protocol: protocol,
     liteLLM: liteLLM,
   );
-  final ownedClient = client == null ? http.Client() : null;
+  final ownedClient = client == null ? loggedHttpClient('ai_models') : null;
   final activeClient = client ?? ownedClient!;
   late http.Response response;
   try {

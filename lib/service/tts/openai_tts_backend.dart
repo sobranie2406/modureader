@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/service/tts/models/tts_voice.dart';
 import 'package:modu_reader/service/tts/openai_voice_presets.dart';
 import 'package:modu_reader/service/tts/stable_narration.dart';
@@ -132,23 +133,29 @@ class OpenAiTtsProvider extends TtsServiceProvider {
         ? _buildInstructions(config['instructions']?.toString(), pitch)
         : '';
 
-    final response = await (_client?.post ?? http.post)(
-      Uri.parse(url),
-      headers: {
-        'Authorization': 'Bearer $key',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'model': model,
-        'voice': resolvedVoice,
-        'input': text,
-        if (instructions.isNotEmpty) 'instructions': instructions,
-        // A neutral slider must not override a user's pacing description.
-        // Other values use the API's speed control, including legacy models.
-        if (rate.isFinite && rate != 1) 'speed': rate.clamp(0.25, 4.0),
-        'response_format': 'mp3',
-      }),
-    );
+    final ownedClient = _client == null ? loggedHttpClient('tts_openai') : null;
+    final http.Response response;
+    try {
+      response = await (ownedClient ?? _client!).post(
+        Uri.parse(url),
+        headers: {
+          'Authorization': 'Bearer $key',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'model': model,
+          'voice': resolvedVoice,
+          'input': text,
+          if (instructions.isNotEmpty) 'instructions': instructions,
+          // A neutral slider must not override a user's pacing description.
+          // Other values use the API's speed control, including legacy models.
+          if (rate.isFinite && rate != 1) 'speed': rate.clamp(0.25, 4.0),
+          'response_format': 'mp3',
+        }),
+      );
+    } finally {
+      ownedClient?.close();
+    }
 
     if (response.statusCode == 200) {
       return response.bodyBytes;

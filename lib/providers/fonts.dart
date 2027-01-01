@@ -11,6 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'
     show FutureProvider, StateProvider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -77,7 +78,7 @@ const _mirror =
 // advertises the same pinned files as the bundled catalog.
 final fontMirrorAvailableProvider =
     FutureProvider.autoDispose<bool>((ref) async {
-  final client = http.Client();
+  final client = loggedHttpClient('fonts_mirror');
   ref.onDispose(client.close);
   try {
     final response = await client
@@ -143,10 +144,12 @@ class Fonts extends _$Fonts {
 
 @Riverpod(keepAlive: true)
 class FontDownloads extends _$FontDownloads {
-  final dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-  ));
+  final dio = loggedDio(
+      'fonts',
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
+      ));
 
   @override
   Map<String, FontDownloadState> build() {

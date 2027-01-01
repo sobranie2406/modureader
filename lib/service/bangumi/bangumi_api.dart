@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/utils/app_version.dart';
 
 part 'bangumi_api_more.dart';
@@ -485,7 +486,7 @@ class BangumiApi {
     http.Client? client,
     this.userAgent = 'ModuReader (https://github.com/sobranie2406/modureader)',
     this.endpoints = const BangumiEndpoints(),
-  }) : _client = client ?? http.Client();
+  }) : _client = loggedHttpClient('bangumi_api', inner: client);
 
   final http.Client _client;
   final String userAgent;
@@ -709,6 +710,7 @@ class BangumiApi {
       ..headers.addAll({'User-Agent': userAgent});
     return _bytes(request, maxCoverBytes);
   }
+
   String _token(String accessToken) {
     final token = accessToken.trim();
     if (!bangumiTokenValid(token)) {
@@ -723,8 +725,7 @@ class BangumiApi {
     }
   }
 
-  http.Request _authed(String method, Uri uri, String token,
-      {Object? body}) {
+  http.Request _authed(String method, Uri uri, String token, {Object? body}) {
     final request = http.Request(method, uri)
       ..headers.addAll({
         'Accept': 'application/json',
@@ -788,16 +789,14 @@ class BangumiApi {
   Future<Map<String, dynamic>> me(String accessToken) async {
     final token = _token(accessToken);
     final data = await _sendJson(
-        _authed('GET', endpoints.apiUri('/v0/me'), token), BangumiApi.maxSubjectBytes);
+        _authed('GET', endpoints.apiUri('/v0/me'), token),
+        BangumiApi.maxSubjectBytes);
     return bangumiMe(data);
   }
 
   /// Reads the authenticated user's collection list (books by default).
   Future<BangumiCollectionListPage> myCollections(String accessToken,
-      {int subjectType = 1,
-      int? type,
-      int offset = 0,
-      int limit = 20}) async {
+      {int subjectType = 1, int? type, int offset = 0, int limit = 20}) async {
     final token = _token(accessToken);
     if (offset < 0 ||
         limit < 1 ||
@@ -897,14 +896,19 @@ class BangumiApi {
     // answers 404 for PATCH even on collected subjects (verified 2026-12-16).
     final uri = endpoints.apiUri('/v0/users/-/collections/$subjectId');
     await _sendJson(_authed(create ? 'POST' : 'PATCH', uri, token, body: body),
-        BangumiApi.maxSubjectBytes, emptyAllowed: true);
+        BangumiApi.maxSubjectBytes,
+        emptyAllowed: true);
   }
 
   /// Lists the main episodes (type 0) of a subject, newest order preserved.
   Future<BangumiEpisodePage> episodes(int subjectId,
       {int type = 0, int offset = 0, int limit = 100}) async {
     _checkSubject(subjectId);
-    if (type < 0 || type > 6 || offset < 0 || limit < 1 || limit > bangumiMaxEpisodesPageSize) {
+    if (type < 0 ||
+        type > 6 ||
+        offset < 0 ||
+        limit < 1 ||
+        limit > bangumiMaxEpisodesPageSize) {
       throw const BangumiException('invalidQuery');
     }
     final request = http.Request(
@@ -985,16 +989,18 @@ class BangumiApi {
     }
     if (type < 0 || type > 3) throw const BangumiException('invalidQuery');
     await _sendJson(
-        _authed('PUT',
+        _authed(
+            'PUT',
             endpoints.apiUri('/v0/users/-/collections/-/episodes/$episodeId'),
-            token, body: {'type': type}),
+            token,
+            body: {'type': type}),
         BangumiApi.maxSubjectBytes,
         emptyAllowed: true);
   }
 
   /// Sets several episodes of one subject to the same state in one request.
-  Future<void> setEpisodeStates(int subjectId, String accessToken,
-      List<int> episodeIds, int type) async {
+  Future<void> setEpisodeStates(
+      int subjectId, String accessToken, List<int> episodeIds, int type) async {
     final token = _token(accessToken);
     _checkSubject(subjectId);
     if (type < 0 || type > 3 || episodeIds.isEmpty || episodeIds.length > 500) {
@@ -1006,9 +1012,11 @@ class BangumiApi {
       }
     }
     await _sendJson(
-        _authed('PATCH',
+        _authed(
+            'PATCH',
             endpoints.apiUri('/v0/users/-/collections/$subjectId/episodes'),
-            token, body: {'episode_id': episodeIds, 'type': type}),
+            token,
+            body: {'episode_id': episodeIds, 'type': type}),
         BangumiApi.maxSubjectBytes,
         emptyAllowed: true);
   }
@@ -1018,7 +1026,10 @@ class BangumiApi {
   Future<BangumiReviewsPage> reviews(int subjectId,
       {int offset = 0, int limit = bangumiMaxReviewPageSize}) async {
     _checkSubject(subjectId);
-    if (offset < 0 || offset > 1000000 || limit < 1 || limit > bangumiMaxReviewPageSize) {
+    if (offset < 0 ||
+        offset > 1000000 ||
+        limit < 1 ||
+        limit > bangumiMaxReviewPageSize) {
       throw const BangumiException('invalidQuery');
     }
     final request = http.Request(
@@ -1054,8 +1065,7 @@ class BangumiApi {
     if (entryId <= 0 || entryId > 2147483647) {
       throw const BangumiException('invalidQuery');
     }
-    final request = http.Request(
-        'GET', endpoints.nextUri('/p1/blogs/$entryId'))
+    final request = http.Request('GET', endpoints.nextUri('/p1/blogs/$entryId'))
       ..headers.addAll({'Accept': 'application/json', 'User-Agent': userAgent});
     return bangumiBlog(await _sendJson(request, BangumiApi.maxSearchBytes));
   }
@@ -1098,7 +1108,8 @@ class BangumiApi {
     final request = http.Request(
         'GET', endpoints.apiUri('/v0/subjects/$subjectId/subjects'))
       ..headers.addAll({'Accept': 'application/json', 'User-Agent': userAgent});
-    return bangumiRelatedSubjects(await _sendList(request, BangumiApi.maxSubjectBytes),
+    return bangumiRelatedSubjects(
+        await _sendList(request, BangumiApi.maxSubjectBytes),
         endpoints: endpoints);
   }
 
@@ -1108,7 +1119,8 @@ class BangumiApi {
     final request = http.Request(
         'GET', endpoints.apiUri('/v0/subjects/$subjectId/characters'))
       ..headers.addAll({'Accept': 'application/json', 'User-Agent': userAgent});
-    return bangumiRelatedCharacters(await _sendList(request, BangumiApi.maxSubjectBytes));
+    return bangumiRelatedCharacters(
+        await _sendList(request, BangumiApi.maxSubjectBytes));
   }
 
   /// Staff and credited persons of one subject.
@@ -1117,7 +1129,8 @@ class BangumiApi {
     final request = http.Request(
         'GET', endpoints.apiUri('/v0/subjects/$subjectId/persons'))
       ..headers.addAll({'Accept': 'application/json', 'User-Agent': userAgent});
-    return bangumiRelatedPersons(await _sendList(request, BangumiApi.maxSubjectBytes));
+    return bangumiRelatedPersons(
+        await _sendList(request, BangumiApi.maxSubjectBytes));
   }
 }
 

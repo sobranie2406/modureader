@@ -1,4 +1,5 @@
 import 'package:modu_reader/l10n/generated/L10n.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/enums/lang_list.dart';
@@ -192,7 +193,7 @@ class DeepLTranslateProvider extends TranslateServiceProvider {
       'target_lang': mapLanguageCode(to),
       if (from != LangListEnum.auto) 'source_lang': mapLanguageCode(from),
     };
-    final response = await Dio().post(
+    final response = await loggedDio('translate_deepl').post(
       '$baseUrl/translate',
       cancelToken: cancelToken,
       data: params,
@@ -231,7 +232,7 @@ class DeepLTranslateProvider extends TranslateServiceProvider {
       );
     }
 
-    final response = await Dio().post(
+    final response = await loggedDio('translate_deeplx').post(
       uri.toString(),
       cancelToken: cancelToken,
       data: {
