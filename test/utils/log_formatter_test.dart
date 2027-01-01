@@ -20,8 +20,7 @@ void main() {
     expect(LogFormatter.message('[Lifecycle: resumed]', zh), '应用回到前台');
     expect(LogFormatter.message('[Lifecycle: resumed]', en),
         'App returned to the foreground');
-    expect(LogFormatter.message('[Lifecycle: inactive]', zh),
-        '应用暂时失去焦点（例如切到了其他窗口）');
+    expect(LogFormatter.message('[Lifecycle: inactive]', zh), '应用暂时失去焦点');
   });
 
   test('navigation renders as user-facing actions', () {
@@ -73,9 +72,12 @@ void main() {
         '数据库路径：/data/modu');
     expect(LogFormatter.message('[onWindowClose: Offset: x, Size: y]', zh),
         '窗口正在关闭');
-    expect(LogFormatter.message('[Webview: "book.js"]', zh), '阅读页面脚本已加载');
+    expect(LogFormatter.message('[Webview: "book.js"]', zh),
+        '阅读页面脚本已加载（book.js）');
     expect(LogFormatter.message('[Webview: "ModuUA Mozilla/5.0"]', zh),
-        '网页环境：已设置浏览器标识');
+        '网页 User-Agent：Mozilla/5.0');
+    expect(LogFormatter.message('[Webview: "AnxUA" "Mozilla/5.0 Edge"]', zh),
+        '网页 User-Agent：Mozilla/5.0 Edge');
     expect(
         LogFormatter.message('[ReadingPage: poped: Book]', zh), '离开阅读页：Book');
     expect(LogFormatter.message('[CurrentReading: finish reading Book]', zh),

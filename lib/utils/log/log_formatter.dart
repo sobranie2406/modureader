@@ -140,7 +140,7 @@ abstract final class LogFormatter {
 
   static const _lifecycleZh = {
     'resumed': '应用回到前台',
-    'inactive': '应用暂时失去焦点（例如切到了其他窗口）',
+    'inactive': '应用暂时失去焦点',
     'paused': '应用切到后台',
     'hidden': '应用窗口已隐藏',
     'detached': '应用正在关闭',
@@ -522,12 +522,10 @@ abstract final class LogFormatter {
     // Reader / AI / miscellaneous
     _Rule(RegExp(r'^Reader initial load failed$'), '阅读器初始加载失败',
         'Reader initial load failed'),
-    _Rule(RegExp(r'^Webview: "ModuUA .*$'), '网页环境：已设置浏览器标识',
-        'Web content: browser identity applied'),
-    _Rule(RegExp(r'^Webview: "AnxUA" .*$'), '网页环境：已设置浏览器标识',
-        'Web content: browser identity applied'),
-    _Rule(RegExp(r'^Webview: "book\.js"$'), '阅读页面脚本已加载',
-        'Reader page script loaded'),
+    _Rule(RegExp(r'^Webview: "(?:ModuUA|AnxUA)"? ?"?(.*?)"?$'),
+        '网页 User-Agent：{1}', 'Web User-Agent: {1}'),
+    _Rule(RegExp(r'^Webview: "book\.js"$'), '阅读页面脚本已加载（book.js）',
+        'Reader page script loaded (book.js)'),
     _Rule(RegExp(r'^Webview: (.*)$'), '网页脚本消息：{1}', 'Web content message: {1}'),
     _Rule(RegExp(r'^ReadingPage: poped: (.+)$'), '离开阅读页：{1}',
         'Left the reader: {1}'),
