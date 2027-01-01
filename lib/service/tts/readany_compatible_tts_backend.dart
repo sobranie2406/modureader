@@ -11,10 +11,11 @@ import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
 import 'package:flutter/widgets.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 
 abstract class ReadAnyCompatibleTtsProvider extends TtsServiceProvider {
   ReadAnyCompatibleTtsProvider({http.Client? client})
-      : _client = client ?? http.Client();
+      : _client = loggedHttpClient('tts', inner: client);
 
   final http.Client _client;
 

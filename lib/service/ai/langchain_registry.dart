@@ -6,6 +6,7 @@ import 'package:modu_reader/service/ai/ai_provider_usage.dart';
 import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
 import 'package:modu_reader/service/ai/reasoning_control_client.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/current_reading.dart';
@@ -33,10 +34,10 @@ class LangchainAiRegistry {
   ) {
     final http.Client inner;
     if (config.reasoningEffort != AiReasoningEffort.none) {
-      inner = clientFactory?.call() ?? http.Client();
+      inner = loggedHttpClient('ai', inner: clientFactory?.call());
     } else {
       inner = ReasoningControlClient(
-        inner: clientFactory?.call() ?? http.Client(),
+        inner: loggedHttpClient('ai', inner: clientFactory?.call()),
         protocol: protocol,
         model: config.model,
       );

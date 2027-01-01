@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 
 import 'bangumi_api.dart';
@@ -156,7 +157,7 @@ class BangumiOAuth {
       this.userAgent = 'ModuReader',
       this.base = bangumiOAuthBase,
       this.tokenEndpointOverride})
-      : _client = client ?? http.Client();
+      : _client = loggedHttpClient('bangumi_oauth', inner: client);
 
   final http.Client _client;
   final String userAgent;

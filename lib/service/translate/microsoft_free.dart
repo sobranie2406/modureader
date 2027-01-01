@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:modu_reader/enums/lang_list.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/service/translate/index.dart';
 import 'package:modu_reader/utils/log/common.dart';
@@ -26,7 +27,9 @@ class MicrosoftFreeTranslateProvider extends TranslateServiceProvider {
   /// caller retried it twice more.
   final Dio Function() _dioFactory;
 
-  static Dio _defaultDio() => Dio(BaseOptions(
+  static Dio _defaultDio() => loggedDio(
+      'translate_microsoft',
+      BaseOptions(
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 15),
       ));

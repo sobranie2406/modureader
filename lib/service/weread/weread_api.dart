@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 
 /// Only the documented, read-only Agent gateway is used. Never send local text.
 class WereadException implements Exception {
@@ -135,7 +136,7 @@ class WereadSearchPage {
 
 class WereadApi {
   WereadApi(this.key, {http.Client? client})
-      : _client = client ?? http.Client();
+      : _client = loggedHttpClient('weread', inner: client);
   final String key;
   final http.Client _client;
   static final gateway = Uri.https('i.weread.qq.com', '/api/agent/gateway');

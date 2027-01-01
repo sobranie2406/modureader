@@ -557,6 +557,9 @@ class PluginScriptRuntime with WidgetsBindingObserver {
       PluginHostApi? hostApi,
       _ScriptJob job) async {
     _check(id, job);
+    // One line per host call so the log page can reconstruct what a plugin
+    // did. Arguments are never logged: they may carry book content.
+    AnxLog.info('Plugin call: $id $method');
     _bounded(args, maxInputBytes);
     // A submitted answer or a retry opens another native dialog. Budget
     // these independently, without increasing AI, storage or network calls.

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/service/translate/translation_usage.dart';
 import 'package:modu_reader/utils/log/common.dart';
 
@@ -34,10 +35,12 @@ class TranslationApiClient {
       throw StateError('请在翻译设置中配置密钥 / Configure translation credentials first');
     }
     final client = _client ??
-        Dio(BaseOptions(
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 60),
-            sendTimeout: const Duration(seconds: 30)));
+        loggedDio(
+            'translate_api',
+            BaseOptions(
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 60),
+                sendTimeout: const Duration(seconds: 30)));
     final token = CancelToken();
     whenCancelled?.then((_) => token.cancel());
     final translated = <String>[];

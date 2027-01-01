@@ -1293,6 +1293,13 @@ class Prefs extends ChangeNotifier {
     return prefs.getBool('clearLogWhenStart') ?? true;
   }
 
+  bool get logFormatEnabled => prefs.getBool('logFormatEnabled') ?? true;
+
+  set logFormatEnabled(bool status) {
+    prefs.setBool('logFormatEnabled', status);
+    notifyListeners();
+  }
+
   bool get useOriginalCoverRatio {
     return prefs.getBool('useOriginalCoverRatio') ?? false;
   }

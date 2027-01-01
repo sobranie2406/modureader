@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:modu_reader/service/book_transfer.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/utils/get_path/get_cache_dir.dart';
 import 'package:modu_reader/service/book_formats.dart';
 import 'package:dio/dio.dart';
@@ -271,18 +272,20 @@ class WebdavLibrary extends HttpBookLibrary {
       {this.cacheDirectory = getAnxCacheDir})
       : _username = connection.username,
         root = connection.root,
-        _dio = Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 30),
-          sendTimeout: const Duration(seconds: 15),
-          followRedirects: false,
-          headers: {
-            'Accept-Encoding': 'identity',
-            if (connection.username.isNotEmpty)
-              'Authorization':
-                  'Basic ${base64Encode(utf8.encode('${connection.username}:${connection.password}'))}',
-          },
-        ));
+        _dio = loggedDio(
+            'webdav_library',
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 15),
+              followRedirects: false,
+              headers: {
+                'Accept-Encoding': 'identity',
+                if (connection.username.isNotEmpty)
+                  'Authorization':
+                      'Basic ${base64Encode(utf8.encode('${connection.username}:${connection.password}'))}',
+              },
+            ));
   @override
   final Uri root;
   final Dio _dio;

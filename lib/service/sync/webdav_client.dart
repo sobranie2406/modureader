@@ -10,6 +10,7 @@ import 'package:modu_reader/utils/platform_utils.dart';
 import 'package:dio/dio.dart';
 import 'package:webdav_client/webdav_client.dart';
 import 'package:xml/xml.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/service/sync/webdav_request_policy.dart';
 
 part 'webdav_sync_support.dart';
@@ -60,6 +61,8 @@ class WebdavClient extends SyncClientBase {
     // The dependency manually follows 302 inside req(), even when Dio's
     // followRedirects is false. Stop it before it can resend credentials or
     // duplicate the endpoint prefix. Our directory reader handles safe cases.
+    // Record the actual server status before optional OPTIONS responses are normalized.
+    attachHttpLogging(_client.c, 'webdav_sync');
     final transport = _client;
     _client.c.interceptors
         .add(InterceptorsWrapper(onRequest: (request, handler) async {

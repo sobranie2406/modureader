@@ -12,6 +12,7 @@ import 'package:modu_reader/service/tts/tts_service_provider.dart';
 import 'package:modu_reader/service/tts/tts_synthesis_error.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 
 /// DeepSeek speech synthesis over HTTP or WebSocket.
 ///
@@ -183,7 +184,7 @@ class DeepSeekTtsProvider extends TtsServiceProvider {
       );
     }
 
-    final client = _client ?? http.Client();
+    final client = _client ?? loggedHttpClient('tts_deepseek');
     http.Response response;
     try {
       response = await client

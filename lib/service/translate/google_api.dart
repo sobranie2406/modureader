@@ -1,4 +1,5 @@
 import 'package:modu_reader/enums/lang_list.dart';
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/service/config/config_item.dart';
 import 'package:modu_reader/service/translate/index.dart';
@@ -66,8 +67,8 @@ class GoogleApiTranslateProvider extends TranslateServiceProvider {
 
       final uri = Uri.parse(_urlGoogleApi).replace(queryParameters: params);
 
-      final response =
-          await Dio().post(uri.toString(), cancelToken: cancelToken);
+      final response = await loggedDio('translate_google')
+          .post(uri.toString(), cancelToken: cancelToken);
 
       if (response.statusCode == 200) {
         final data = response.data;

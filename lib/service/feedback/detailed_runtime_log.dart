@@ -38,6 +38,12 @@ class DetailedRuntimeLog {
       '${_discarded == 0 ? '' : 'Earlier entries omitted / 已省略较早记录: $_discarded\n'}'
       '${_entries.isEmpty ? 'No application log entries captured / 暂无运行日志。' : _entries.join('\n')}';
 
+  // Accept only logger-generated fields. Never copy arbitrary URLs or reasons.
+  static final _request = RegExp(
+      r'^HTTP (webdav_sync|webdav_library|s3|updates|fonts|fonts_mirror|embedding_models|ocr_model|ai|ai_models|dictionary|bangumi_api|bangumi_oauth|weread|translate_api|translate_google|translate_microsoft|translate_deepl|translate_deeplx|tts|tts_openai|tts_deepseek|tts_edge) '
+      r'(OPTIONS|PROPFIND|MKCOL|HEAD|PUT|GET|DELETE|POST|PATCH|MOVE|COPY) '
+      r'(?:HTTPS?|other)( failed)?(?: -> ([1-5][0-9]{2}))? \(([0-9]{1,10}) ms\)(?:: .*)?$');
+
   static String format(LogRecord record) {
     // Bound work even when an existing caller logs an entire response/document.
     String bounded(String text) =>
@@ -54,6 +60,18 @@ class DetailedRuntimeLog {
               ? 'WARNING'
               : 'INFO',
     };
+    final request =
+        message.startsWith('HTTP ') ? _request.firstMatch(message) : null;
+    if (request != null) {
+      return jsonEncode({
+        ...details,
+        'operation': request[1],
+        'httpMethod': request[2],
+        if (request[3] != null) 'failed': true,
+        if (request[4] != null) 'httpStatus': int.parse(request[4]!),
+        'durationMs': int.parse(request[5]!),
+      });
+    }
     const mediaPrefix = 'TTS media diagnostic: ';
     if (message.startsWith(mediaPrefix)) {
       try {

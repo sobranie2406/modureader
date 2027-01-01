@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
 import 'package:http/http.dart' as http;
+import 'package:modu_reader/service/network/http_log.dart';
 import 'package:path/path.dart' as path;
 
 typedef ModelDownloadProgress = void Function(double progress);
@@ -97,7 +98,7 @@ class LocalEmbeddingModelStore {
     this.downloadSource = EmbeddingDownloadSource.huggingFace,
     this.downloadTimeout = const Duration(seconds: 60),
   })  : _rootDirectory = rootDirectory,
-        _client = client ?? http.Client(),
+        _client = loggedHttpClient('embedding_models', inner: client),
         _manifest = manifest ?? EmbeddingModelManifest(),
         _bundledAssets = bundledAssets ?? BundledEmbeddingAssets();
 
@@ -174,7 +175,8 @@ class LocalEmbeddingModelStore {
     if (await isDownloaded(model)) return;
     if (await isBundled(model)) await download(model);
     if (!await isDownloaded(model)) {
-      throw StateError('本地模型 ${model.name} 尚未下载或文件损坏，请前往「设置 → 离线本地模型设置 → 向量模型」下载后重试');
+      throw StateError(
+          '本地模型 ${model.name} 尚未下载或文件损坏，请前往「设置 → 离线本地模型设置 → 向量模型」下载后重试');
     }
   }
 
