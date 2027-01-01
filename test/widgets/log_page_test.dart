@@ -281,7 +281,9 @@ void main() {
               f.lengthSync() > 0)) {
             break;
           }
-        } else if (picker.output != null && File(picker.output!).existsSync()) {
+        } else if (picker.output != null &&
+            File(picker.output!).existsSync() &&
+            File(picker.output!).lengthSync() > 0) {
           break;
         }
       }
