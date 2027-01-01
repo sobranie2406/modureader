@@ -134,11 +134,13 @@ class _LogPageState extends State<LogPage> {
           ),
         ],
       ),
-      body: ListView(
-        children: [
-          for (final log in logs)
-            logItem(log, context, formatEnabled: Prefs().logFormatEnabled)
-        ],
+      body: ListView.builder(
+        itemCount: logs.length,
+        itemBuilder: (context, index) => logItem(
+          logs[index],
+          context,
+          formatEnabled: Prefs().logFormatEnabled,
+        ),
       ),
     );
   }
@@ -226,45 +228,79 @@ Widget logItem(String logStr, BuildContext context,
     {bool formatEnabled = true}) {
   final log = AnxLog.parse(logStr);
   final locale = Localizations.localeOf(context);
+  final theme = Theme.of(context);
   final levelLabel = formatEnabled
       ? LogFormatter.levelLabel(log.level, locale)
       : log.level.name;
   final message =
       formatEnabled ? LogFormatter.message(log.message, locale) : log.message;
+  final timeLabel =
+      formatEnabled ? LogFormatter.timeLabel(log.time) : log.time.toString();
   return SelectionArea(
-      child: Container(
-    padding: const EdgeInsets.all(20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(8, 1, 8, 1),
-          decoration: BoxDecoration(
-            color: log.color,
-            borderRadius: BorderRadius.circular(100),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 6, 4, 8),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: log.color,
+                  borderRadius: BorderRadius.circular(100),
+                ),
+                child: Text(
+                  levelLabel,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  timeLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: logStr));
+                },
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(
+                  L10n.of(context).commonCopy,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
           ),
-          child: Text(levelLabel,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold)),
-        ),
-        Text(log.time.toString()),
-        const SizedBox(height: 5),
-        Text(message),
-        Row(
-          children: [
-            const Spacer(),
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: logStr));
-              },
-              child: Text(L10n.of(context).commonCopy),
-            ),
-          ],
-        ),
-        const Divider(),
-      ],
+          const SizedBox(height: 2),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Text(message),
+          ),
+        ],
+      ),
     ),
-  ));
+  );
 }
