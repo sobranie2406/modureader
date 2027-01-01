@@ -445,6 +445,8 @@
   "readingPageStyleDeleteNightImage": "حذف الصورة الليلية",
   "readingPageStyleBgimgFit": "الملاءمة",
   "readingPageStyleBgimgFitCover": "تغطية",
+
+  "readingPageStyleBgimgFitContain": "احتواء",
   "readingPageStyleBgimgFitStretch": "تمديد",
   "readingPageStyleBgimgBlur": "ضبابية",
   "readingPageStyleBgimgOpacity": "الشفافية",

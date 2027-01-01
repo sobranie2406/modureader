@@ -8,7 +8,7 @@ class CssVisualStyle {
   static const ranges = <String, (double, double)>{
     'weight': (100, 900),
     'size': (8, 64),
-    'lineHeight': (1, 3),
+    'lineHeight': (0.8, 3),
     'spacing': (-0.1, 0.5),
     'indent': (0, 4),
     'paragraphGap': (0, 3),

@@ -3,7 +3,7 @@
 const settingsModuleKeys = <String, String>{
   'appearance':
       '''wereadApiKey locale themeMode appLayoutMode themeColor themePresetId customThemePresets themePresetOverrides themeAppliesToReader trueDarkMode eInkMode eInkDisableAnimations
-useOriginalCoverRatio bookCoverWidth bookshelfFolderStyle bookshelfListMode showBookFormatBadge showBookIndexBadge showBookTitleOnDefaultCover
+useOriginalCoverRatio bookCoverWidth bookshelfFolderStyle bookshelfListMode showBookFormatBadge showReadingStatusFilter showBookIndexBadge showBookTitleOnDefaultCover
 showAuthorOnDefaultCover openBookAnimation bottomNavigatorShowNote
 bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI sortField sortOrder''',
   'reading':

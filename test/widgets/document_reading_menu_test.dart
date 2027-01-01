@@ -77,9 +77,9 @@ void main() {
     ]) {
       expect(find.text(label), findsNothing);
     }
-    // Preview 3 has four StyleSliders plus two margin Sliders in a shared row.
-    expect(find.byType(StyleSlider), findsNWidgets(4));
-    expect(find.byType(Slider), findsNWidgets(6));
+    // Preview 3 has five StyleSliders (including heading spacing) plus two margin Sliders.
+    expect(find.byType(StyleSlider), findsNWidgets(5));
+    expect(find.byType(Slider), findsNWidgets(7));
     expect(find.byType(SwitchListTile), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

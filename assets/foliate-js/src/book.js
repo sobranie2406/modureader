@@ -452,6 +452,7 @@ const getCSS = ({ fontSize,
   customCSSEnabled,
   useBookStyles,
   headingFontSize,
+  headingSpacing,
   codeHighlightTheme,
   eInkMode,
   eInkDisableAnimations
@@ -462,7 +463,11 @@ const getCSS = ({ fontSize,
   })
   const requestedLineHeight = Number(spacing)
   const lineHeight = Number.isFinite(requestedLineHeight)
-    ? Math.max(1, requestedLineHeight) : 1.8
+    ? Math.max(0.8, requestedLineHeight) : 1.8
+  const requestedHeadingSpacing =
+    headingSpacing == null ? NaN : Number(headingSpacing)
+  const headingGap = Number.isFinite(requestedHeadingSpacing)
+    ? Math.max(0, Math.min(2, requestedHeadingSpacing)) : 0.5
   const prose = ['p', 'li', 'blockquote', 'dd',
     (globalThis.CSS?.supports?.('selector(:has(*))') ?? true)
       ? 'div:not(:has(*:not(b, a, em, i, strong, u, span, modu-page-run)))'
@@ -600,6 +605,10 @@ const getCSS = ({ fontSize,
     h6 { 
         font-size: calc(0.67em * ${headingFontSize}) !important; 
         line-height: ${lineHeight} !important;
+    }
+    h1, h2, h3, h4, h5, h6, [role="heading"] {
+        margin-block-start: ${headingGap}em !important;
+        margin-block-end: ${headingGap}em !important;
     }
     `}
 
@@ -847,6 +856,7 @@ const replaceFootnote = (view, sourceFontSize) => {
     writingMode: style.writingMode,
     useBookStyles: style.useBookStyles,
     headingFontSize: style.headingFontSize,
+    headingSpacing: style.headingSpacing,
   }
   // Use source paragraph CSS pixels when available. Preference em size is
   // only a fallback for a reference without a measurable source document.
@@ -1772,6 +1782,7 @@ const setStyle = (oldStyle) => {
   }
   const paintKeys = ['backgroundColor', 'fontColor', 'readingNightMode',
     'backgroundImage', 'bgimgBlur', 'bgimgOpacity', 'bgimgFit', 'verticalPageChrome',
+    'bgimgAlignment',
     'pageCurl', 'selectionSafeInsets']
   // Flutter resends the full settings payload when Android hides its system bars.
   // A horizontal chapter does not use the vertical gutters for pagination.
@@ -1851,6 +1862,7 @@ const setStyle = (oldStyle) => {
   reader.view.renderer.setAttribute('bgimg-blur', style.bgimgBlur ?? 0)
   reader.view.renderer.setAttribute('bgimg-opacity', style.bgimgOpacity ?? 1)
   reader.view.renderer.setAttribute('bgimg-fit', style.bgimgFit ?? 'cover')
+  reader.view.renderer.setAttribute('bgimg-alignment', style.bgimgAlignment ?? 'center')
 
   const fontSize = Number(style.fontSize)
   const newStyle = {
@@ -1884,7 +1896,8 @@ const setStyle = (oldStyle) => {
     customCSS: style.customCSS,
     customCSSEnabled: style.customCSSEnabled,
     useBookStyles: style.useBookStyles,
-    headingFontSize: style.headingFontSize
+    headingFontSize: style.headingFontSize,
+    headingSpacing: style.headingSpacing
   }
   reader.view.renderer.setStyles?.(getCSS(newStyle), { paintOnly, fontColor: style.fontColor })
   if (!paintOnly) {

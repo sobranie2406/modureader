@@ -86,6 +86,8 @@ final settingsSearchIndex = <SettingsSearchEntry>[
       'appearance', 'folder-style', '书架文件夹样式', 'Bookshelf folder style',
       localized: (l) => l.settingsBookshelfFolderStyle,
       keywords: ['書架文件夾樣式', 'stacked', 'grid', 'overlap']),
+  SettingsSearchEntry('appearance', 'show-reading-status-filter', '显示阅读状态筛选',
+      'Show reading status filter', keywords: ['书架筛选', '正在读', '已读完']),
   SettingsSearchEntry('appearance', 'show-book-format-badge', '显示书籍格式标签',
       'Show book format labels', keywords: [
     '顯示書籍格式標籤',
@@ -394,6 +396,8 @@ final settingsSearchIndex = <SettingsSearchEntry>[
   SettingsSearchEntry(
       'reading', 'reader-letter-spacing', '字间距', 'Letter spacing',
       localized: (l) => l.readingPageLetterSpacing, keywords: ['字距']),
+  SettingsSearchEntry('reading', 'reader-heading-spacing', '标题间距', 'Heading gap',
+      keywords: ['标题上下间距', 'heading spacing']),
   SettingsSearchEntry('reading', 'reader-heading-size', '标题大小', 'Heading size',
       localized: (l) => l.headingFontSize, keywords: ['标题字号', '标题字体大小']),
   SettingsSearchEntry('reading', 'reader-alignment', '文本对齐', 'Text alignment',

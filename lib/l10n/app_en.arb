@@ -508,6 +508,8 @@
   "readingPageStyleDeleteNightImage": "Delete Night Image",
   "readingPageStyleBgimgFit": "Fit",
   "readingPageStyleBgimgFitCover": "Cover",
+
+  "readingPageStyleBgimgFitContain": "Fit",
   "readingPageStyleBgimgFitStretch": "Stretch",
   "readingPageStyleBgimgBlur": "Blur",
   "readingPageStyleBgimgOpacity": "Opacity",

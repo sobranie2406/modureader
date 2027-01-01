@@ -3011,6 +3011,15 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         ),
       ),
     );
-    return BookImportDropTarget(child: reader);
+    // "Tap-only page turning" also disables accidental system back-swipe
+    // exits on mobile: the gesture produces no navigation at all.
+    return ListenableBuilder(
+      listenable: Prefs(),
+      builder: (context, child) => PopScope(
+        canPop: !AnxPlatform.isMobile || !_stylePrefs.tapOnlyPageTurn,
+        child: child!,
+      ),
+      child: BookImportDropTarget(child: reader),
+    );
   }
 }

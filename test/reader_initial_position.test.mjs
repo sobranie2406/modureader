@@ -71,6 +71,15 @@ test('valid note-entry location remains exact with no fallback', async () => {
   assert.equal(warnings.length, 0);
 });
 
+test('a missing saved node recovers once without reusing the stale position', async () => {
+  const {view, visits, warnings} = fixture();
+  await view.init({lastLocation: 'epubcfi(/4/998/1:12)'});
+  assert.equal(visits[0].anchor, 0);
+  assert.equal(view.initialCfi, null);
+  assert.equal(view.historyValue, cfiAt(211, 0));
+  assert.equal(warnings.length, 1);
+});
+
 test('missing text nodes recover, but resource, font and non-text errors still fail', async () => {
   const missing = fixture({anchorError: new TypeError('Missing CFI text node')});
   await missing.view.init({lastLocation: 'stale'});

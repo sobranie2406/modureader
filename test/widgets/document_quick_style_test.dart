@@ -152,8 +152,8 @@ void main() {
     await tester.pumpAndSettle();
     final slider = tester.widget<Slider>(
         find.byKey(const ValueKey('reading-line-height-slider')));
-    expect(slider.min, 1);
-    expect(slider.value, 1);
+    expect(slider.min, 0.8);
+    expect(slider.value, 0.8);
     expect(slider.label, '0');
     slider.onChanged!(1.2);
     await tester.pumpAndSettle();

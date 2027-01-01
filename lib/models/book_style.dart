@@ -15,6 +15,7 @@ class BookStyle {
   double indent;
   int maxColumnCount;
   double headingFontSize;
+  double headingSpacing;
   double columnThreshold;
 
   BookStyle({
@@ -32,6 +33,7 @@ class BookStyle {
     this.indent = 0,
     this.maxColumnCount = 0,
     this.headingFontSize = 1.0,
+    this.headingSpacing = 0.5,
     this.columnThreshold = 720.0,
   });
 
@@ -50,6 +52,7 @@ class BookStyle {
     double? indent,
     int? maxColumnCount,
     double? headingFontSize,
+    double? headingSpacing,
     double? columnThreshold,
   }) {
     return BookStyle(
@@ -67,6 +70,7 @@ class BookStyle {
       indent: indent ?? this.indent,
       maxColumnCount: maxColumnCount ?? this.maxColumnCount,
       headingFontSize: headingFontSize ?? this.headingFontSize,
+      headingSpacing: headingSpacing ?? this.headingSpacing,
       columnThreshold: columnThreshold ?? this.columnThreshold,
     );
   }
@@ -87,6 +91,7 @@ class BookStyle {
       'indent': indent,
       'maxColumnCount': maxColumnCount,
       'headingFontSize': headingFontSize,
+      'headingSpacing': headingSpacing,
       'columnThreshold': columnThreshold,
     };
   }
@@ -108,6 +113,7 @@ class BookStyle {
       "indent": $indent,
       "maxColumnCount": $maxColumnCount,
       "headingFontSize": $headingFontSize,
+      "headingSpacing": $headingSpacing,
       "columnThreshold": $columnThreshold
     }
     ''';
@@ -135,6 +141,11 @@ class BookStyle {
     }
     if (paragraphSpacing > 3 || paragraphSpacing < 0) {
       paragraphSpacing = 1.5;
+    }
+    var headingSpacing =
+        double.tryParse(data['headingSpacing']?.toString() ?? '') ?? 0.5;
+    if (!headingSpacing.isFinite || headingSpacing > 2 || headingSpacing < 0) {
+      headingSpacing = 0.5;
     }
 
     return BookStyle(
@@ -176,6 +187,7 @@ class BookStyle {
           : data['headingFontSize'] is String
               ? double.parse(data['headingFontSize'])
               : data['headingFontSize'],
+      headingSpacing: headingSpacing,
       columnThreshold: data['columnThreshold'] == null
           ? 720.0
           : data['columnThreshold'] is String

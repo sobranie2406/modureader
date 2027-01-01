@@ -187,8 +187,8 @@ export const compare = (a, b) => {
 
 const isTextNode = ({ nodeType }) => nodeType === 3 || nodeType === 4
 const isElementNode = ({ nodeType }) => nodeType === 1
-const isTransparent = node => node.__moduPageRun === true ||
-    node.__moduTextFilter === true || node.__moduTranslationSource === true
+const isTransparent = node => node?.__moduPageRun === true ||
+    node?.__moduTextFilter === true || node?.__moduTranslationSource === true
 const isParallelOutput = node => node?.__moduTranslationOutput === true &&
     node.parentNode?.firstChild?.__moduTranslationSource === true
 
@@ -229,6 +229,7 @@ const indexChildNodes = (node, filter) => {
             }
             return arr
         }, [])
+    if (!nodes.length) return []
     // "the first chunk is located before the first child element"
     if (isElementNode(nodes[0])) nodes.unshift('first')
     // "the last chunk is located after the last child element"
@@ -240,13 +241,15 @@ const indexChildNodes = (node, filter) => {
 }
 
 const partsToNode = (node, parts, filter) => {
+    if (!parts?.length) return null
     const { id } = parts[parts.length - 1]
     if (id) {
         const el = node.ownerDocument.getElementById(id)
         if (el) return { node: el, offset: 0 }
     }
     for (const { index } of parts) {
-        const newNode = node ? indexChildNodes(node, filter)[index] : null
+        if (!node || Array.isArray(node)) return null
+        const newNode = indexChildNodes(node, filter)[index]
         // handle non-existent nodes
         if (newNode === 'first') return { node: node.firstChild ?? node }
         if (newNode === 'last') return { node: node.lastChild ?? node }
@@ -255,6 +258,7 @@ const partsToNode = (node, parts, filter) => {
         node = newNode
     }
     const { offset } = parts[parts.length - 1]
+    if (!node) return null
     if (!Array.isArray(node)) return { node, offset }
     // get underlying text node and offset from the chunk
     let sum = 0
@@ -263,6 +267,9 @@ const partsToNode = (node, parts, filter) => {
         if (sum + length >= offset) return { node: n, offset: offset - sum }
         sum += length
     }
+    // The saved CFI points past the text available in this rendition of the
+    // chapter. Signal an invalid anchor instead of returning undefined.
+    return null
 }
 
 const nodeToParts = (node, offset, filter) => {
@@ -315,6 +322,7 @@ export const toRange = (doc, parts, filter) => {
     const root = doc.documentElement
     const start = partsToNode(root, startParts[0], filter)
     const end = partsToNode(root, endParts[0], filter)
+    if (!start || !end) return null
 
     const range = doc.createRange()
 
@@ -342,7 +350,7 @@ export const fromElements = elements => {
 }
 
 export const toElement = (doc, parts) =>
-    partsToNode(doc.documentElement, collapse(parts)).node
+    partsToNode(doc.documentElement, collapse(parts))?.node ?? null
 
 // turn indices into standard CFIs when you don't have an actual package document
 export const fake = {

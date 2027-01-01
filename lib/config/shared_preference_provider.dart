@@ -3022,6 +3022,15 @@ class Prefs extends ChangeNotifier {
     return prefs.getBool('showBookFormatBadge') ?? true;
   }
 
+  set showReadingStatusFilter(bool status) {
+    prefs.setBool('showReadingStatusFilter', status);
+    notifyListeners();
+  }
+
+  bool get showReadingStatusFilter {
+    return prefs.getBool('showReadingStatusFilter') ?? true;
+  }
+
   bool get showBookIndexBadge => prefs.getBool('showBookIndexBadge') ?? true;
 
   set showBookIndexBadge(bool value) {

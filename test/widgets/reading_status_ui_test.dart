@@ -197,6 +197,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('bookshelf status filter bar can be hidden from preferences',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await Prefs().initPrefs();
+    final books = _ShelfBooks([]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        syncProvider.overrideWith(_IdleSync.new),
+        syncStatusProvider.overrideWith(_SyncStatus.new),
+        groupDaoProvider.overrideWith(_Groups.new),
+        tagListProvider.overrideWith(_ShelfTags.new),
+        bookListProvider.overrideWith(() => books),
+      ],
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: L10n.supportedLocales,
+        localizationsDelegates: const [
+          L10n.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const Scaffold(body: BookshelfPage()),
+      ),
+    ));
+    await settle(tester, pulses: 5);
+    expect(find.byKey(const ValueKey('bookshelf-status-reading')),
+        findsOneWidget);
+
+    Prefs().showReadingStatusFilter = false;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bookshelf-status-reading')), findsNothing);
+
+    Prefs().showReadingStatusFilter = true;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bookshelf-status-reading')),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('with database', () {
     late Directory root;
     late PathProviderPlatform previousPaths;

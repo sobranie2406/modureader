@@ -204,7 +204,11 @@ class DocumentReaderSurfaceState extends State<DocumentReaderSurface> {
                                                                           .bgimg
                                                                           .alignment
                                                                           .alignment,
-                                                                      fit: Prefs().bgimgFit == BgimgFitEnum.stretch ? BoxFit.fill : BoxFit.cover,
+                                                                      fit: switch (Prefs().bgimgFit) {
+                                                                        BgimgFitEnum.stretch => BoxFit.fill,
+                                                                        BgimgFitEnum.contain => BoxFit.contain,
+                                                                        BgimgFitEnum.cover => BoxFit.cover,
+                                                                      },
                                                                       errorBuilder: (context, error, stack) => const SizedBox.shrink())))))),
                                             Column(children: [
                                               Visibility(

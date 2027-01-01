@@ -726,7 +726,7 @@ class StyleWidgetState extends State<StyleWidget> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               value: _document
                   ? bookStyle.lineHeight
-                  : bookStyle.lineHeight.clamp(1.0, 3.0),
+                  : bookStyle.lineHeight.clamp(0.8, 3.0),
               onChanged: enabled
                   ? (double value) {
                       setState(() {
@@ -736,12 +736,12 @@ class StyleWidgetState extends State<StyleWidget> {
                     }
                   : null,
               onChangeEnd: _document && enabled ? (_) => _saveStyle() : null,
-              min: _document ? 1.2 : 1,
+              min: _document ? 1.2 : 0.8,
               max: _document ? 2.4 : 3,
-              divisions: _document ? 12 : 10,
+              divisions: _document ? 12 : 11,
               label: _document
                   ? bookStyle.lineHeight.toStringAsFixed(1)
-                  : ((bookStyle.lineHeight.clamp(1.0, 3.0) - 1) / 2 * 10)
+                  : ((bookStyle.lineHeight.clamp(0.8, 3.0) - 0.8) / 2.2 * 11)
                       .round()
                       .toString()),
         ),

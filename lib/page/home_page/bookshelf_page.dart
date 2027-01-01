@@ -195,6 +195,14 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
         ),
       ];
 
+      // Keep active filters removable even when the status bar is hidden.
+      if (!Prefs().showReadingStatusFilter) {
+        statusChips.removeWhere((chip) => !chip.selected);
+        if (statusChips.isEmpty && selectedTags.isEmpty) {
+          return const SizedBox.shrink();
+        }
+      }
+
       Future<void> showTagEditDialog(Tag tag) async {
         await TagChip.showEditDialog(
           context: context,
@@ -493,7 +501,10 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
           child: SelectionChromeSwitcher(
             key: const ValueKey('bookshelf-body-chrome'),
             selectionMode: _selectionMode,
-            normal: buildFilterBar(),
+            normal: ListenableBuilder(
+              listenable: Prefs(),
+              builder: (context, _) => buildFilterBar(),
+            ),
             selection: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: BookSelectionActions(

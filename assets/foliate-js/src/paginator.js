@@ -221,12 +221,23 @@ const getBackground = (bgimgUrl) => {
   return bg
 }
 
-const applyBackground = (el, bgimgUrl, blur, opacity, fit) => {
+const backgroundPosition = (alignment) => ({
+  top: 'center top',
+  bottom: 'center bottom',
+  left: 'left center',
+  right: 'right center',
+} [alignment] ?? 'center center')
+
+const applyBackground = (el, bgimgUrl, blur, opacity, fit, alignment) => {
   el.style.background = getBackground(bgimgUrl)
-  el.style.backgroundPosition = 'center center'
+  el.style.backgroundPosition = backgroundPosition(alignment)
   el.style.backgroundRepeat = 'no-repeat'
   el.style.backgroundAttachment = 'scroll'
-  el.style.backgroundSize = fit === 'stretch' ? '100% 100%' : 'cover'
+  el.style.backgroundSize = fit === 'stretch'
+    ? '100% 100%'
+    : fit === 'contain'
+      ? 'contain'
+      : 'cover'
   el.style.filter = (blur && blur > 0) ? `blur(${blur}px)` : ''
   el.style.opacity = (opacity != null) ? opacity : 1
   // Expand the background element beyond its grid cell when blur is active so
@@ -707,6 +718,7 @@ export class Paginator extends HTMLElement {
     'flow', 'gap', 'top-margin', 'bottom-margin', 'background-color',
     'max-inline-size', 'max-block-size', 'max-column-count', 'column-threshold', 'bgimg-url',
     'bgimg-blur', 'bgimg-opacity', 'bgimg-fit', 'animated', 'page-curl',
+    'bgimg-alignment',
   ]
   #root = this.attachShadow({ mode: 'open' })
   #observer = new ResizeObserver(() => this.render())
@@ -1060,6 +1072,7 @@ export class Paginator extends HTMLElement {
       case 'bgimg-blur':
       case 'bgimg-opacity':
       case 'bgimg-fit':
+      case 'bgimg-alignment':
         if (this.#background) this.#applyBackground()
         break
     }
@@ -1075,7 +1088,8 @@ export class Paginator extends HTMLElement {
     const blur = parseFloat(this.getAttribute('bgimg-blur') ?? '0')
     const opacity = parseFloat(this.getAttribute('bgimg-opacity') ?? '1')
     const fit = this.getAttribute('bgimg-fit') ?? 'cover'
-    applyBackground(this.#background, url, blur, opacity, fit)
+    const alignment = this.getAttribute('bgimg-alignment') ?? 'center'
+    applyBackground(this.#background, url, blur, opacity, fit, alignment)
   }
   #createView() {
     this.#view = new View({

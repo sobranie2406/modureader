@@ -4,10 +4,12 @@ import 'package:modu_reader/enums/bgimg_alignment.dart';
 import 'package:modu_reader/enums/bgimg_type.dart';
 import 'package:modu_reader/models/bgimg.dart';
 import 'package:modu_reader/utils/get_path/get_base_path.dart';
+import 'package:modu_reader/utils/image_content_type.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'dart:ui' as ui;
 
 part 'bgimg.g.dart';
 
@@ -103,48 +105,47 @@ class Bgimg extends _$Bgimg {
     ref.invalidateSelf();
   }
 
-  /// Import day image
-  Future<void> importImg() async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-    );
+  Future<bool?> importImg() => _pickBackground();
+  Future<bool?> importNightImg(String dayImagePath) =>
+      _pickBackground(dayImagePath);
 
-    if (result == null) {
-      return;
+  // Cancellation is distinct from a file that failed validation or copying.
+  Future<bool?> _pickBackground([String? dayImagePath]) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.image);
+      if (result == null || result.files.isEmpty) return null;
+      final path = result.files.single.path;
+      if (path == null || path.isEmpty) return false;
+      final bytes = await File(path).readAsBytes();
+      final ext = switch (imageContentType(bytes)) {
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+        'image/bmp' => 'bmp',
+        'image/avif' => 'avif',
+        _ => null,
+      };
+      if (ext == null) return false;
+      final codec = await ui.instantiateImageCodec(bytes,
+          targetWidth: 128, allowUpscaling: false);
+      try {
+        final frame = await codec.getNextFrame();
+        frame.image.dispose();
+      } finally {
+        codec.dispose();
+      }
+      final name = dayImagePath == null
+          ? '${DateTime.now().millisecondsSinceEpoch}.$ext'
+          : _getNightImageName(dayImagePath);
+      await File('${getBgimgDir().path}${Platform.pathSeparator}$name')
+          .writeAsBytes(bytes);
+      ref.invalidateSelf();
+      return true;
+    } catch (error) {
+      AnxLog.info('Bgimg: Import failed: ${error.runtimeType}');
+      return false;
     }
-
-    File image = File(result.files.single.path!);
-
-    AnxLog.info('BookDetail: Image path: ${image.path}');
-
-    final extName = image.path.split('.').last;
-    final newName = '${DateTime.now().millisecondsSinceEpoch}.$extName';
-    final newPath = '${getBgimgDir().path}${Platform.pathSeparator}$newName';
-
-    await image.copy(newPath);
-    ref.invalidateSelf();
-  }
-
-  /// Import night version for specified day image
-  Future<void> importNightImg(String dayImagePath) async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-    );
-
-    if (result == null) {
-      return;
-    }
-
-    File image = File(result.files.single.path!);
-    AnxLog.info('Bgimg: Import night image for $dayImagePath');
-
-    final nightName = _getNightImageName(dayImagePath);
-    final newPath = '${getBgimgDir().path}${Platform.pathSeparator}$nightName';
-
-    await image.copy(newPath);
-    ref.invalidateSelf();
   }
 
   /// Delete night version of specified day image

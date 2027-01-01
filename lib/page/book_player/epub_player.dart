@@ -1269,6 +1269,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         bgimgBlur: ${stylePrefs.bgimg.blur},
         bgimgOpacity: ${stylePrefs.bgimg.opacity},
         bgimgFit: '${stylePrefs.bgimgFit.code}',
+        bgimgAlignment: '${stylePrefs.bgimg.alignment.name}',
       })
       ''');
   }
@@ -1337,12 +1338,14 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         bgimgBlur: ${stylePrefs.bgimg.blur},
         bgimgOpacity: ${stylePrefs.bgimg.opacity},
         bgimgFit: '${stylePrefs.bgimgFit.code}',
+        bgimgAlignment: '${stylePrefs.bgimg.alignment.name}',
         customTextFilters: ${jsonEncode(Prefs().textFiltersForBook(cssBookKey).map((p) => p.toJson()).toList())},
         customCSS: ${jsonEncode(Prefs().customCssForBook(cssBookKey))},
         customHighlightRules: ${jsonEncode(Prefs().customHighlightRulesForBook(cssBookKey))},
         customCSSEnabled: ${Prefs().customCssSelection(cssBookKey).enabled},
         useBookStyles: ${stylePrefs.useBookStyles},
         headingFontSize: ${style.headingFontSize},
+        headingSpacing: ${style.headingSpacing},
         codeHighlightTheme: '${stylePrefs.codeHighlightTheme.code}',
       })
       ''');
@@ -1361,6 +1364,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer> {
         readingNightMode: ${!Prefs().eInkMode && Prefs().readingNightMode},
         bgimgOpacity: ${bgimg.opacity},
         bgimgFit: '${stylePrefs.bgimgFit.code}',
+        bgimgAlignment: '${bgimg.alignment.name}',
       })
     ''');
   }

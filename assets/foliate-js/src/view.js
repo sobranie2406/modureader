@@ -274,13 +274,17 @@ export class View extends HTMLElement {
       let recovered = false
       const target = resolved.textAnchor && typeof resolved.anchor === 'function'
         ? { ...resolved, anchor: doc => {
-          try { return resolved.anchor(doc) }
-          catch (error) {
+          let reason = 'missing'
+          try {
+            const range = resolved.anchor(doc)
+            if (range != null) return range
+          } catch (error) {
             if (!['IndexSizeError', 'NotFoundError', 'TypeError', 'RangeError'].includes(error.name)) throw error
-            recovered = true
-            console.warn(`Reader saved text position unavailable; restored chapter start: index=${resolved.index}, reason=${error.name}`)
-            return 0
+            reason = error.name
           }
+          recovered = true
+          console.warn(`Reader saved text position unavailable; restored chapter start: index=${resolved.index}, reason=${reason}`)
+          return 0
         } }
         : resolved
       const opened = await this.renderer.goTo(target)

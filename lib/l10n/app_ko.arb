@@ -445,6 +445,8 @@
   "readingPageStyleDeleteNightImage": "야간 이미지 삭제",
   "readingPageStyleBgimgFit": "채우기",
   "readingPageStyleBgimgFitCover": "커버",
+
+  "readingPageStyleBgimgFitContain": "맞춤",
   "readingPageStyleBgimgFitStretch": "늘이기",
   "readingPageStyleBgimgBlur": "흐림",
   "readingPageStyleBgimgOpacity": "불투명도",

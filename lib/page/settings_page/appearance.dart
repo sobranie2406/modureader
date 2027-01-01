@@ -341,6 +341,22 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 },
               ),
               SettingsTile.switchTile(
+                key: const ValueKey('show-reading-status-filter'),
+                title: Text(ModuStrings.text(
+                    context, '显示阅读状态筛选', 'Show reading status filter')),
+                description: Text(ModuStrings.text(
+                    context,
+                    '在书架顶部显示未开始、正在读、已读完、搁置、弃读筛选项。',
+                    'Show status filters at the top of the bookshelf.')),
+                leading: const Icon(Icons.filter_list),
+                initialValue: Prefs().showReadingStatusFilter,
+                onToggle: (bool value) {
+                  setState(() {
+                    Prefs().showReadingStatusFilter = value;
+                  });
+                },
+              ),
+              SettingsTile.switchTile(
                 key: const ValueKey('show-book-index-badge'),
                 title: Text(ModuStrings.text(
                     context, '显示已索引标签', 'Show indexed labels')),

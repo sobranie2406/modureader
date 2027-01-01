@@ -20,5 +20,16 @@ String? imageContentType(Uint8List bytes) {
     return 'image/webp';
   }
   if (startsWith([0x42, 0x4d])) return 'image/bmp';
+  // ISO BMFF file type box: size, ftyp, major brand, minor version, brands.
+  if (bytes.length >= 16 && startsWith('ftyp'.codeUnits, 4)) {
+    final size = ByteData.sublistView(bytes).getUint32(0);
+    if (size < 16 || size > bytes.length || size % 4 != 0) return null;
+    for (var i = 8; i < size; i += 4) {
+      if (i == 12) continue;
+      if (startsWith('avif'.codeUnits, i) || startsWith('avis'.codeUnits, i)) {
+        return 'image/avif';
+      }
+    }
+  }
   return null;
 }

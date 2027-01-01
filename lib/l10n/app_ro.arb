@@ -447,6 +447,8 @@
   "readingPageStyleDeleteNightImage": "Șterge imaginea de noapte",
   "readingPageStyleBgimgFit": "Umplere",
   "readingPageStyleBgimgFitCover": "Acoperire",
+
+  "readingPageStyleBgimgFitContain": "Potrivire",
   "readingPageStyleBgimgFitStretch": "Întindere",
   "readingPageStyleBgimgBlur": "Blur",
   "readingPageStyleBgimgOpacity": "Opacitate",

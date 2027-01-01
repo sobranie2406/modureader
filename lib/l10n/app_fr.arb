@@ -445,6 +445,8 @@
   "readingPageStyleDeleteNightImage": "Supprimer l'image de nuit",
   "readingPageStyleBgimgFit": "Remplissage",
   "readingPageStyleBgimgFitCover": "Couvrir",
+
+  "readingPageStyleBgimgFitContain": "Ajuster",
   "readingPageStyleBgimgFitStretch": "Etirer",
   "readingPageStyleBgimgBlur": "Flou",
   "readingPageStyleBgimgOpacity": "Opacité",

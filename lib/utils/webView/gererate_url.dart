@@ -130,6 +130,7 @@ String generateUrl(
     'bgimgBlur': stylePrefs.bgimg.blur,
     'bgimgOpacity': stylePrefs.bgimg.opacity,
     'bgimgFit': stylePrefs.bgimgFit.code,
+    'bgimgAlignment': stylePrefs.bgimg.alignment.name,
     'allowScript': Prefs().enableJsForEpub,
     // WKWebView and WPE WebKit need iframe script permission for reader-owned
     // DOM events. EPUB sanitization/CSP remains controlled solely by allowScript.
@@ -142,6 +143,7 @@ String generateUrl(
     'customCSSEnabled': Prefs().customCssSelection(cssBookKey).enabled,
     'useBookStyles': stylePrefs.useBookStyles,
     'headingFontSize': bookStyle.headingFontSize,
+    'headingSpacing': bookStyle.headingSpacing,
     'codeHighlightTheme': stylePrefs.codeHighlightTheme.code,
   };
 
