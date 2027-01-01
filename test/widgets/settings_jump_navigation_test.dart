@@ -112,7 +112,7 @@ void main() {
       'classical-style-size',
       if (EnvVar.enableAIFeature) ...[
         'ai-tool-calculator',
-        'ai-provider-list-tile-aimlapi'
+        'ai-provider-list-tile-litellm'
       ],
       'ocr-timeout',
       'theme-preset-ink',

@@ -15,11 +15,7 @@ enum ProviderBrand {
   doubao,
   grok,
   siliconflow,
-  aimlapi,
-  trustedrouter,
-  martllm,
-  litellm,
-  infer;
+  litellm;
 
   String get asset => 'assets/images/providers/$name.png';
 }
@@ -45,11 +41,7 @@ const _brandDomains = {
   ProviderBrand.mimo: ['xiaomimimo.com'],
   ProviderBrand.doubao: ['doubao.com'],
   ProviderBrand.grok: ['x.ai', 'grok.com'],
-  ProviderBrand.aimlapi: ['aimlapi.com'],
-  ProviderBrand.trustedrouter: ['trustedrouter.com'],
-  ProviderBrand.martllm: ['martllm.com'],
   ProviderBrand.litellm: ['litellm.ai'],
-  ProviderBrand.infer: ['infer.flow7.org'],
 };
 
 const _brandNames = {
@@ -66,11 +58,7 @@ const _brandNames = {
   ProviderBrand.mimo: ['mimo', '小米'],
   ProviderBrand.doubao: ['doubao', '豆包'],
   ProviderBrand.grok: ['grok', 'xai', 'x.ai'],
-  ProviderBrand.aimlapi: ['ai/ml api', 'aimlapi'],
-  ProviderBrand.trustedrouter: ['trustedrouter'],
-  ProviderBrand.martllm: ['martllm'],
   ProviderBrand.litellm: ['litellm'],
-  ProviderBrand.infer: ['infer'],
 };
 
 /// Includes imported/custom providers. Prefer the actual service's host (so an

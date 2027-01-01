@@ -32,11 +32,7 @@ void main() {
       'https://api.xiaomimimo.com/v1': ProviderBrand.mimo,
       'https://www.doubao.com/': ProviderBrand.doubao,
       'https://api.x.ai/v1': ProviderBrand.grok,
-      'https://api.aimlapi.com/v1': ProviderBrand.aimlapi,
-      'https://api.trustedrouter.com/v1': ProviderBrand.trustedrouter,
-      'https://api.martllm.com/v1': ProviderBrand.martllm,
       'https://proxy.litellm.ai/v1': ProviderBrand.litellm,
-      'https://infer.flow7.org/v1': ProviderBrand.infer,
     }.entries) {
       expect(resolveProviderBrand(custom(url: entry.key)), entry.value,
           reason: entry.key);
@@ -51,12 +47,8 @@ void main() {
       '通义千问': ProviderBrand.qwen,
       '硅基流动': ProviderBrand.siliconflow,
       'DeepSeek (OpenAI compatible)': ProviderBrand.deepseek,
-      'AI/ML API': ProviderBrand.aimlapi,
-      'TrustedRouter': ProviderBrand.trustedrouter,
-      'MartLLM': ProviderBrand.martllm,
       'LiteLLM': ProviderBrand.litellm,
       'My LiteLLM proxy': ProviderBrand.litellm,
-      'Infer': ProviderBrand.infer,
     }.entries) {
       expect(
           resolveProviderBrand(
@@ -85,7 +77,7 @@ void main() {
     }
   });
 
-  test('names that only contain "inference" do not get the Infer brand', () {
+  test('unrecognized proxy names have no brand', () {
     for (final title in ['Inference API', 'My inference proxy', 'Inferno']) {
       expect(
           resolveProviderBrand(

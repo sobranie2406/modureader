@@ -7,6 +7,19 @@ import 'package:uuid/uuid.dart';
 
 part 'ai_providers.g.dart';
 
+// Only for identifying old templates and importing pre-provider preferences.
+// Never add these endpoints to the catalog on a fresh install.
+const _retired = {
+  'trustedrouter': (
+    'TrustedRouter',
+    'api.trustedrouter.com',
+    'deepseek/deepseek-v4-flash'
+  ),
+  'martllm': ('MartLLM', 'api.martllm.com', 'deepseek/deepseek-v4-flash'),
+  'infer': ('Infer', 'infer.flow7.org', 'infer/claude-sonnet-5-6:low-cost'),
+  'aimlapi': ('AI/ML API', 'api.aimlapi.com', 'openai/gpt-6.2-sol'),
+};
+
 @Riverpod(keepAlive: true)
 class AiProviders extends _$AiProviders {
   @override
@@ -59,6 +72,19 @@ class AiProviders extends _$AiProviders {
     final defaultServices = buildDefaultAiServices();
     final providers = defaultServices.map(_providerFromOption).toList();
 
+    for (final entry in _retired.entries) {
+      if (Prefs().getAiConfig(entry.key).isEmpty) continue;
+      final (title, host, model) = entry.value;
+      providers.add(_providerFromOption(AiServiceOption(
+        identifier: entry.key,
+        title: title,
+        logo: '',
+        defaultUrl: 'https://$host/v1/chat/completions',
+        defaultModel: model,
+        defaultApiKey: '',
+      )).copyWith(isBuiltin: false, logoAsset: null));
+    }
+
     // Save to storage
     // Provider initialization can happen during a widget build. Its initial
     // state already reaches consumers; do not invalidate ancestor widgets.
@@ -69,10 +95,51 @@ class AiProviders extends _$AiProviders {
   }
 
   List<AiProvider> _reconcileBuiltinProviders(List<AiProvider> stored) {
-    final providers = stored.toList(growable: true);
-    // Preserve the user's all-disabled setting when new presets are added.
-    final enableNewProviders = stored.any((provider) => provider.enabled);
+    final providers = <AiProvider>[];
+    final prefs = Prefs();
+    final selected = {
+      prefs.selectedAiService,
+      prefs.prefs.getString('translationAiService'),
+      prefs.prefs.getString('classicalTranslationAiService'),
+    };
     var changed = false;
+    for (final provider in stored) {
+      final template = _retired[provider.id];
+      if (template == null || !provider.isBuiltin) {
+        providers.add(provider);
+        continue;
+      }
+      changed = true;
+      final (title, host, model) = template;
+      final oldLogo = 'assets/images/providers/${provider.id}.png';
+      final custom = provider.copyWith(
+        isBuiltin: false,
+        logoAsset: provider.logoAsset == oldLogo ? null : provider.logoAsset,
+      );
+      // Compare the entire record so that even disabled keys, custom prices
+      // or future non-default fields protect an existing configuration.
+      final untouched = AiProvider(
+        id: provider.id,
+        title: title,
+        url: 'https://$host/v1/chat/completions',
+        protocol: AiProtocol.openai,
+        enabled: provider.enabled,
+        model:
+            provider.id == 'aimlapi' && provider.model == 'openai/gpt-4o-mini'
+                ? provider.model
+                : model,
+        temperature: prefs.aiTemperature,
+        maxTokens: prefs.aiMaxTokens,
+        contextTurns: prefs.aiContextTurns,
+        createdAt: provider.createdAt,
+        updatedAt: provider.createdAt,
+      );
+      if (selected.contains(provider.id) || custom != untouched) {
+        providers.add(custom);
+      }
+    }
+    // Preserve the user's all-disabled setting when new presets are added.
+    final enableNewProviders = providers.any((provider) => provider.enabled);
 
     for (final option in buildDefaultAiServices()) {
       final index =

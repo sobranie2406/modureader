@@ -117,104 +117,140 @@ void main() {
     expect(providers.every((provider) => provider.contextTurns == 14), isTrue);
   });
 
-  test('adds the AI/ML API preset without changing an existing selection',
-      () async {
-    SharedPreferences.setMockInitialValues({
-      'selectedAiService': 'deepseek',
-      'aiProviders': jsonEncode([
-        {
-          'id': 'deepseek',
-          'title': 'DeepSeek',
-          'url': 'https://api.deepseek.com/v1/chat/completions',
-          'protocol': 'openai',
-          'enabled': true,
-          'isBuiltin': true,
-          'model': 'deepseek-v4-flash',
-        },
-      ]),
-    });
+  final retired = {
+    'aimlapi': ('AI/ML API', 'api.aimlapi.com', 'openai/gpt-6.2-sol'),
+    'trustedrouter': (
+      'TrustedRouter',
+      'api.trustedrouter.com',
+      'deepseek/deepseek-v4-flash'
+    ),
+    'martllm': ('MartLLM', 'api.martllm.com', 'deepseek/deepseek-v4-flash'),
+    'infer': ('Infer', 'infer.flow7.org', 'infer/claude-sonnet-5-6:low-cost'),
+  };
+  Map<String, dynamic> preset(String id) {
+    final (title, host, model) = retired[id]!;
+    return {
+      'id': id,
+      'title': title,
+      'isBuiltin': true,
+      'protocol': 'openai',
+      'logoAsset': 'assets/images/providers/$id.png',
+      'url': 'https://$host/v1/chat/completions',
+      'model': model,
+      'createdAt': '2026-12-30T12:30:00Z',
+      'updatedAt': '2026-12-30T12:30:00Z',
+    };
+  }
+
+  Future<ProviderContainer> load(Map<String, Object> values) async {
+    SharedPreferences.setMockInitialValues(values);
     await Prefs().initPrefs();
     final container = ProviderContainer();
     addTearDown(container.dispose);
+    return container;
+  }
 
-    final providers = container.read(aiProvidersProvider);
-    final aimlapi =
-        providers.firstWhere((provider) => provider.id == 'aimlapi');
-
-    expect(aimlapi.title, 'AI/ML API');
-    expect(aimlapi.url, 'https://api.aimlapi.com/v1/chat/completions');
-    expect(aimlapi.protocol.name, 'openai');
-    expect(aimlapi.model, 'openai/gpt-6.2-sol');
-    expect(aimlapi.apiKeys, isEmpty);
-    expect(providers.first.id, 'deepseek');
-    expect(Prefs().selectedAiService, 'deepseek');
+  test(
+      'new installs and upgrades omit unused proxies, including older AI/ML defaults',
+      () async {
+    for (final values in <Map<String, Object>>[
+      {},
+      {'aiProviders': jsonEncode(retired.keys.map(preset).toList())},
+      {
+        'aiProviders':
+            jsonEncode([preset('aimlapi')..['model'] = 'openai/gpt-4o-mini'])
+      },
+    ]) {
+      final container = await load(values);
+      final providers = container.read(aiProvidersProvider);
+      expect(providers.any((p) => retired.containsKey(p.id)), isFalse);
+      expect(providers.any((p) => p.id == 'litellm'), isTrue);
+      expect(Prefs().getAiProviders().any((p) => retired.containsKey(p['id'])),
+          isFalse);
+    }
   });
 
-  test('adds the TrustedRouter preset without changing an existing selection',
+  test(
+      'preserves chat and translation selections and disabled keys across reload',
       () async {
-    SharedPreferences.setMockInitialValues({
-      'selectedAiService': 'deepseek',
+    final container = await load({
+      'selectedAiService': 'martllm',
+      'translationAiService': 'infer',
+      'classicalTranslationAiService': 'trustedrouter',
       'aiProviders': jsonEncode([
-        {
-          'id': 'deepseek',
-          'title': 'DeepSeek',
-          'url': 'https://api.deepseek.com/v1/chat/completions',
-          'protocol': 'openai',
-          'enabled': true,
-          'isBuiltin': true,
-          'model': 'deepseek-v4-flash',
-        },
+        preset('martllm'),
+        preset('infer'),
+        preset('trustedrouter'),
+        preset('aimlapi')
+          ..['enabled'] = false
+          ..['apiKeys'] = [
+            {'id': 'test', 'key': 'mock-key', 'enabled': false}
+          ],
       ]),
     });
-    await Prefs().initPrefs();
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-
-    final providers = container.read(aiProvidersProvider);
-    final trustedRouter =
-        providers.firstWhere((provider) => provider.id == 'trustedrouter');
-
-    expect(trustedRouter.title, 'TrustedRouter');
-    expect(
-        trustedRouter.url, 'https://api.trustedrouter.com/v1/chat/completions');
-    expect(trustedRouter.protocol.name, 'openai');
-    expect(trustedRouter.model, 'deepseek/deepseek-v4-flash');
-    expect(trustedRouter.apiKeys, isEmpty);
-    expect(providers.first.id, 'deepseek');
-    expect(Prefs().selectedAiService, 'deepseek');
+    for (var i = 0; i < 2; i++) {
+      final providers = container.read(aiProvidersProvider);
+      for (final id in retired.keys) {
+        final p = providers.singleWhere((p) => p.id == id);
+        expect(p.isBuiltin, isFalse);
+        expect(p.logoAsset, isNull);
+        expect(p.url, preset(id)['url']);
+        expect(p.model, preset(id)['model']);
+      }
+      final disabled = providers.singleWhere((p) => p.id == 'aimlapi');
+      expect(disabled.enabled, isFalse);
+      expect(disabled.apiKeys.single.enabled, isFalse);
+      expect(disabled.apiKeys.single.key, 'mock-key');
+      expect(Prefs().selectedAiService, 'martllm');
+      container.invalidate(aiProvidersProvider);
+    }
+    container.read(aiProvidersProvider.notifier).deleteProvider('martllm');
+    container.invalidate(aiProvidersProvider);
+    expect(container.read(aiProvidersProvider).any((p) => p.id == 'martllm'),
+        isFalse);
+    expect(Prefs().selectedAiService, isNot('martllm'));
   });
 
-  test('adds the MartLLM preset without changing an existing selection',
+  test(
+      'keeps edited endpoints, parameters, pricing rules and existing custom records',
       () async {
-    SharedPreferences.setMockInitialValues({
-      'selectedAiService': 'deepseek',
+    final container = await load({
       'aiProviders': jsonEncode([
-        {
-          'id': 'deepseek',
-          'title': 'DeepSeek',
-          'url': 'https://api.deepseek.com/v1/chat/completions',
-          'protocol': 'openai',
-          'enabled': true,
-          'isBuiltin': true,
-          'model': 'deepseek-v4-flash',
-        },
-      ]),
+        preset('aimlapi')
+          ..['isBuiltin'] = false
+          ..['title'] = 'My provider'
+          ..['logoAsset'] = null,
+        preset('martllm')
+          ..['url'] = 'https://local.example/v1'
+          ..['model'] = 'my-model',
+        preset('trustedrouter')..['temperature'] = 0.2,
+        preset('infer')..['pricingRuleId'] = 'my-pricing',
+      ])
     });
-    await Prefs().initPrefs();
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
+    final providers = {
+      for (final p in container.read(aiProvidersProvider)) p.id: p
+    };
+    expect(providers['aimlapi']!.title, 'My provider');
+    expect(providers['martllm']!.url, 'https://local.example/v1');
+    expect(providers['martllm']!.model, 'my-model');
+    expect(providers['trustedrouter']!.temperature, 0.2);
+    expect(providers['infer']!.pricingRuleId, 'my-pricing');
+  });
 
-    final providers = container.read(aiProvidersProvider);
-    final martllm =
-        providers.firstWhere((provider) => provider.id == 'martllm');
-
-    expect(martllm.title, 'MartLLM');
-    expect(martllm.url, 'https://api.martllm.com/v1/chat/completions');
-    expect(martllm.protocol.name, 'openai');
-    expect(martllm.model, 'deepseek/deepseek-v4-flash');
-    expect(martllm.apiKeys, isEmpty);
-    expect(providers.first.id, 'deepseek');
-    expect(Prefs().selectedAiService, 'deepseek');
+  test('legacy preferences migrate to a removable custom provider only once',
+      () async {
+    final container = await load({
+      'aiConfig_infer': jsonEncode({'api_key': 'mock-key', 'model': 'chosen'})
+    });
+    final p =
+        container.read(aiProvidersProvider).singleWhere((p) => p.id == 'infer');
+    expect(p.isBuiltin, isFalse);
+    expect(p.currentApiKey, 'mock-key');
+    expect(p.model, 'chosen');
+    container.read(aiProvidersProvider.notifier).deleteProvider('infer');
+    container.invalidate(aiProvidersProvider);
+    expect(container.read(aiProvidersProvider).any((p) => p.id == 'infer'),
+        isFalse);
   });
 
   test('adds the LiteLLM preset without changing an existing selection',
@@ -246,38 +282,6 @@ void main() {
     expect(liteLLM.protocol.name, 'openai');
     expect(liteLLM.apiKeys, isEmpty);
     expect(resolveProviderBrand(liteLLM), ProviderBrand.litellm);
-    expect(providers.first.id, 'deepseek');
-    expect(Prefs().selectedAiService, 'deepseek');
-  });
-
-  test('adds the Infer preset without changing an existing selection',
-      () async {
-    SharedPreferences.setMockInitialValues({
-      'selectedAiService': 'deepseek',
-      'aiProviders': jsonEncode([
-        {
-          'id': 'deepseek',
-          'title': 'DeepSeek',
-          'url': 'https://api.deepseek.com/v1/chat/completions',
-          'protocol': 'openai',
-          'enabled': true,
-          'isBuiltin': true,
-          'model': 'deepseek-v4-flash',
-        },
-      ]),
-    });
-    await Prefs().initPrefs();
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-
-    final providers = container.read(aiProvidersProvider);
-    final infer = providers.firstWhere((provider) => provider.id == 'infer');
-
-    expect(infer.title, 'Infer');
-    expect(infer.url, 'https://infer.flow7.org/v1/chat/completions');
-    expect(infer.protocol.name, 'openai');
-    expect(infer.model, 'infer/claude-sonnet-5-6:low-cost');
-    expect(infer.apiKeys, isEmpty);
     expect(providers.first.id, 'deepseek');
     expect(Prefs().selectedAiService, 'deepseek');
   });
