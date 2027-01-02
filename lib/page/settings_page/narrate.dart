@@ -29,6 +29,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Default text shown in the TTS voice test field.
+const String kDefaultTtsTestText =
+    '欢迎来到默读 Modu Reader。在这里整理书库、专注阅读，用 OCR、标注、翻译、听书和 AI，读懂每一本书。';
+
 class NarrateSettings extends ConsumerStatefulWidget {
   const NarrateSettings({super.key});
 
@@ -301,7 +305,7 @@ class _NarrateSettingsState extends ConsumerState<NarrateSettings>
     final serviceId = Prefs().ttsService;
     selectedVoiceModel =
         tts_svc.getTtsService(serviceId).provider.getSelectedVoice();
-    _testTextController.text = "Hello, this is a test.";
+    _testTextController.text = kDefaultTtsTestText;
   }
 
   @override

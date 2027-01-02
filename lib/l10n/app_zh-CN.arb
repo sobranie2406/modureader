@@ -811,7 +811,7 @@
   "aiToolNotesSearchDescription": "按关键词、书籍或时间范围搜索笔记和标注。",
   "aiToolReadingHistoryName": "阅读历史",
   "aiToolReadingHistoryDescription": "获取过去的阅读会话，用于习惯分析。",
-  "aiToolReadingRoundsName": "阅读轮次",
+  "aiToolReadingRoundsName": "阅读轮次数据",
   "aiToolReadingRoundsDescription": "获取每本书的阅读轮次，包含每轮的阅读时长与阅读进度。",
   "aiWriteTags": "允许 Agent 修改标签？",
   "aiWriteShelf": "允许 Agent 整理书架？",

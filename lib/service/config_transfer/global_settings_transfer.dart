@@ -34,7 +34,8 @@ autoVectorizeOnImport autoSummaryPreviousContent autoAdjustReadingTheme readingN
 keyboardShortcutTurnPage swapPageTurnArea showMenuOnHover showActionLabels showBookFormatBadge showReadingStatusFilter showBookIndexBadge showBookTitleOnDefaultCover
 showAuthorOnDefaultCover openBookAnimation bookshelfListMode onlySyncWhenWifi useBookStyles bottomNavigatorShowNote
 bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI syncCompletedToast autoSync readingTimedSync
-syncPreviewBeforeSync
+syncPreviewBeforeSync bookDetailShowBasicInfo bookDetailShowTags bookDetailShowStatistics bookDetailShowReadingRounds
+bookDetailShowBookReview bookDetailShowWeread bookDetailShowBangumi bookDetailShowReadingData aiToolsReadingRoundsDefaulted
 isSystemTts showTextUnderIconButton notesExportMergeChapters verticalRedFrame ignoreBlankParagraphs showReadingIntervals enableJsForEpub themeAppliesToReader
 httpProxyEnabled customCSSEnabled allowMixWithOtherAudio tapOnlyPageTurn pageCurl continuousScroll scrollAutoAlign longPressSelectParagraph adjustableReaderPopups aiReadingSkillsVisible aiSkillTemplateDraft ocrVerticalEnabled ocrPrecacheEnabled'''
             .split(RegExp(r'\s+')))
@@ -63,6 +64,7 @@ customCSS customCssProfiles customCssDefaultIndices textAlignment bgimgFit aiPan
 webdavInfo s3Info syncProtocol remoteLibraryConnection remoteLibraryViewOptions selectionSearchSettings selectionToolbar readerShortcuts bgimg pluginState ttsRoleConfig themePresetId customThemePresets themePresetOverrides'''
             .split(RegExp(r'\s+')))
       key: 'string',
+    'bookDetailReadingDataAlignment': 'string',
     'statisticsDashboardTiles': 'stringList',
     'enabledAiTools': 'stringList',
     'readAnySkillOrder': 'stringList',

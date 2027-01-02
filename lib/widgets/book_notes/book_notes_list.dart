@@ -449,6 +449,11 @@ class BookNotesList extends ConsumerWidget {
     } else {
       messenger.showSnackBar(SnackBar(
         content: Text(ModuStrings.text(context, '已添加书签', 'Bookmark added')),
+        // SnackBar defaults to persist: true whenever it has an action, which
+        // left this bar on screen until the user swiped it away. Dismiss it
+        // automatically five seconds after it appears; tapping 编辑 still works.
+        duration: const Duration(seconds: 5),
+        persist: false,
         action:
             SnackBarAction(label: L10n.of(context).commonEdit, onPressed: open),
       ));

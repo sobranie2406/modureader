@@ -3,6 +3,7 @@ import 'package:modu_reader/utils/theme_schedule.dart';
 import 'dart:convert';
 import 'package:modu_reader/service/translate/classical_translation.dart';
 import 'package:modu_reader/enums/app_layout_mode.dart';
+import 'package:modu_reader/enums/book_detail_reading_data_alignment.dart';
 import 'package:modu_reader/models/reader_shortcuts.dart';
 import 'package:modu_reader/models/tts_buffer_settings.dart';
 import 'package:modu_reader/models/theme_preset.dart';
@@ -624,6 +625,9 @@ class Prefs extends ChangeNotifier {
   static const String _chapterSplitCustomRulesKey = 'chapterSplitCustomRules';
   static const String _statisticsDashboardTilesKey = 'statisticsDashboardTiles';
   static const String _enabledAiToolsKey = 'enabledAiTools';
+  static const String _aiToolsReadingRoundsDefaultedKey =
+      'aiToolsReadingRoundsDefaulted';
+  static const String _readingRoundsToolId = 'reading_rounds';
   static const String _userPromptsKey = 'userPrompts';
   static const String _pluginStateKey = 'pluginState';
   static const String _pluginConfigPrefix = 'pluginConfig_';
@@ -2493,8 +2497,29 @@ class Prefs extends ChangeNotifier {
     if (stored == null) {
       return AiToolRegistry.current.defaultEnabledToolIds();
     }
-    if (stored.isEmpty) return const [];
-    return AiToolRegistry.current.sanitizeIds(stored);
+    if (stored.isEmpty) {
+      _markReadingRoundsDefaulted();
+      return const [];
+    }
+    final sanitized = AiToolRegistry.current.sanitizeIds(stored);
+    if (prefs.getBool(_aiToolsReadingRoundsDefaultedKey) == true) {
+      return sanitized;
+    }
+    // One-time upgrade for profiles saved before the reading-rounds tool was
+    // added: keep every existing choice and add the new tool once. Once the
+    // marker is stored, turning the tool off again stays off.
+    final migrated = sanitized.contains(_readingRoundsToolId)
+        ? sanitized
+        : [...sanitized, _readingRoundsToolId];
+    prefs.setStringList(_enabledAiToolsKey, migrated);
+    _markReadingRoundsDefaulted();
+    return migrated;
+  }
+
+  void _markReadingRoundsDefaulted() {
+    if (prefs.getBool(_aiToolsReadingRoundsDefaultedKey) != true) {
+      prefs.setBool(_aiToolsReadingRoundsDefaultedKey, true);
+    }
   }
 
   set enabledAiToolIds(List<String> ids) {
@@ -2502,6 +2527,7 @@ class Prefs extends ChangeNotifier {
       _enabledAiToolsKey,
       AiToolRegistry.current.sanitizeIds(ids),
     );
+    _markReadingRoundsDefaulted();
     notifyListeners();
   }
 
@@ -2511,6 +2537,7 @@ class Prefs extends ChangeNotifier {
 
   void resetEnabledAiTools() {
     prefs.remove(_enabledAiToolsKey);
+    prefs.remove(_aiToolsReadingRoundsDefaultedKey);
     notifyListeners();
   }
 
@@ -3123,6 +3150,71 @@ class Prefs extends ChangeNotifier {
 
   set bottomNavigatorShowRemote(bool status) {
     prefs.setBool('bottomNavigatorShowRemote', status);
+    notifyListeners();
+  }
+
+  // Book detail section visibility. All default to true so existing users see
+  // the same page as before until they explicitly hide a section.
+  bool _bookDetailShow(String key) => prefs.getBool(key) ?? true;
+
+  void _setBookDetailShow(String key, bool status) {
+    prefs.setBool(key, status);
+    notifyListeners();
+  }
+
+  bool get bookDetailShowBasicInfo => _bookDetailShow('bookDetailShowBasicInfo');
+
+  set bookDetailShowBasicInfo(bool status) =>
+      _setBookDetailShow('bookDetailShowBasicInfo', status);
+
+  bool get bookDetailShowTags => _bookDetailShow('bookDetailShowTags');
+
+  set bookDetailShowTags(bool status) =>
+      _setBookDetailShow('bookDetailShowTags', status);
+
+  bool get bookDetailShowStatistics =>
+      _bookDetailShow('bookDetailShowStatistics');
+
+  set bookDetailShowStatistics(bool status) =>
+      _setBookDetailShow('bookDetailShowStatistics', status);
+
+  bool get bookDetailShowReadingRounds =>
+      _bookDetailShow('bookDetailShowReadingRounds');
+
+  set bookDetailShowReadingRounds(bool status) =>
+      _setBookDetailShow('bookDetailShowReadingRounds', status);
+
+  bool get bookDetailShowBookReview =>
+      _bookDetailShow('bookDetailShowBookReview');
+
+  set bookDetailShowBookReview(bool status) =>
+      _setBookDetailShow('bookDetailShowBookReview', status);
+
+  bool get bookDetailShowWeread => _bookDetailShow('bookDetailShowWeread');
+
+  set bookDetailShowWeread(bool status) =>
+      _setBookDetailShow('bookDetailShowWeread', status);
+
+  bool get bookDetailShowBangumi => _bookDetailShow('bookDetailShowBangumi');
+
+  set bookDetailShowBangumi(bool status) =>
+      _setBookDetailShow('bookDetailShowBangumi', status);
+
+  bool get bookDetailShowReadingData =>
+      _bookDetailShow('bookDetailShowReadingData');
+
+  set bookDetailShowReadingData(bool status) =>
+      _setBookDetailShow('bookDetailShowReadingData', status);
+
+  /// Vertical alignment of the detailed reading data panel in the wide
+  /// two-column layout. Defaults to center; unknown stored values fall back
+  /// to center.
+  BookDetailReadingDataAlignment get bookDetailReadingDataAlignment =>
+      BookDetailReadingDataAlignment.fromCode(
+          prefs.getString('bookDetailReadingDataAlignment'));
+
+  set bookDetailReadingDataAlignment(BookDetailReadingDataAlignment alignment) {
+    prefs.setString('bookDetailReadingDataAlignment', alignment.code);
     notifyListeners();
   }
 

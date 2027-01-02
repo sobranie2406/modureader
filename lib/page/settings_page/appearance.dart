@@ -1,5 +1,6 @@
 import 'package:modu_reader/utils/app_motion.dart';
 import 'package:modu_reader/enums/app_layout_mode.dart';
+import 'package:modu_reader/enums/book_detail_reading_data_alignment.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/app_language.dart';
@@ -431,6 +432,141 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                   MaterialPageRoute(
                       builder: (_) => const BangumiSettingsPage())),
             ),
+          ],
+        ),
+        SettingsSection(
+          title: Text(ModuStrings.text(context, '书籍详情', 'Book details')),
+          tiles: [
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-basic-info'),
+              title: Text(
+                  ModuStrings.text(context, '基本信息', 'Basic information')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '书名、作者、封面、评分与阅读进度',
+                  'Title, author, cover, rating and reading progress')),
+              initialValue: Prefs().bookDetailShowBasicInfo,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowBasicInfo = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-tags'),
+              title: Text(ModuStrings.text(context, '标签', 'Tags')),
+              initialValue: Prefs().bookDetailShowTags,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowTags = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-statistics'),
+              title: Text(
+                  ModuStrings.text(context, '阅读统计', 'Reading statistics')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '第几本读的书、评分与阅读总时长',
+                  'Book ordinal, rating and total reading time')),
+              initialValue: Prefs().bookDetailShowStatistics,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowStatistics = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-reading-rounds'),
+              title: Text(
+                  ModuStrings.text(context, '阅读轮次', 'Reading rounds')),
+              initialValue: Prefs().bookDetailShowReadingRounds,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowReadingRounds = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-review'),
+              title: Text(
+                  ModuStrings.text(context, '备注 · 书评', 'Notes & reviews')),
+              initialValue: Prefs().bookDetailShowBookReview,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowBookReview = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-weread'),
+              title: Text(ModuStrings.text(context, '微信读书', 'WeRead')),
+              initialValue: Prefs().bookDetailShowWeread,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowWeread = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-bangumi'),
+              title: const Text('Bangumi'),
+              initialValue: Prefs().bookDetailShowBangumi,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowBangumi = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              key: const ValueKey('book-detail-reading-data'),
+              title: Text(ModuStrings.text(
+                  context, '详细阅读数据', 'Detailed reading data')),
+              description: Text(ModuStrings.text(
+                  context,
+                  '首次导入、上次阅读时间与每日阅读时长',
+                  'Import time, last read time and daily reading time')),
+              initialValue: Prefs().bookDetailShowReadingData,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bookDetailShowReadingData = value;
+                });
+              },
+            ),
+            if (Prefs().bookDetailShowReadingData)
+              CustomSettingsTile(
+                key: const ValueKey('book-detail-reading-data-alignment'),
+                child: ListTile(
+                  title: Text(
+                      ModuStrings.text(context, '对齐方式', 'Alignment')),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child:
+                        AnxSegmentedButton<BookDetailReadingDataAlignment>(
+                      segments: [
+                        SegmentButtonItem(
+                          label: ModuStrings.text(context, '顶对齐', 'Top'),
+                          value: BookDetailReadingDataAlignment.top,
+                        ),
+                        SegmentButtonItem(
+                          label: ModuStrings.text(context, '居中对齐', 'Center'),
+                          value: BookDetailReadingDataAlignment.center,
+                        ),
+                        SegmentButtonItem(
+                          label: ModuStrings.text(context, '底对齐', 'Bottom'),
+                          value: BookDetailReadingDataAlignment.bottom,
+                        ),
+                      ],
+                      selected: {Prefs().bookDetailReadingDataAlignment},
+                      onSelectionChanged: (value) {
+                        setState(() => Prefs().bookDetailReadingDataAlignment =
+                            value.first);
+                      },
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
         SettingsSection(

@@ -783,7 +783,7 @@
   "aiToolNotesSearchDescription": "按关键词、書籍或时间范围搜索筆記和標註。",
   "aiToolReadingHistoryName": "阅读历史",
   "aiToolReadingHistoryDescription": "取得过去的阅读会话，用于习惯分析。",
-  "aiToolReadingRoundsName": "閱讀輪次",
+  "aiToolReadingRoundsName": "閱讀輪次資料",
   "aiToolReadingRoundsDescription": "取得每本書的閱讀輪次，包含每輪的閱讀時長與閱讀進度。",
   "aiWriteTags": "允許 Agent 修改標籤？",
   "aiWriteShelf": "允許 Agent 整理書架？",

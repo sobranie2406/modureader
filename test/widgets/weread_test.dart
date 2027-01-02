@@ -169,7 +169,10 @@ void main() {
     final index = titles.indexOf('Book information');
     expect(index, greaterThan(0));
     expect(titles[index - 1], L10n.of(context).settingsBookshelfCover);
-    expect(titles[index + 1],
+    // The book-details visibility section sits between Book information and
+    // the bottom navigation section, so WeRead still precedes bottom nav.
+    expect(titles[index + 1], 'Book details');
+    expect(titles[index + 2],
         L10n.of(context).settingsAppearanceBottomNavigatorShow);
     expect(tester.takeException(), isNull);
   });

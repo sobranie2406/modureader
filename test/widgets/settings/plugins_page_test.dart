@@ -8,8 +8,10 @@ import 'package:modu_reader/page/settings_page/experimental.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
 import 'package:modu_reader/service/plugins/plugin_catalog.dart';
 import 'package:modu_reader/service/plugins/plugin_paths.dart';
+import 'package:modu_reader/widgets/markdown/styled_markdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -106,6 +108,16 @@ void main() {
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
+  }
+
+  /// The detail page reads README.md through several real file IO awaits
+  /// (`exists`, open, read, close). Every continuation runs in the fake zone,
+  /// so each await needs its own [settleAsync] round before the Markdown lands.
+  Future<void> settleDetailReadme(WidgetTester tester) async {
+    for (var round = 0; round < 10; round++) {
+      await settleAsync(tester);
+      if (find.byType(StyledMarkdown).evaluate().isNotEmpty) return;
+    }
   }
 
   testWidgets('empty state explains packages and offers install',
@@ -299,8 +311,11 @@ void main() {
     expect(find.text('Install plugin'), findsOneWidget);
     expect(find.text('Add AI prompt templates'), findsOneWidget);
     expect(find.text('AI prompts'), findsOneWidget);
-    expect(find.text('# Example prompt pack'), findsOneWidget,
+    expect(find.byType(StyledMarkdown), findsOneWidget,
         reason: 'README preview is shown before installing');
+    expect(tester.widget<StyledMarkdown>(find.byType(StyledMarkdown)).data,
+        markdownReadme);
+    expectMarkdownReadme(renderedReadme(tester));
 
     await tester.tap(find.byKey(const ValueKey('plugin-install-cancel')));
     await tester.pumpAndSettle();
@@ -324,11 +339,77 @@ void main() {
     await installSample(tester);
     await pumpSettings(tester);
     await tester.tap(find.text('Example prompt pack'));
-    await settleAsync(tester);
+    await settleDetailReadme(tester);
 
     expect(find.text('Package README'), findsOneWidget);
+    expect(find.byType(StyledMarkdown), findsOneWidget);
     expect(find.textContaining('Example prompt pack'), findsWidgets);
+    expect(find.text('# Example prompt pack'), findsNothing,
+        reason: 'the README heading is rendered, not shown as raw Markdown');
   });
+
+  testWidgets('the details page renders README headings, lists and code',
+      (tester) async {
+    final files = samplePackageFiles()..['README.md'] = markdownReadme;
+    nextPackage = (await tester.runAsync(() => writePluginZip(temp, files)))!;
+    await installSample(tester);
+    await pumpSettings(tester);
+    await tester.tap(find.text('Example prompt pack'));
+    await settleDetailReadme(tester);
+
+    expect(find.text('Package README'), findsOneWidget);
+    expect(find.byType(StyledMarkdown), findsOneWidget);
+    expect(tester.widget<StyledMarkdown>(find.byType(StyledMarkdown)).data,
+        markdownReadme);
+    expectMarkdownReadme(renderedReadme(tester));
+  });
+}
+
+/// README used by the preview and detail-page Markdown rendering tests.
+/// It exercises a heading, a link, both list kinds and a fenced code block.
+const markdownReadme = '# Example prompt pack\n'
+    '\n'
+    'Read the [plugin guide](https://example.com/guide) before installing.\n'
+    '\n'
+    '## What is included\n'
+    '\n'
+    '1. First prompt template\n'
+    '2. Second prompt template\n'
+    '\n'
+    '- Copy the package\n'
+    '- Open the plugin manager\n'
+    '\n'
+    '```bash\n'
+    'flutter build windows\n'
+    '```\n';
+
+/// Plain text of every [Text] produced inside the Markdown renderer.
+String renderedReadme(WidgetTester tester) {
+  final markdown = find.byType(GptMarkdown);
+  expect(markdown, findsOneWidget);
+  return tester
+      .widgetList<Text>(
+          find.descendant(of: markdown, matching: find.byType(Text)))
+      .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+      .join('\n');
+}
+
+/// The README blocks show their content and no raw Markdown syntax.
+void expectMarkdownReadme(String rendered) {
+  expect(rendered, contains('Example prompt pack'));
+  expect(rendered, contains('plugin guide'));
+  expect(rendered, contains('What is included'));
+  expect(rendered, contains('1.'));
+  expect(rendered, contains('First prompt template'));
+  expect(rendered, contains('Second prompt template'));
+  expect(rendered, contains('Copy the package'));
+  expect(rendered, contains('Open the plugin manager'));
+  expect(rendered, contains('flutter build windows'));
+  expect(rendered, isNot(contains('# ')));
+  expect(rendered, isNot(contains('## ')));
+  expect(rendered, isNot(contains('- ')));
+  expect(rendered, isNot(contains('```')));
+  expect(rendered, isNot(contains('](')));
 }
 
 /// A preview/install host that never touches the file system, so widget tests
@@ -371,7 +452,7 @@ PluginPreview previewFor() => PluginPreview(
       manifestText: manifestJson(),
       sha256: 'a' * 64,
       compressedBytes: 4096,
-      readme: '# Example prompt pack',
+      readme: markdownReadme,
       warnings: const [],
       installedVersion: null,
     );

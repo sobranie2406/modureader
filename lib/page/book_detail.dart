@@ -11,6 +11,7 @@ import 'dart:ui';
 
 import 'package:modu_reader/dao/book.dart';
 import 'package:modu_reader/dao/reading_time.dart';
+import 'package:modu_reader/enums/book_detail_reading_data_alignment.dart';
 import 'package:modu_reader/enums/hint_key.dart';
 import 'package:modu_reader/enums/sync_direction.dart';
 import 'package:modu_reader/enums/sync_trigger.dart';
@@ -914,40 +915,65 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (Prefs()
-                            .appLayoutMode
-                            .usesWideLayout(constraints.maxWidth)) {
-                          return Row(
-                            children: [
-                              Expanded(
-                                flex: 1,
-                                child: Column(
-                                  children: [
-                                    buildBookBaseDetail(
-                                        constraints.maxWidth / 2 - 20),
-                                    buildTagEditor(),
-                                    buildEditButton(),
-                                    const SizedBox(height: 5),
-                                    buildBookStatistics(),
-                                    ReadingRoundsCard(
-                                      book: _book,
-                                      onRoundFinished: _handleRoundFinished,
-                                    ),
-                                    BookReviewCard(
-                                      bookId: _book.id,
-                                      bookTitle: _book.title,
-                                    ),
-                                    WereadBookCard(
-                                        book: _book,
-                                        onAdopt: _adoptWereadMetadata),
-                                    BangumiBookCard(
-                                        book: _book,
-                                        onAdopt: _adoptBangumiMetadata),
-                                  ],
+                    child: ListenableBuilder(
+                      listenable: Prefs(),
+                      builder: (context, _) => LayoutBuilder(
+                        builder: (context, constraints) {
+                          final prefs = Prefs();
+                          // On wide screens the detailed reading panel is
+                          // hidden independently; when it is off, fall back to
+                          // the single-column layout so no half-width gap is
+                          // left behind.
+                          if (prefs.bookDetailShowReadingData &&
+                              prefs.appLayoutMode
+                                  .usesWideLayout(constraints.maxWidth)) {
+                            final readingDataAlignment =
+                                switch (prefs.bookDetailReadingDataAlignment) {
+                              BookDetailReadingDataAlignment.top =>
+                                CrossAxisAlignment.start,
+                              BookDetailReadingDataAlignment.center =>
+                                CrossAxisAlignment.center,
+                              BookDetailReadingDataAlignment.bottom =>
+                                CrossAxisAlignment.end,
+                            };
+                            return Row(
+                              crossAxisAlignment: readingDataAlignment,
+                              children: [
+                                Expanded(
+                                  flex: 1,
+                                  child: Column(
+                                    children: [
+                                      if (prefs.bookDetailShowBasicInfo)
+                                        buildBookBaseDetail(
+                                            constraints.maxWidth / 2 - 20),
+                                      if (prefs.bookDetailShowTags)
+                                        buildTagEditor(),
+                                      buildEditButton(),
+                                      const SizedBox(height: 5),
+                                      if (prefs.bookDetailShowStatistics)
+                                        buildBookStatistics(),
+                                      if (prefs.bookDetailShowReadingRounds)
+                                        ReadingRoundsCard(
+                                          book: _book,
+                                          onRoundFinished:
+                                              _handleRoundFinished,
+                                        ),
+                                      if (prefs.bookDetailShowBookReview)
+                                        BookReviewCard(
+                                          bookId: _book.id,
+                                          bookTitle: _book.title,
+                                        ),
+                                      if (prefs.bookDetailShowWeread)
+                                        WereadBookCard(
+                                            book: _book,
+                                            onAdopt: _adoptWereadMetadata),
+                                      if (prefs.bookDetailShowBangumi)
+                                        BangumiBookCard(
+                                            book: _book,
+                                            onAdopt: _adoptBangumiMetadata),
+                                    ],
+                                  ),
                                 ),
-                              ),
                               const SizedBox(width: 20),
                               Expanded(
                                 flex: 1,
@@ -962,26 +988,35 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                         } else {
                           return Column(
                             children: [
-                              buildBookBaseDetail(constraints.maxWidth),
-                              buildTagEditor(),
+                              if (prefs.bookDetailShowBasicInfo)
+                                buildBookBaseDetail(constraints.maxWidth),
+                              if (prefs.bookDetailShowTags) buildTagEditor(),
                               buildEditButton(),
                               const SizedBox(height: 5),
-                              buildBookStatistics(),
-                              ReadingRoundsCard(
-                                book: _book,
-                                onRoundFinished: _handleRoundFinished,
-                              ),
-                              BookReviewCard(
-                                bookId: _book.id,
-                                bookTitle: _book.title,
-                              ),
-                              WereadBookCard(
-                                  book: _book, onAdopt: _adoptWereadMetadata),
-                              BangumiBookCard(
+                              if (prefs.bookDetailShowStatistics)
+                                buildBookStatistics(),
+                              if (prefs.bookDetailShowReadingRounds)
+                                ReadingRoundsCard(
                                   book: _book,
-                                  onAdopt: _adoptBangumiMetadata),
-                              const SizedBox(height: 15),
-                              buildMoreDetail(),
+                                  onRoundFinished: _handleRoundFinished,
+                                ),
+                              if (prefs.bookDetailShowBookReview)
+                                BookReviewCard(
+                                  bookId: _book.id,
+                                  bookTitle: _book.title,
+                                ),
+                              if (prefs.bookDetailShowWeread)
+                                WereadBookCard(
+                                    book: _book,
+                                    onAdopt: _adoptWereadMetadata),
+                              if (prefs.bookDetailShowBangumi)
+                                BangumiBookCard(
+                                    book: _book,
+                                    onAdopt: _adoptBangumiMetadata),
+                              if (prefs.bookDetailShowReadingData) ...[
+                                const SizedBox(height: 15),
+                                buildMoreDetail(),
+                              ],
                             ],
                           );
                         }
@@ -989,6 +1024,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                     ),
                   ),
                 ),
+              ),
               ],
             ),
           ],
