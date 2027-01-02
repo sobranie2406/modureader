@@ -62,7 +62,12 @@ test('reader colors reach publisher spans and headings without changing typograp
   assert.match(rule, /a \*, svg \*, pre \*, code \*/);
   assert.doesNotMatch(rule, /font-size|line-height|margin|padding|background/);
   assert.doesNotMatch(getCSS({...options,useBookStyles:true}), /body :is\(h1/);
+  for (const useBookStyles of [true, false]) {
+    assert.match(getCSS({...options, useBookStyles}),
+      /body \[data-modu-ink\]\s*\{\s*--modu-reader-font-color: var\(--modu-book-ink\)/);
+  }
   const eink = getCSS({...options, useBookStyles:true, eInkMode:true, fontColor:'#000000'});
+  assert.doesNotMatch(eink, /data-modu-ink/);
   assert.match(eink, /body, body \*:not\(:where\(svg, svg \*, img, canvas, video\)\)/);
   assert.match(eink, /color: var\(--modu-reader-font-color, #000000\) !important/);
   assert.doesNotMatch(getCSS({...options,eInkMode:false}), /body, body \*:not/);
@@ -104,6 +109,7 @@ function fixture(continuous) {
       if (continuous) this.#continuous = {entries:new Map([[0,{index:0,view:this.#view}]])};
     }
     renders = 0;
+    getAttribute() { return '#ffffff' }
     #clearPageCurl() {}
     #applyBackground() {} render() { this.renders++ }
     get savedStyles() { return this.#styles }
@@ -113,6 +119,7 @@ function fixture(continuous) {
   }; Harness`, {
     clearReaderFontFallback:()=>counts.cleared++,
     captureBookFontFamilies:()=>counts.captured++,
+    captureTextColors:()=>{}, updateTextColors:()=>{},
     prepareReaderFontWeight:()=>{},
     prepareVerticalRuledProse:()=>{},
     applyPublisherFontScale:()=>{},

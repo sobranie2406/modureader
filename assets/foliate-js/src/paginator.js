@@ -4,6 +4,7 @@ import { touchPageDirection } from './touch-paging.js'
 import { createPageCurl } from './page-curl.js'
 import { waitForReaderFonts, clearReaderFontFallback, applyPublisherFontScale } from './reader-font-ready.js'
 import { captureBookFontFamilies } from './reader-fonts.js'
+import { captureTextColors, updateTextColors } from './reader-text-colors.js'
 import { prepareReaderFontWeight } from './reader-font-weight.js'
 import { SectionWindowCache } from './section-window-cache.js'
 import { ReadingActionGate } from './reading-action-gate.js'
@@ -2505,6 +2506,8 @@ export class Paginator extends HTMLElement {
   #styleDocument(doc) {
     let pair = this.#styleMap.get(doc)
     if (!pair && doc.head) {
+      captureTextColors(doc)
+      updateTextColors(doc, this.getAttribute('background-color'))
       pair = [doc.createElement('style'), doc.createElement('style')]
       doc.head.prepend(pair[0]); doc.head.append(pair[1])
       this.#styleMap.set(doc, pair)
@@ -2834,6 +2837,7 @@ export class Paginator extends HTMLElement {
     const documents = [...this.getContents().map(({ doc }) => doc),
       ...[...this.#pendingViews].map(view => view.document)]
     for (const doc of documents) {
+      updateTextColors(doc, this.getAttribute('background-color'))
       if (fontColor) doc?.documentElement?.style.setProperty('--modu-reader-font-color', fontColor)
     }
     // Replacing a sheet containing @font-face makes WebKit/Chromium hide text

@@ -739,6 +739,12 @@ const getCSS = ({ fontSize,
         display: none;
     }
     
+    ${isPdf || eInkMode === true ? '' : `
+    body [data-modu-ink] {
+        --modu-reader-font-color: var(--modu-book-ink);
+        color: var(--modu-reader-font-color, ${fontColor}) !important;
+    }
+    `}
     ${customCSSEnabled && customCSS ? customCSS : ''}
     ${eInkMode === true && eInkDisableAnimations !== false ? reducedReaderMotionCSS : ''}
     ${eInkMode === true && !isPdf ? `
