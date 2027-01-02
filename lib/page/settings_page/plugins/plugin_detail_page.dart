@@ -11,6 +11,7 @@ import 'package:modu_reader/page/settings_page/plugins/plugins_page.dart';
 import 'package:modu_reader/page/settings_page/private_library_page.dart';
 import 'package:modu_reader/service/private_library.dart';
 import 'package:modu_reader/service/config/config_item.dart';
+import 'package:modu_reader/widgets/markdown/styled_markdown.dart';
 import 'package:modu_reader/widgets/settings/setting_help_title.dart';
 import 'package:modu_reader/service/plugins/handlers/selection_action_handler.dart';
 import 'package:modu_reader/service/plugins/plugin_config.dart';
@@ -430,10 +431,9 @@ class PluginDetailPage extends StatelessWidget {
               }
               return Padding(
                 padding: const EdgeInsets.all(16),
-                child: SelectableText(
-                  readme,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                ),
+                // Match the install preview: README.md is Markdown, not a
+                // plain-text log. Malformed input still renders as text.
+                child: StyledMarkdown(data: readme),
               );
             },
           ),

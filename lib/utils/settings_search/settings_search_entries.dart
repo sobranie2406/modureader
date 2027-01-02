@@ -138,6 +138,96 @@ final settingsSearchIndex = <SettingsSearchEntry>[
         '书籍资料',
         'book information'
       ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-basic-info', '基本信息', 'Basic information',
+      keywords: [
+        '書籍詳情',
+        '书籍详情',
+        '基本信息',
+        '书名',
+        '作者',
+        '封面',
+        '评分',
+        '阅读进度',
+        'book details',
+        'book detail',
+        'basic info'
+      ]),
+  SettingsSearchEntry('appearance', 'book-detail-tags', '标签', 'Tags',
+      keywords: ['標籤', '书籍详情', '書籍詳情', 'book detail tags']),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-statistics', '阅读统计', 'Reading statistics',
+      keywords: [
+        '閱讀統計',
+        '书籍详情',
+        '書籍詳情',
+        '第几本读的书',
+        '阅读总时长',
+        'book detail statistics'
+      ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-reading-rounds', '阅读轮次', 'Reading rounds',
+      keywords: [
+        '閱讀輪次',
+        '书籍详情',
+        '書籍詳情',
+        '多刷',
+        'book detail rounds',
+        'reading rounds'
+      ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-review', '备注 · 书评', 'Notes & reviews',
+      keywords: [
+        '備註',
+        '书评',
+        '書評',
+        '书籍详情',
+        '書籍詳情',
+        'book detail review',
+        'book review'
+      ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-weread', '微信读书', 'WeRead',
+      keywords: ['微信讀書', '書籍詳情', '书籍详情', 'weread', 'book detail']),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-bangumi', 'Bangumi', 'Bangumi',
+      keywords: [
+        '書籍詳情',
+        '书籍详情',
+        '番组计划',
+        'bangumi book detail',
+        'book detail'
+      ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-reading-data', '详细阅读数据',
+      'Detailed reading data',
+      keywords: [
+        '詳細閱讀數據',
+        '书籍详情',
+        '書籍詳情',
+        '导入时间',
+        '上次阅读时间',
+        '每日阅读时长',
+        'reading data',
+        'book detail'
+      ]),
+  SettingsSearchEntry(
+      'appearance', 'book-detail-reading-data-alignment', '对齐方式', 'Alignment',
+      fallbackKey: 'book-detail-reading-data',
+      keywords: [
+        '對齊方式',
+        '顶对齐',
+        '居中对齐',
+        '底对齐',
+        '详细阅读数据',
+        '書籍詳情',
+        '书籍详情',
+        'alignment',
+        'top',
+        'center',
+        'bottom',
+        'book detail'
+      ]),
   SettingsSearchEntry('appearance', 'bottom-nav-remote', '远程', 'Remote',
       keywords: ['遠程', '远程书库', '遠程書庫', 'remote shelf', 'webdav', 'bottom nav']),
   SettingsSearchEntry(

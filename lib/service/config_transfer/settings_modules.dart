@@ -5,7 +5,10 @@ const settingsModuleKeys = <String, String>{
       '''wereadApiKey locale themeMode appLayoutMode themeColor themePresetId customThemePresets themePresetOverrides themeAppliesToReader trueDarkMode eInkMode eInkDisableAnimations
 useOriginalCoverRatio bookCoverWidth bookshelfFolderStyle bookshelfListMode showBookFormatBadge showReadingStatusFilter showBookIndexBadge showBookTitleOnDefaultCover
 showAuthorOnDefaultCover openBookAnimation bottomNavigatorShowNote
-bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI sortField sortOrder''',
+bottomNavigatorShowRemote bottomNavigatorShowStatistics bottomNavigatorShowAI sortField sortOrder
+bookDetailShowBasicInfo bookDetailShowTags bookDetailShowStatistics bookDetailShowReadingRounds
+bookDetailShowBookReview bookDetailShowWeread bookDetailShowBangumi bookDetailShowReadingData
+bookDetailReadingDataAlignment''',
   'reading':
       '''readStyle readTheme nightReadTheme hideStatusBar readerFullscreen autoHideBottomBar
 awakeTime dailyCheckInMinutes pageTurningType pageTurnStyle pageCurl readingRules chapterSplitCustomRules
@@ -21,7 +24,7 @@ writingMode verticalRedFrame ignoreBlankParagraphs showReadingIntervals textAlig
   'ai':
       '''aiProviders selectedAiService aiRpm aiMaxTokens aiContextTurns maxAiCacheCount
 aiTemperature aiChatFontSize aiPanelWidth aiPanelHeight aiPanelPosition aiChatDisplayMode adjustableReaderPopups
-codeHighlightTheme enabledAiTools''',
+codeHighlightTheme enabledAiTools aiToolsReadingRoundsDefaulted''',
   'ai-skills':
       '''readAnySkillStates readAnySkillPrompts userPrompts autoSummaryPreviousContent aiReadingSkillsVisible readAnySkillOrder''',
   'plugins': 'pluginState',

@@ -919,7 +919,8 @@ class PluginHost extends ChangeNotifier {
     }
   }
 
-  /// The details page shows the first 8 KB of the README as plain text.
+  /// The details and install preview pages render the first 8 KB of the
+  /// README as Markdown.
   Future<String?> _readReadme(Directory directory) async {
     final file = File(p.join(directory.path, 'README.md'));
     try {

@@ -392,7 +392,10 @@ void main() {
     final index = sections.indexWhere((t) => t.data == 'Book information');
     expect(index, greaterThan(0));
     expect(sections[index - 1].data, L10n.of(context).settingsBookshelfCover);
-    expect(sections[index + 1].data,
+    // The book-details visibility section sits between Book information and
+    // the bottom navigation section, so Bangumi still precedes bottom nav.
+    expect(sections[index + 1].data, 'Book details');
+    expect(sections[index + 2].data,
         L10n.of(context).settingsAppearanceBottomNavigatorShow);
     expect(tester.takeException(), isNull);
   });

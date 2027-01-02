@@ -2,6 +2,7 @@ import 'package:modu_reader/l10n/modu_strings.dart';
 import 'package:modu_reader/models/plugin_manifest.dart';
 import 'package:modu_reader/page/settings_page/plugins/plugin_labels.dart';
 import 'package:modu_reader/service/plugins/plugin_host.dart';
+import 'package:modu_reader/widgets/markdown/styled_markdown.dart';
 import 'package:modu_reader/widgets/settings/settings_section.dart';
 import 'package:modu_reader/widgets/settings/settings_tile.dart';
 import 'package:flutter/material.dart';
@@ -113,11 +114,9 @@ class PluginInstallPreviewPage extends StatelessWidget {
                 CustomSettingsTile(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: SelectableText(
-                      preview.readme!,
-                      style: const TextStyle(
-                          fontFamily: 'monospace', fontSize: 12),
-                    ),
+                    // README.md is Markdown; render it like the other document
+                    // previews in the app instead of showing raw markers.
+                    child: StyledMarkdown(data: preview.readme!),
                   ),
                 ),
               ],
