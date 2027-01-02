@@ -9,11 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/models/ai_provider.dart';
 import 'package:modu_reader/providers/current_reading.dart';
-import 'package:modu_reader/l10n/generated/L10n.dart';
-import 'package:modu_reader/l10n/generated/L10n_en.dart' show L10nEn;
 import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:langchain_anthropic/langchain_anthropic.dart';
 import 'package:langchain_core/chat_models.dart';
 import 'package:langchain_core/tools.dart';
@@ -286,8 +283,8 @@ $readingStateContext
 3. **Prioritize specific tools** - When user is reading, prefer current_* series tools over general search
 4. **Keep context gathering silent** - Do not narrate routine reading metadata/chapter lookups. Report actionable failures and ask for confirmation before consequential actions.
 
-## Available Tools & Usage Scenarios
-${formatToolCatalog(enabledTools, L10nEn())}
+## Available Tools
+${enabledTools.isEmpty ? '_No tools are currently enabled by the user._' : 'Enabled tools are provided in the request tool definitions (names, descriptions, and parameter schemas). Follow each tool\'s description when choosing and calling tools.'}
 
 ## Response Strategy
 
@@ -351,18 +348,6 @@ You are not just a tool executor, but the user's reading companion. Your mission
     return ChatMessage.system(guidance);
   }
 
-  @visibleForTesting
-  String formatToolCatalog(List<AiToolDefinition> enabledTools, L10n l10n) {
-    if (enabledTools.isEmpty) {
-      return '_No tools are currently enabled by the user._';
-    }
-    return enabledTools
-        .map(
-          (tool) =>
-              '- **${tool.displayNameOrDefault(l10n)}** (`${tool.id}`) → ${tool.descriptionOrDefault(l10n)}',
-        )
-        .join('\n');
-  }
 }
 
 class LangchainPipeline {

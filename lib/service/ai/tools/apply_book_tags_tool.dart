@@ -25,12 +25,13 @@ class ApplyBookTagsTool
       : super(
           name: _applyBookTagsToolId,
           description:
-              'Plan tag changes (create/update) and book-tag links. Returns a plan requiring user confirmation.',
+              'Plan tag changes: create or update tags and set each book\'s final tags. Returns a plan requiring user confirmation.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'books': {
                 'type': 'array',
+                'description': 'Books whose final tag set should change.',
                 'items': {
                   'type': 'object',
                   'required': ['bookId', 'bookTitle'],
@@ -40,14 +41,14 @@ class ApplyBookTagsTool
                     'tags': {
                       'type': 'array',
                       'items': {'type': 'string'},
-                      'description':
-                          'Final tag names that should be attached to this book.'
+                      'description': 'Final tag names for this book.'
                     }
                   }
                 }
               },
               'createTags': {
                 'type': 'array',
+                'description': 'Optional. New tags to create.',
                 'items': {
                   'type': 'object',
                   'required': ['name'],
@@ -55,13 +56,14 @@ class ApplyBookTagsTool
                     'name': {'type': 'string'},
                     'rgb': {
                       'type': 'string',
-                      'description': 'RGB hex string, e.g. 0x33aa77',
+                      'description': 'Hex RGB, e.g. 0x33aa77.',
                     }
                   }
                 }
               },
               'updateTags': {
                 'type': 'array',
+                'description': 'Optional. Existing tags to rename or recolor.',
                 'items': {
                   'type': 'object',
                   'required': ['id'],
@@ -70,7 +72,7 @@ class ApplyBookTagsTool
                     'name': {'type': 'string'},
                     'rgb': {
                       'type': 'string',
-                      'description': 'RGB hex string, e.g. 0x33aa77',
+                      'description': 'Hex RGB, e.g. 0x33aa77.',
                     }
                   }
                 }

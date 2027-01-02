@@ -12,14 +12,14 @@ class CurrentTimeTool
       : super(
           name: 'current_time',
           description:
-              'Retrieve the device\'s current time so you can reference timestamps in replies. Use when relative phrases need precise values. Returns ISO-8601 local and UTC strings, a millisecond timestamp, and optional timezone metadata.',
+              'Get the device\'s current local/UTC time and Unix timestamp.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'includeTimezone': {
                 'type': 'boolean',
                 'description':
-                    'Optional. Set false to omit timezone name/offset from the response (defaults to true).',
+                    'Optional. Include timezone name/offset (default true).',
               },
             },
           },

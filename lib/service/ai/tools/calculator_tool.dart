@@ -14,14 +14,13 @@ class CalculatorTool
       : super(
           name: 'calculator',
           description:
-              'Evaluate straightforward arithmetic expressions when you need an exact numeric answer. Supports numbers and the operators +, -, *, /, and ^. Returns the original expression along with the computed result as a string.',
+              'Evaluate a plain arithmetic expression (+, -, *, /, ^; numbers only). Returns the expression and the result.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'expression': {
                 'type': 'string',
-                'description':
-                    'Required. Plain-text arithmetic expression to compute. No variables or functions are supported.',
+                'description': 'Required. Arithmetic expression.',
               },
             },
             'required': ['expression'],

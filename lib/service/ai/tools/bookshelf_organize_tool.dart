@@ -17,14 +17,13 @@ class BookshelfOrganizeTool
   ) : super(
           name: 'bookshelf_organize',
           description:
-              'Draft a re-organization plan for the user\'s bookshelf without mutating data yourself. Use this after you have discussed a grouping strategy and want to present concrete moves. Supply the desired groups and book IDs to relocate; the tool responds with a human-readable plan that still needs the user to click Apply inside the app.',
+              'Draft a bookshelf re-organization plan without changing data; the user confirms it in the app. Resolve IDs with bookshelf_lookup and groups_list first.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'groups': {
                 'type': 'array',
-                'description':
-                    'List every group you want to exist after re-organization, including its member books.',
+                'description': 'Target groups with their final member books.',
                 'minItems': 1,
                 'items': {
                   'type': 'object',
@@ -32,29 +31,25 @@ class BookshelfOrganizeTool
                     'groupId': {
                       'type': 'integer',
                       'description':
-                          'Identifier for the destination group. Use an existing group ID or, for new groups, reuse one of the member book IDs to match app behaviour.',
+                          'Existing group ID, or a member book ID when createNew is true.',
                     },
                     'bookIds': {
                       'type': 'array',
                       'items': {'type': 'integer'},
-                      'description':
-                          'One or more book IDs that should end up inside this group once the plan is applied.',
+                      'description': 'Final book IDs in this group.',
                       'minItems': 1,
                     },
                     'name': {
                       'type': 'string',
-                      'description':
-                          'Optional. Suggested name for the group when it already exists.',
+                      'description': 'Optional. Name for an existing group.',
                     },
                     'renameTo': {
                       'type': 'string',
-                      'description':
-                          'Optional. New title you would like to assign to an existing group.',
+                      'description': 'Optional. New name for an existing group.',
                     },
                     'createNew': {
                       'type': 'boolean',
-                      'description':
-                          'Optional. Set true when this group does not already exist and should be created.',
+                      'description': 'Optional. True to create a new group.',
                     },
                   },
                 },
@@ -62,21 +57,18 @@ class BookshelfOrganizeTool
               'ungroupedBookIds': {
                 'type': 'array',
                 'items': {'type': 'integer'},
-                'description':
-                    'Optional. Any book IDs that should end up outside of all groups (i.e. moved to the Ungrouped list).',
+                'description': 'Optional. Book IDs to move out of all groups.',
                 'minItems': 1,
               },
               'cleanupGroupIds': {
                 'type': 'array',
                 'items': {'type': 'integer'},
-                'description':
-                    'Optional. IDs of groups to delete after the move (use for empty folders you want to remove).',
+                'description': 'Optional. Group IDs to delete after the move.',
                 'minItems': 1,
               },
               'summary': {
                 'type': 'string',
-                'description':
-                    'Optional. Short explanation of the overall plan to display to the user.',
+                'description': 'Optional. Short summary for the user.',
               },
             },
           },

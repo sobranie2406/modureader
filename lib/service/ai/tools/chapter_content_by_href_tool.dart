@@ -16,19 +16,17 @@ class ChapterContentByHrefTool
   ) : super(
           name: 'chapter_content_by_href',
           description:
-              'Retrieve the plain-text body of a specific chapter when you already know its TOC href. Use this to quote or analyse a particular section without changing the current reading position. Returns the chapter text trimmed to the requested length.',
+              'Get a chapter\'s plain text by TOC href without changing the reading position.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'href': {
                 'type': 'string',
-                'description':
-                    'Required. Chapter href string obtained from the table of contents tool.',
+                'description': 'Required. Chapter href from current_book_toc.',
               },
               'maxCharacters': {
                 'type': 'integer',
-                'description':
-                    'Optional. Hard cap on the number of characters returned (500-12000). Use lower values to avoid long responses.',
+                'description': 'Optional. Character cap (500-12000).',
               },
             },
             'required': ['href'],

@@ -14,29 +14,28 @@ class ReadingHistoryTool
       : super(
           name: 'reading_history',
           description:
-              'Retrieve historical reading rounds recorded by the app. Each entry is one reading round of a book on a day and includes its round number and readingDuration for that round. Use this to analyse habits or reference when the user last read a book. Supports optional filters for book, date range, and record count. totalReadingDuration sums all returned rounds; totalEntries is the number of rounds.',
+              'Daily reading-time log: each entry is one book\'s reading time for a day and round (readingDuration, round). Use for "when did the user read" or daily totals. For per-round start/end progress use reading_rounds; for aggregated totals use reading_stats.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'bookId': {
                 'type': 'integer',
-                'description':
-                    'Optional. Only include history for the specified book ID.',
+                'description': 'Optional. Only this book ID.',
               },
               'from': {
                 'type': 'string',
                 'description':
-                    'Optional. ISO-8601 date or timestamp marking the earliest entry to include.',
+                    'Optional. ISO-8601 earliest date or timestamp.',
               },
               'to': {
                 'type': 'string',
                 'description':
-                    'Optional. ISO-8601 date or timestamp marking the latest entry to include.',
+                    'Optional. ISO-8601 latest date or timestamp.',
               },
               'limit': {
                 'type': 'integer',
                 'description':
-                    'Optional. Upper bound on the number of records to return (range 1-100).',
+                    'Optional. Max records (1-100).',
               },
             },
           },

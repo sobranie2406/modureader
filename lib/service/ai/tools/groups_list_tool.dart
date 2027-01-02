@@ -11,7 +11,7 @@ class GroupsListTool extends RepositoryTool<JsonMap, Map<String, dynamic>> {
       : super(
           name: 'groups_list',
           description:
-              'List all bookshelf groups with their id, name, parentId, and the number of visible books in each. Use this before bookshelf_lookup with a groupId filter or before bookshelf_organize so you reference real group IDs instead of guessing.',
+              'List bookshelf groups with id, name, parentId, and visible book count.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': <String, dynamic>{},

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:modu_reader/config/shared_preference_provider.dart';
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/l10n/generated/L10n_en.dart' show L10nEn;
-import 'package:modu_reader/service/ai/langchain_registry.dart';
 import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
 import 'package:modu_reader/service/ai/tools/bookshelf_lookup_tool.dart';
 import 'package:modu_reader/service/ai/tools/current_time_tool.dart';
@@ -285,17 +284,4 @@ void main() {
     expect(roundsProps.containsKey('bookId'), isTrue);
   });
 
-  test('system prompt tool catalog renders names, ids, and descriptions', () {
-    final catalog = const LangchainAiRegistry(null).formatToolCatalog(
-      AiToolRegistry.current.definitions,
-      L10nEn(),
-    );
-    expect(catalog, contains('**Reading History** (`reading_history`) → '));
-    expect(catalog, contains('Retrieve historical reading sessions'));
-    expect(catalog, contains('**Reading Rounds** (`reading_rounds`) → '));
-    expect(catalog, contains('Retrieve each reading round of a book'));
-    expect(catalog, contains('**Bookshelf Groups** (`groups_list`) → '));
-    expect(catalog, contains('**Reading Stats** (`reading_stats`) → '));
-    expect(catalog, isNot(contains('** → ')));
-  });
 }

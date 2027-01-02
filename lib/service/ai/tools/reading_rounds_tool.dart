@@ -15,19 +15,18 @@ class ReadingRoundsTool
       : super(
           name: 'reading_rounds',
           description:
-              'Retrieve reading rounds recorded by the app. A reading round is one read-through of a book: round 1 is the first read, round 2 the second, and so on. Each entry includes the round number, status (reading or finished), start/end timestamps, start/end reading percentage (fractions on a 0..1 scale), total reading time in seconds, and a human-readable duration. Cancelled rounds are excluded. Use this to compare how far the user got in each reread and how long each round took. Supports optional filters for book and result count.',
+              'Per-round reading records for each read-through of a book: roundNumber, status (reading or finished), start/end time, startPercentage/endPercentage (0..1 fractions), totalReadingSeconds, totalReadingDuration. Cancelled rounds are excluded. Use for reread progress; for the daily time log use reading_history; for aggregated stats use reading_stats.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'bookId': {
                 'type': 'integer',
-                'description':
-                    'Optional. Only include rounds for the specified book ID.',
+                'description': 'Optional. Only rounds for this book ID.',
               },
               'limit': {
                 'type': 'integer',
                 'description':
-                    'Optional. Upper bound on the number of rounds to return (range 1-100, default 20).',
+                    'Optional. Max rounds (1-100, default 20).',
               },
             },
           },

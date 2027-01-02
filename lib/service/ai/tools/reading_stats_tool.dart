@@ -12,7 +12,7 @@ class ReadingStatsTool extends RepositoryTool<JsonMap, Map<String, dynamic>> {
       : super(
           name: 'reading_stats',
           description:
-              'Get aggregated reading statistics computed from the local reading history: total reading time, active days, best single day, daily average, this week\'s reading time/days/books, recently read books, and most annotated books. Use for habit summaries, weekly reports, and reading insights instead of aggregating reading_history yourself.',
+              'Aggregated reading statistics: total time, active days, best day, daily average, this week\'s time/days/books, recently read and most annotated books. Use for habit summaries and weekly reports instead of summing reading_history yourself.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': <String, dynamic>{},

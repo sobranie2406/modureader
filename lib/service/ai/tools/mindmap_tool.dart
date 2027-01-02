@@ -13,20 +13,19 @@ class MindmapTool extends RepositoryTool<MindmapInput, Map<String, dynamic>> {
         super(
           name: 'mindmap_draw',
           description:
-              'Transform a hierarchical bullet list into the structured JSON the app uses to render mind maps. Call this after drafting an outline you want to visualise. Returns a root node with nested children ready for display.',
+              'Parse an indented bullet outline into the JSON structure of a mind map.',
           inputJsonSchema: const {
             'type': 'object',
             'required': ['title', 'hierarchicalList'],
             'properties': {
               'title': {
                 'type': 'string',
-                'description':
-                    'Required. Text used as the root label of the resulting mind map.',
+                'description': 'Required. Root label.',
               },
               'hierarchicalList': {
                 'type': 'string',
                 'description':
-                    'Required. Markdown-like bullet list where indentation expresses nesting and each line represents a node.',
+                    'Required. Markdown-like bullet list; indentation sets nesting.',
               },
             },
           },
