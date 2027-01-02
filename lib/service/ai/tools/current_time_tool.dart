@@ -16,7 +16,7 @@ class CurrentTimeTool
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
-              'include_timezone': {
+              'includeTimezone': {
                 'type': 'boolean',
                 'description':
                     'Optional. Set false to omit timezone name/offset from the response (defaults to true).',

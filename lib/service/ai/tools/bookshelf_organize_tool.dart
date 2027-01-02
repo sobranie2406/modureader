@@ -149,7 +149,7 @@ class BookshelfOrganizeTool
 
       if (!createNew && existing == null) {
         throw ArgumentError(
-          'Group ${group.groupId} does not exist. Set create_new=true to create it.',
+          'Group ${group.groupId} does not exist. Set createNew=true to create it.',
         );
       }
 

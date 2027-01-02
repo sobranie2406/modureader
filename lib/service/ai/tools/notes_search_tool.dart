@@ -13,7 +13,7 @@ class NotesSearchTool
       : super(
           name: 'notes_search',
           description:
-              'Search through the user\'s saved notes. Use this to surface annotations relevant to the current discussion by keyword, book, or time range. Returns matching note entries with chapter context, highlights, and timestamps.',
+              'Search through the user\'s saved notes. Use this to surface annotations relevant to the current discussion by keyword, book, or time range. Returns matching entries with chapter context, their type (highlight, underline, squiggly, or bookmark), content, optional reader notes, and timestamps.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
@@ -22,7 +22,7 @@ class NotesSearchTool
                 'description':
                     'Optional. Text to match in note body content or chapter titles.',
               },
-              'book_id': {
+              'bookId': {
                 'type': 'integer',
                 'description':
                     'Optional. Restrict the search to notes belonging to a specific book ID.',

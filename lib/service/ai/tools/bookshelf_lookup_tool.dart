@@ -13,7 +13,7 @@ class BookshelfLookupTool
       : super(
           name: 'bookshelf_lookup',
           description:
-              'Find books that already exist on the user\'s local shelf based on title, author, or group membership. Use this before referencing a book in replies so you can cite real items from the library. Supports optional filters for bookshelf groups, deleted books, and result limits. Returns a structured list of matching books with identifiers, metadata, progress, and last-read timestamps.',
+              'Find books that already exist on the user\'s local shelf based on title, author, or group membership. Use this before referencing a book in replies so you can cite real items from the library. Supports optional filters for bookshelf groups, deleted books, and result limits. Returns a structured list of matching books with identifiers, metadata, progress, and last-updated timestamps.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
@@ -22,12 +22,12 @@ class BookshelfLookupTool
                 'description':
                     'Optional. Text to match against book titles or authors. Omit when you want to list everything in a group.',
               },
-              'group_id': {
+              'groupId': {
                 'type': 'integer',
                 'description':
                     'Optional. Restrict the search to a specific bookshelf group ID.',
               },
-              'include_deleted': {
+              'includeDeleted': {
                 'type': 'boolean',
                 'description':
                     'Optional. Set true when you also need books that are currently marked as deleted (defaults to false).',

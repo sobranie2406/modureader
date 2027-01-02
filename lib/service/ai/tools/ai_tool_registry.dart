@@ -13,7 +13,10 @@ import 'package:modu_reader/service/ai/tools/current_reading_metadata_tool.dart'
 import 'package:modu_reader/service/ai/tools/current_time_tool.dart';
 import 'package:modu_reader/service/ai/tools/mindmap_tool.dart';
 import 'package:modu_reader/service/ai/tools/notes_search_tool.dart';
+import 'package:modu_reader/service/ai/tools/groups_list_tool.dart';
 import 'package:modu_reader/service/ai/tools/reading_history_tool.dart';
+import 'package:modu_reader/service/ai/tools/reading_rounds_tool.dart';
+import 'package:modu_reader/service/ai/tools/reading_stats_tool.dart';
 import 'package:modu_reader/service/ai/tools/tags_list_tool.dart';
 import 'package:modu_reader/service/ai/tools/repository/book_content_search_repository.dart';
 import 'package:modu_reader/service/ai/tools/repository/books_repository.dart';
@@ -176,5 +179,8 @@ class AiToolRegistry {
     tagsListToolDefinition,
     booksTagsListToolDefinition,
     applyBookTagsToolDefinition,
+    readingRoundsToolDefinition,
+    groupsListToolDefinition,
+    readingStatsToolDefinition,
   ];
 }

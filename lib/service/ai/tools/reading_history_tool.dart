@@ -18,7 +18,7 @@ class ReadingHistoryTool
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
-              'book_id': {
+              'bookId': {
                 'type': 'integer',
                 'description':
                     'Optional. Only include history for the specified book ID.',
