@@ -31,12 +31,16 @@ class BookshelfOrganizeTool
                     'groupId': {
                       'type': 'integer',
                       'description':
-                          'Existing group ID, or a member book ID when createNew is true.',
+                          'Existing group ID, or a member book ID when createNew is true. '
+                          'For a new group the value must be one of its own bookIds. '
+                          'To rename an existing group keep its real group ID and set createNew to false.',
                     },
                     'bookIds': {
                       'type': 'array',
                       'items': {'type': 'integer'},
-                      'description': 'Final book IDs in this group.',
+                      'description':
+                          'Final book IDs in this group. A book ID may appear in exactly one '
+                          'group or in ungroupedBookIds, never in both.',
                       'minItems': 1,
                     },
                     'name': {
@@ -49,7 +53,9 @@ class BookshelfOrganizeTool
                     },
                     'createNew': {
                       'type': 'boolean',
-                      'description': 'Optional. True to create a new group.',
+                      'description':
+                          'Optional. True to create a new group, false to keep or rename an '
+                          'existing group. Omit only when the group already exists.',
                     },
                   },
                 },
@@ -57,7 +63,9 @@ class BookshelfOrganizeTool
               'ungroupedBookIds': {
                 'type': 'array',
                 'items': {'type': 'integer'},
-                'description': 'Optional. Book IDs to move out of all groups.',
+                'description':
+                    'Optional. Book IDs to move out of all groups. These IDs must not '
+                    'appear in any group bookIds list.',
                 'minItems': 1,
               },
               'cleanupGroupIds': {

@@ -1,4 +1,5 @@
 import 'package:modu_reader/service/ai/home_ai_execution.dart';
+import 'package:modu_reader/service/ai/tools/ai_tool_registry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:langchain_core/chat_models.dart';
 
@@ -14,6 +15,22 @@ void main() {
           'chapter_content_by_href',
         })),
       );
+    });
+
+    test('exposes every built-in tool that does not depend on the open book', () {
+      const readerOnly = {
+        'current_reading_metadata',
+        'current_book_toc',
+        'current_chapter_content',
+        'chapter_content_by_href',
+      };
+      final missing = AiToolRegistry.current.definitions
+          .map((definition) => definition.id)
+          .where((id) => !readerOnly.contains(id))
+          .where((id) => !homeAiToolIds.contains(id))
+          .toList();
+      expect(missing, isEmpty,
+          reason: 'new built-in tools must be added to homeAiToolIds');
     });
 
     test('covers every fixed home action', () {

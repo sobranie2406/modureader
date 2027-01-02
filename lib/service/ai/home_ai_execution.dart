@@ -29,6 +29,9 @@ const Set<String> homeAiToolIds = {
   'tags_list',
   'books_tags_list',
   'apply_book_tags',
+  'reading_rounds',
+  'groups_list',
+  'reading_stats',
 };
 
 class HomeAiPromptPolicy {
