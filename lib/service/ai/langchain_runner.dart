@@ -5,6 +5,7 @@ import 'package:modu_reader/utils/ai_reasoning_parser.dart';
 import 'package:modu_reader/utils/log/common.dart';
 import 'package:modu_reader/service/ai/ai_usage_collector.dart';
 import 'package:modu_reader/service/ai/ai_reasoning_echo.dart';
+import 'package:modu_reader/service/ai/write_confirmation.dart';
 import 'package:langchain/langchain.dart';
 
 class CancelableLangchainRunner {
@@ -158,6 +159,7 @@ class CancelableLangchainRunner {
     ChatMessage? systemMessage,
     int maxIterations = 120,
     bool echoReasoning = false,
+    ConfirmWriteHandler? confirmWrite,
     void Function(AiUsageSnapshot usage)? onUsage,
     void Function(AiUsageSnapshot usage)? onRequestUsage,
   }) {
@@ -412,14 +414,48 @@ class CancelableLangchainRunner {
                   : 'Error: $message';
               if (cancelled) break;
               final observationText = observation.toString();
+              var modelObservationText = observationText;
+              var displayObservationText = observationText;
+              final proposal =
+                  WriteConfirmationProposal.tryParse(observationText);
+              if (proposal != null) {
+                // Show the plan first, then hold the agent until the user
+                // allows, rejects, dismisses, or times out the confirmation.
+                toolStep.status = ToolStepStatus.success;
+                toolStep.output = observationText;
+                toolStep.observation = observationText;
+                emit();
+                final outcome = await _runWriteConfirmation(
+                  confirmWrite ?? WriteConfirmationRegistry.handler,
+                  proposal,
+                  whenCancelled,
+                );
+                if (cancelled) break;
+                modelObservationText = jsonEncode({
+                  'status': outcome.error == null ? 'ok' : 'error',
+                  'name': proposal.toolName,
+                  'data': outcome.toData(),
+                });
+                displayObservationText = jsonEncode({
+                  'status': outcome.error == null ? 'ok' : 'error',
+                  'name': proposal.toolName,
+                  'data': {
+                    ...outcome.toData(),
+                    'requiresConfirmation': false,
+                    'plan': proposal.plan,
+                    if (proposal.conflicts.isNotEmpty)
+                      'conflicts': proposal.conflicts,
+                  },
+                });
+              }
               toolStep.status = ToolStepStatus.success;
-              toolStep.output = observationText;
-              toolStep.observation = observationText;
+              toolStep.output = displayObservationText;
+              toolStep.observation = displayObservationText;
               emit();
               steps.add(
                 AgentStep(
                   action: agentAction,
-                  observation: observationText,
+                  observation: modelObservationText,
                 ),
               );
             } catch (error) {
@@ -573,6 +609,44 @@ class CancelableLangchainRunner {
       // ignore close errors
     }
   }
+}
+
+/// Waits for the user's write confirmation, racing it against cancellation.
+/// Returns a safe ignored outcome when no handler is registered or the
+/// request is cancelled before the user answers.
+Future<WriteConfirmationOutcome> _runWriteConfirmation(
+  ConfirmWriteHandler? handler,
+  WriteConfirmationProposal proposal,
+  Future<void> cancelled,
+) async {
+  if (handler == null) {
+    return const WriteConfirmationOutcome(
+      decision: WriteConfirmationDecision.ignored,
+      applied: false,
+      message: 'No confirmation UI is available; the write was not applied.',
+    );
+  }
+  Future<WriteConfirmationOutcome> run() async {
+    try {
+      return await handler(proposal, cancelled: cancelled);
+    } catch (error) {
+      return WriteConfirmationOutcome(
+        decision: WriteConfirmationDecision.allowed,
+        applied: false,
+        message: 'The write was not applied.',
+        error: error.toString(),
+      );
+    }
+  }
+
+  return Future.any<WriteConfirmationOutcome>([
+    run(),
+    cancelled.then((_) => const WriteConfirmationOutcome(
+          decision: WriteConfirmationDecision.ignored,
+          applied: false,
+          message: 'The request was cancelled; the write was not applied.',
+        )),
+  ]);
 }
 
 class _ToolStep {
