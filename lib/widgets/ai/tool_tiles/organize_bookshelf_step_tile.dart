@@ -45,6 +45,14 @@ class OrganizeBookshelfStepTile extends ConsumerWidget {
     try {
       final decoded = jsonDecode(output);
       if (decoded is! Map) throw const FormatException('bad envelope');
+      final error = ToolTileBase.errorMessageFrom(decoded);
+      if (error != null) {
+        return Text(
+          ModuStrings.text(context, '整理失败：', 'Organize failed: ') +
+              error,
+          style: theme.textTheme.bodySmall,
+        );
+      }
       final raw = decoded['data'];
       if (raw is! Map) throw const FormatException('missing data');
       data = Map<String, dynamic>.from(raw);
@@ -54,6 +62,13 @@ class OrganizeBookshelfStepTile extends ConsumerWidget {
             Map<String, dynamic>.from(planJson));
       }
     } catch (_) {
+      final plain = ToolTileBase.plainOutputSummary(output);
+      if (plain.isNotEmpty) {
+        return Text(
+          ModuStrings.text(context, '整理失败：', 'Organize failed: ') + plain,
+          style: theme.textTheme.bodySmall,
+        );
+      }
       return Text(
         ModuStrings.text(context, '无法解析计划', 'Could not parse the plan'),
         style: theme.textTheme.bodySmall,

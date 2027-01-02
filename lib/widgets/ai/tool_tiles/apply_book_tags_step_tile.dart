@@ -40,10 +40,24 @@ class ApplyBookTagsStepTile extends StatelessWidget {
     final Map<String, dynamic> data;
     try {
       final decoded = jsonDecode(output);
+      final error = ToolTileBase.errorMessageFrom(decoded);
+      if (error != null) {
+        return Text(
+          ModuStrings.text(context, '打标签失败：', 'Tagging failed: ') + error,
+          style: theme.textTheme.bodySmall,
+        );
+      }
       final raw = decoded is Map ? decoded['data'] : null;
       if (raw is! Map) throw const FormatException('missing data');
       data = Map<String, dynamic>.from(raw);
     } catch (_) {
+      final plain = ToolTileBase.plainOutputSummary(output);
+      if (plain.isNotEmpty) {
+        return Text(
+          ModuStrings.text(context, '打标签失败：', 'Tagging failed: ') + plain,
+          style: theme.textTheme.bodySmall,
+        );
+      }
       return Text(
         ModuStrings.text(context, '无法解析计划', 'Could not parse the plan'),
         style: theme.textTheme.bodySmall,

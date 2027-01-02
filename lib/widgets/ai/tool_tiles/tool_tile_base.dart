@@ -30,6 +30,33 @@ class ToolTileBase extends StatefulWidget {
     }
   }
 
+  /// Extracts the human-readable failure reason from a tool result envelope.
+  ///
+  /// Failed tools answer with `{"status":"error","name":...,"message":...}`
+  /// and carry no `data` payload, so tiles must surface that message instead
+  /// of reporting the payload as unparsable.
+  static String? errorMessageFrom(Object? decoded) {
+    if (decoded is! Map) return null;
+    final status = decoded['status'];
+    final message = decoded['message'];
+    final text = message is String ? message.trim() : '';
+    if (text.isEmpty) return null;
+    if (status != null && status != 'error') return null;
+    return text;
+  }
+
+  /// Renders a tool output that is not a JSON envelope.
+  ///
+  /// Input parsing failures never reach the tool body, so they arrive as plain
+  /// text instead of the usual envelope. Showing that text keeps the real
+  /// reason visible instead of reporting the payload as unparsable.
+  static String plainOutputSummary(String output) {
+    final text = output.trim();
+    if (text.isEmpty) return '';
+    if (text.length <= 300) return text;
+    return '${text.substring(0, 300)}…';
+  }
+
   @override
   State<ToolTileBase> createState() => _ToolTileBaseState();
 }
