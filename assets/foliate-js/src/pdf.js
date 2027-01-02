@@ -1,4 +1,5 @@
 /* global pdfjsLib */
+import { orderPdfTextLayer } from './pdf-text-columns.js'
 import { createPdfAnalysis } from './document-analysis.js'
 import { PageResourceCache, boundedRenderScale } from './page-resource-cache.js'
 import { createPdfRegionRenderer, createDocumentCanvas, encodeDocumentCanvas } from './pdf-region-renderer.js'
@@ -542,10 +543,10 @@ const renderPage = async (page, getImageBlob, frameOnly = false, compact = false
 
     const container = document.createElement('div')
     container.classList.add('textLayer')
-    await pdfjsLib.renderTextLayer({
-        textContentSource: await page.getTextContent(),
-        container, viewport,
-    }).promise
+    const textContentSource = await page.getTextContent()
+    const textDivs = []
+    await pdfjsLib.renderTextLayer({ textContentSource, container, viewport, textDivs }).promise
+    if (!viewport.rotation) orderPdfTextLayer(container, textContentSource.items, textDivs)
 
     const div = document.createElement('div')
     div.classList.add('annotationLayer')

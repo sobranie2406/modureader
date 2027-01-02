@@ -9,12 +9,38 @@ export function attachPdfZoomInput(doc, { active, zoom, setZoom, pan, boxMode, b
                 ts[0].screenX - ts[1].screenX, ts[0].screenY - ts[1].screenY) : 0 } : null
     }
     let last, start, dragging = false, suppress = 0, mouse, outline, pointerId
+    // A fast first mousemove can arrive before Chromium creates a Range.
+    const selectingText = e => !boxMode() && (doc.getSelection()?.type === 'Range' ||
+        e.target?.closest?.('.textLayer span')?.textContent.trim())
     // Pointerup arrives before mouseup: desktop page gestures must yield first.
     doc.pdfZoomGestureActive = () => active()
     doc.addEventListener('pointerdown', e => {
         if (e.pointerType !== 'mouse' || e.button !== 0 || !doc.pdfZoomGestureActive() ||
-            (!boxMode() && doc.getSelection()?.type === 'Range')) return
+            selectingText(e)) return
         pointerId = e.pointerId
+    }, { capture: true })
+    // In the gutter Chromium can set focus to the entire layer's end. Resolve
+    // the nearby line edge once, before the reader publishes the selection.
+    doc.addEventListener('pointerup', e => {
+        if (e.pointerType !== 'mouse' || e.button !== 0 || !active() || boxMode()) return
+        const layer = e.target?.closest?.('#modu-pdf-columns')
+        if (!layer || (e.target !== layer && e.target.textContent.trim())) return
+        const selection = doc.getSelection()
+        if (selection?.type !== 'Range' || !layer.contains(selection.anchorNode)) return
+        let nearest, distance = Infinity
+        for (const span of layer.querySelectorAll('span')) {
+            if (span.childNodes.length !== 1 || span.firstChild.nodeType !== 3 || !span.textContent.trim()) continue
+            const r = span.getBoundingClientRect()
+            const dy = Math.abs(e.clientY - (r.top + r.bottom) / 2)
+            if (dy > r.height) continue
+            const dx = Math.max(r.left - e.clientX, e.clientX - r.right, 0)
+            const score = dx + 4 * dy
+            if (score < distance) {
+                distance = score
+                nearest = { node: span.firstChild, offset: e.clientX < r.left ? 0 : span.textContent.length }
+            }
+        }
+        if (nearest) selection.extend(nearest.node, nearest.offset)
     }, { capture: true })
     doc.addEventListener('dragstart', e => { if (mouse) stop(e) }, { capture: true })
     doc.addEventListener('touchstart', e => {
@@ -44,7 +70,7 @@ export function attachPdfZoomInput(doc, { active, zoom, setZoom, pan, boxMode, b
     }, { capture: true, passive: false })
     doc.addEventListener('mousedown', e => {
         if (!active() || e.button !== 0) return
-        if (!boxMode() && doc.getSelection()?.type === 'Range') return
+        if (selectingText(e)) return
         mouse = { x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, box: boxMode() }
         if (mouse.box) {
             outline = doc.createElement('div')

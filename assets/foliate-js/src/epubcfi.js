@@ -247,8 +247,16 @@ const partsToNode = (node, parts, filter) => {
         const el = node.ownerDocument.getElementById(id)
         if (el) return { node: el, offset: 0 }
     }
-    for (const { index } of parts) {
+    let parentId
+    for (const part of parts) {
         if (!node || Array.isArray(node)) return null
+        let { index } = part
+        // Pre-column PDF highlights used the original PDF.js text layer order.
+        if (node.id === 'modu-pdf-columns' && !parentId && node.dataset?.moduSourceOrder && index > 0 && index % 2 === 0) {
+            const mapped = node.dataset.moduSourceOrder.split(',')[index / 2 - 1]
+            if (mapped != null) index = (Number(mapped) + 1) * 2
+        }
+        parentId = part.id
         const newNode = indexChildNodes(node, filter)[index]
         // handle non-existent nodes
         if (newNode === 'first') return { node: node.firstChild ?? node }
