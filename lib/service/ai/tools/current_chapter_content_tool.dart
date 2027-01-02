@@ -15,7 +15,7 @@ class CurrentChapterContentTool
   ) : super(
           name: 'current_chapter_content',
           description:
-              'Pull the plain-text content of whichever chapter the user is actively reading. Use this when you need to quote the current section or summarise it without specifying a href. Returns a single content string.',
+              'Get the plain text of the chapter currently being read.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': <String, dynamic>{},

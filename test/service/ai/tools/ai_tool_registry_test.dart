@@ -26,6 +26,9 @@ void main() {
       'tags_list',
       'books_tags_list',
       'apply_book_tags',
+      'reading_rounds',
+      'groups_list',
+      'reading_stats',
     ]);
     expect(AiToolRegistry.current.definitions, hasLength(ids.length));
   });
@@ -66,7 +69,7 @@ void main() {
     expect(AiToolRegistry.current.defaultEnabledToolIds(), isEmpty);
 
     AiToolRegistry.resetForTesting();
-    expect(AiToolRegistry.current.definitions, hasLength(15));
+    expect(AiToolRegistry.current.definitions, hasLength(18));
   });
 
   test('entries declare the aiTool domain and a built-in owner', () {

@@ -21,14 +21,14 @@ class BooksTagsListTool
       : super(
           name: _booksTagsListToolId,
           description:
-              'List books with their tags. Optional bookIds array filters the result.',
+              'List books with their tags (id, name, rgb).',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'bookIds': {
                 'type': 'array',
                 'items': {'type': 'integer'},
-                'description': 'Optional list of book IDs to filter.',
+                'description': 'Optional. Filter by book IDs.',
               }
             }
           },

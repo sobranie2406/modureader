@@ -29,6 +29,8 @@ import 'package:modu_reader/config/app_identity.dart';
 import 'package:modu_reader/utils/platform_utils.dart';
 
 import 'package:modu_reader/config/shared_preference_provider.dart';
+import 'package:modu_reader/service/ai/write_confirmation.dart';
+import 'package:modu_reader/widgets/ai/write_confirmation_dialog.dart';
 import 'package:modu_reader/dao/database.dart';
 import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/l10n/app_language.dart';
@@ -283,6 +285,17 @@ Future<void> _startConfiguredApp(String diagnosticVersion) async {
     animationType: SmartAnimationType.centerFade_otherSlide,
   );
 
+  WriteConfirmationRegistry.handler = (proposal, {cancelled}) {
+    final context = navigatorKey.currentContext;
+    if (context == null) {
+      return Future.value(const WriteConfirmationOutcome(
+        decision: WriteConfirmationDecision.ignored,
+        applied: false,
+        message: 'No confirmation UI is available; the write was not applied.',
+      ));
+    }
+    return showWriteConfirmationDialog(context, proposal, cancelled: cancelled);
+  };
   runApp(
     ProviderScope(
       child: MyApp(version: diagnosticVersion),

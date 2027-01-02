@@ -13,29 +13,28 @@ class BookshelfLookupTool
       : super(
           name: 'bookshelf_lookup',
           description:
-              'Find books that already exist on the user\'s local shelf based on title, author, or group membership. Use this before referencing a book in replies so you can cite real items from the library. Supports optional filters for bookshelf groups, deleted books, and result limits. Returns a structured list of matching books with identifiers, metadata, progress, and last-read timestamps.',
+              'Find books on the local shelf by title, author, or group. Use before citing a book so you reference real items. Returns id, title, author, description, readingPercentage, lastReadPosition, groupId, and last-updated time.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'query': {
                 'type': 'string',
                 'description':
-                    'Optional. Text to match against book titles or authors. Omit when you want to list everything in a group.',
+                    'Optional. Matches titles or authors. Omit to list a whole group.',
               },
-              'group_id': {
+              'groupId': {
                 'type': 'integer',
-                'description':
-                    'Optional. Restrict the search to a specific bookshelf group ID.',
+                'description': 'Optional. Bookshelf group ID (see groups_list).',
               },
-              'include_deleted': {
+              'includeDeleted': {
                 'type': 'boolean',
                 'description':
-                    'Optional. Set true when you also need books that are currently marked as deleted (defaults to false).',
+                    'Optional. Include deleted books (default false).',
               },
               'limit': {
                 'type': 'integer',
                 'description':
-                    'Optional. Upper bound on the number of books to return (range 1-50; backend default used if omitted).',
+                    'Optional. Max books (1-50).',
               },
             },
           },

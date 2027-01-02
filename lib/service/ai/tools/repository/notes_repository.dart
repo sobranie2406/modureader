@@ -23,11 +23,14 @@ class NoteSearchResult {
       'bookTitle': book.title,
       'author': book.author,
       'noteId': note.id,
+      'type': note.type,
       'chapter': note.chapter,
       'snippet': snippet,
       'content': note.content,
       'readerNote': note.readerNote,
+      'bookmarkPercentage': note.bookmarkPercentage,
       'cfi': note.cfi,
+      'createdAt': note.createTime?.toIso8601String(),
       'updatedAt': note.updateTime.toIso8601String(),
     };
   }

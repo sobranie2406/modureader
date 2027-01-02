@@ -1,105 +1,26 @@
-import 'package:modu_reader/utils/app_motion.dart';
 import 'dart:convert';
 
-import 'package:modu_reader/dao/book.dart';
-import 'package:modu_reader/dao/tag.dart';
-import 'package:modu_reader/service/ai/tools/repository/tag_repository.dart';
+import 'package:flutter/material.dart';
+import 'package:modu_reader/l10n/generated/L10n.dart';
 import 'package:modu_reader/utils/ai_reasoning_parser.dart';
-import 'package:modu_reader/utils/toast/common.dart';
 import 'package:modu_reader/utils/color/hash_color.dart';
 import 'package:modu_reader/utils/color/rgb.dart';
 import 'package:modu_reader/widgets/ai/tool_tiles/tool_tile_base.dart';
-import 'package:modu_reader/widgets/common/container/filled_container.dart';
 import 'package:modu_reader/widgets/common/tag_chip.dart';
-import 'package:flutter/material.dart';
 
-class ApplyBookTagsStepTile extends StatefulWidget {
+/// Read-only view of an `apply_book_tags` plan and the outcome of its
+/// confirmation. The confirmation itself happens in the write confirmation
+/// window while the agent waits; this tile never applies anything itself.
+class ApplyBookTagsStepTile extends StatelessWidget {
   const ApplyBookTagsStepTile({super.key, required this.step});
 
   final ParsedToolStep step;
 
   @override
-  State<ApplyBookTagsStepTile> createState() => _ApplyBookTagsStepTileState();
-}
-
-class _ApplyBookTagsStepTileState extends State<ApplyBookTagsStepTile> {
-  Map<String, dynamic>? _plan;
-  List<Map<String, dynamic>> _books = [];
-  List<Map<String, dynamic>> _conflicts = [];
-  bool _requiresConfirmation = false;
-  String? _parseError;
-  bool _isApplying = false;
-  bool _applied = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncFromStep();
-  }
-
-  @override
-  void didUpdateWidget(covariant ApplyBookTagsStepTile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.step.output != oldWidget.step.output) {
-      _syncFromStep();
-    }
-  }
-
-  void _syncFromStep() {
-    final output = widget.step.output;
-    Map<String, dynamic>? plan;
-    List<Map<String, dynamic>> books = [];
-    List<Map<String, dynamic>> conflicts = [];
-    bool requires = false;
-    String? parseError;
-
-    if (output == null || output.trim().isEmpty) {
-      parseError = 'Waiting for tool output';
-    } else {
-      try {
-        final decoded = jsonDecode(output);
-        if (decoded is Map<String, dynamic>) {
-          final data = decoded['data'];
-          if (data is Map<String, dynamic>) {
-            requires = data['requiresConfirmation'] == true ||
-                data['requires_confirmation'] == true;
-            plan = Map<String, dynamic>.from(data['plan'] ?? {});
-            books = (plan['books'] as List?)
-                    ?.map((e) => Map<String, dynamic>.from(e))
-                    .toList() ??
-                const [];
-            conflicts = (data['conflicts'] as List?)
-                    ?.map((e) => Map<String, dynamic>.from(e))
-                    .toList() ??
-                const [];
-            parseError = null;
-          } else {
-            parseError = 'Unexpected data payload';
-          }
-        } else {
-          parseError = 'Unexpected output format';
-        }
-      } catch (e) {
-        parseError = 'Failed to parse output: $e';
-      }
-    }
-
-    setState(() {
-      _plan = plan;
-      _books = books;
-      _conflicts = conflicts;
-      _requiresConfirmation = requires;
-      _parseError = parseError;
-      _applied = false;
-      _isApplying = false;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final statusColor = ToolTileBase.statusColorFor(widget.step.status);
+    final statusColor = ToolTileBase.statusColorFor(step.status);
     return ToolTileBase(
-      title: widget.step.name,
+      title: step.name,
       leadingIcon: Icons.label_important,
       statusColor: statusColor,
       initiallyExpanded: true,
@@ -109,206 +30,163 @@ class _ApplyBookTagsStepTileState extends State<ApplyBookTagsStepTile> {
 
   Widget _buildContent(BuildContext context) {
     final theme = Theme.of(context);
-    if (_parseError != null) {
-      return Text(_parseError!, style: theme.textTheme.bodyMedium);
+    final output = step.output;
+    if (output == null || output.trim().isEmpty) {
+      return Text(
+        L10n.of(context).waitingForToolOutput,
+        style: theme.textTheme.bodySmall,
+      );
     }
-    if (_plan == null) {
-      return Text('No plan found', style: theme.textTheme.bodyMedium);
+    final Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(output);
+      final error = ToolTileBase.errorMessageFrom(decoded);
+      if (error != null) {
+        return Text(
+          L10n.of(context).failedToApplyPlan(error),
+          style: theme.textTheme.bodySmall,
+        );
+      }
+      final raw = decoded is Map ? decoded['data'] : null;
+      if (raw is! Map) throw const FormatException('missing data');
+      data = Map<String, dynamic>.from(raw);
+    } catch (_) {
+      final plain = ToolTileBase.plainOutputSummary(output);
+      if (plain.isNotEmpty) {
+        return Text(
+          L10n.of(context).failedToApplyPlan(plain),
+          style: theme.textTheme.bodySmall,
+        );
+      }
+      return Text(
+        L10n.of(context).unexpectedToolOutputFormat,
+        style: theme.textTheme.bodySmall,
+      );
     }
+    final plan = data['plan'] is Map
+        ? Map<String, dynamic>.from(data['plan'] as Map)
+        : <String, dynamic>{};
+    return TagPlanPreview(
+        plan: plan,
+        conflicts: (data['conflicts'] as List? ?? []).whereType<Map>().toList(),
+        status: writePlanStatusText(context, data));
+  }
+}
 
+class TagPlanPreview extends StatelessWidget {
+  const TagPlanPreview(
+      {super.key, required this.plan, required this.conflicts, this.status});
+  final Map<String, dynamic> plan;
+  final List<Map> conflicts;
+  final String? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = L10n.of(context);
+    List<Map> items(String key) =>
+        (plan[key] as List? ?? []).whereType<Map>().toList();
+    final books = items('books');
+    final merges = items('mergeTags');
+    final updates = items('updateTags');
+    final creates = items('createTags');
+    String label(Map tag) =>
+        [tag['name'], tag['rgb']].whereType<Object>().join('  ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_conflicts.isNotEmpty) _buildConflicts(theme),
-        if (_books.isNotEmpty) _buildBooks(theme),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            FilledButton(
-              onPressed: (_requiresConfirmation && !_isApplying && !_applied)
-                  ? _applyPlan
-                  : null,
-              child: _isApplying
-                  ? const SizedBox(
-                      height: 16,
-                      width: 16,
-                      child: EinkStaticIndicator(
-                          child: CircularProgressIndicator(strokeWidth: 2)),
-                    )
-                  : Text(_applied ? 'Applied' : 'Apply'),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(status!, style: theme.textTheme.labelMedium),
+          ),
+        if (conflicts.isNotEmpty) ...[
+          Text(l.aiWriteConflicts, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          for (final conflict in conflicts)
+            Text(
+              conflict['message']?.toString() ?? conflict.toString(),
+              style: theme.textTheme.bodySmall,
             ),
-          ],
-        ),
+          const SizedBox(height: 8),
+        ],
+        for (final merge in merges)
+          Text(
+              '${l.aiWriteMergeTags}  ${merge['sourceName'] ?? merge['sourceId']} → ${merge['targetName'] ?? merge['targetId']}'),
+        for (final update in updates)
+          Text(
+              '${l.tagEditTitle}  ${update['oldName'] ?? update['id']} → ${label(update)}'),
+        for (final create in creates)
+          Text('${l.tagNewPlaceholder}  ${label(create)}'),
+        for (final book in books)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    book['bookTitle']?.toString() ?? '',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  if (book['previousTags'] is List)
+                    Text("${(book['previousTags'] as List).join(', ')} →"),
+                  if ((book['finalTags'] as List? ?? []).isEmpty)
+                    Text(l.tagsEmptyHint),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: (book['finalTags'] as List? ?? [])
+                        .whereType<Map>()
+                        .map((tag) {
+                      final name = tag['name']?.toString() ?? '';
+                      final rgb = parseRgb(tag['rgb']);
+                      return TagChip(
+                        label: name,
+                        color:
+                            rgb == null ? hashColor(name) : colorFromRgb(rgb),
+                        dense: true,
+                        selected: true,
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (books.isEmpty &&
+            merges.isEmpty &&
+            updates.isEmpty &&
+            creates.isEmpty &&
+            conflicts.isEmpty)
+          Text(l.planDetailsMissing, style: theme.textTheme.bodySmall),
       ],
     );
   }
-
-  Widget _buildBooks(ThemeData theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: _books
-          .map(
-            (book) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FilledContainer(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                radius: 10,
-                color: theme.colorScheme.surfaceContainer,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      book['bookTitle']?.toString() ?? '',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: (book['finalTags'] as List? ?? [])
-                          .map((tag) {
-                            final name = tag['name']?.toString() ?? '';
-                            final rgb = _parseRgb(tag['rgb']) ??
-                                rgbFromColor(hashColor(name));
-                            return TagChip(
-                              label: name,
-                              color: colorFromRgb(rgb),
-                              dense: true,
-                              selected: true,
-                            );
-                          })
-                          .whereType<TagChip>()
-                          .toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  Widget _buildConflicts(ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Conflicts', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          ..._conflicts.map(
-            (c) => Text(
-              c.toString(),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _applyPlan() async {
-    if (_plan == null) return;
-    setState(() {
-      _isApplying = true;
-    });
-
-    try {
-      final tagRepo = TagRepository();
-
-      // merges
-      for (final merge in (_plan!['mergeTags'] as List? ?? [])) {
-        final sourceId = (merge['sourceId'] as num?)?.toInt();
-        final targetId = (merge['targetId'] as num?)?.toInt();
-        if (sourceId == null || targetId == null) continue;
-        final source = await tagRepo.fetchTagById(sourceId);
-        final target = await tagRepo.fetchTagById(targetId);
-        if (source != null && target != null && source.id != target.id) {
-          await tagRepo.mergeTags(source: source, target: target);
-        }
-      }
-
-      // updates
-      for (final update in (_plan!['updateTags'] as List? ?? [])) {
-        final id = (update['id'] as num?)?.toInt();
-        if (id == null || id <= 0) continue;
-        await tagRepo.updateTag(
-          id: id,
-          newName: update['name'] as String?,
-          color: _colorFromPlan(update['rgb']),
-        );
-      }
-
-      // creates
-      for (final create in (_plan!['createTags'] as List? ?? [])) {
-        final name = (create['name'] ?? '').toString();
-        if (name.isEmpty) continue;
-        final rgb = _colorFromPlan(create['rgb']);
-        await tagRepo.ensureTag(name, color: rgb);
-      }
-
-      // book changes
-      for (final change in (_plan!['bookChanges'] as List? ?? [])) {
-        final bookId = (change['bookId'] as num?)?.toInt();
-        if (bookId == null || bookId <= 0) continue;
-        final book = await bookDao.selectBookById(bookId);
-        final addNames = (change['add'] as List? ?? [])
-            .map((e) => e.toString())
-            .where((e) => e.isNotEmpty);
-        final removeNames = (change['remove'] as List? ?? [])
-            .map((e) => e.toString())
-            .where((e) => e.isNotEmpty);
-
-        for (final name in addNames) {
-          final tag = await tagRepo.ensureTag(name);
-          await bookTagDao.addRelation(bookId: book.id, tagId: tag.id);
-        }
-        for (final name in removeNames) {
-          final tag = await tagRepo.fetchTagByName(name);
-          if (tag != null) {
-            await bookTagDao.removeRelation(bookId: book.id, tagId: tag.id);
-          }
-        }
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _isApplying = false;
-        _applied = true;
-      });
-      AnxToast.show('Tags updated');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isApplying = false;
-      });
-      AnxToast.show('Failed to apply tag changes: $e');
-    }
-  }
 }
 
-Color? _colorFromPlan(dynamic value) {
-  final rgb = _parseRgb(value);
-  if (rgb == null) return null;
-  return colorFromRgb(rgb);
-}
-
-int? _parseRgb(dynamic value) {
-  if (value == null) return null;
-  if (value is Color) return rgbFromColor(value);
-  if (value is num) return (value.toInt()) & 0x00FFFFFF;
-  if (value is String) {
-    var v = value.trim();
-    if (v.startsWith('0x')) v = v.substring(2);
-    if (v.startsWith('#')) v = v.substring(1);
-    try {
-      return int.parse(v, radix: 16) & 0x00FFFFFF;
-    } catch (_) {
-      return null;
-    }
+/// Human-readable outcome of a write plan confirmation stored in a tool
+/// `data` payload (`decision` / `applied` / `error`).
+String? writePlanStatusText(BuildContext context, Map<String, dynamic> data) {
+  final l = L10n.of(context);
+  if (data['requiresConfirmation'] == true) return l.aiWriteWaiting;
+  final error = data['error'];
+  if (error != null && error.toString().trim().isNotEmpty) {
+    return l.failedToApplyPlan('$error');
   }
-  return null;
+  if (data['applied'] == true) return l.completed;
+  return switch (data['decision']) {
+    'rejected' => l.aiWriteRejected,
+    'ignored' => l.aiWriteIgnored,
+    'timeout' => l.aiWriteTimeout,
+    'allowed' => l.aiWriteNotApplied,
+    _ => null,
+  };
 }

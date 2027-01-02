@@ -3,9 +3,15 @@ import 'package:modu_reader/models/tag.dart';
 import 'package:modu_reader/utils/color/hash_color.dart';
 import 'package:modu_reader/utils/color/rgb.dart';
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 
 class TagRepository {
-  const TagRepository();
+  TagRepository({Transaction? txn})
+      : tagDao = TagDao(txn: txn),
+        bookTagDao = BookTagDao(txn: txn);
+
+  final TagDao tagDao;
+  final BookTagDao bookTagDao;
 
   Future<List<Tag>> fetchAllTags() => tagDao.fetchAllTags();
 

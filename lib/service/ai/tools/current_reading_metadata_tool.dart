@@ -14,7 +14,7 @@ class CurrentReadingMetadataTool
       : super(
           name: 'current_reading_metadata',
           description:
-              'Fetch up-to-date metadata about the active reading session. Use when you need book identifiers, progress, chapter details, or to confirm whether the user is currently reading. Returns flags for reading state plus book, progress, and chapter objects when available.',
+              'Get metadata about the active reading session: reading state, book, progress, and chapter.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': <String, dynamic>{},

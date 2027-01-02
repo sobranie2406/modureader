@@ -284,8 +284,8 @@ $readingStateContext
 3. **Prioritize specific tools** - When user is reading, prefer current_* series tools over general search
 4. **Keep context gathering silent** - Do not narrate routine reading metadata/chapter lookups. Report actionable failures and ask for confirmation before consequential actions.
 
-## Available Tools & Usage Scenarios
-${_formatToolCatalog(enabledTools)}
+## Available Tools
+${enabledTools.isEmpty ? '_No tools are currently enabled by the user._' : 'Enabled tools are provided in the request tool definitions (names, descriptions, and parameter schemas). Follow each tool\'s description when choosing and calling tools.'}
 
 ## Response Strategy
 
@@ -349,17 +349,6 @@ You are not just a tool executor, but the user's reading companion. Your mission
     return ChatMessage.system(guidance);
   }
 
-  String _formatToolCatalog(List<AiToolDefinition> enabledTools) {
-    if (enabledTools.isEmpty) {
-      return '_No tools are currently enabled by the user._';
-    }
-    return enabledTools
-        .map(
-          (tool) =>
-              '- **${tool.displayNameOrDefault()}** → ${tool.descriptionOrDefault()}',
-        )
-        .join('\n');
-  }
 }
 
 class LangchainPipeline {

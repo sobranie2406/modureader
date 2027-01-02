@@ -7,9 +7,12 @@ import 'database.dart';
 typedef RowMapper<T> = T Function(Map<String, dynamic> row);
 
 abstract class BaseDao {
-  Future<Database> get _database async => DBHelper().database;
+  BaseDao({Transaction? txn}) : _txn = txn;
 
-  Future<Database> get database async => _database;
+  final Transaction? _txn;
+  Future<DatabaseExecutor> get _executor async => _txn ?? await database;
+
+  Future<Database> get database => DBHelper().database;
 
   Future<List<T>> queryList<T>(
     String table, {
@@ -24,7 +27,7 @@ abstract class BaseDao {
     int? limit,
     int? offset,
   }) async {
-    final database = await _database;
+    final database = await _executor;
     final rows = await database.query(
       table,
       columns: columns,
@@ -78,7 +81,7 @@ abstract class BaseDao {
     List<Object?>? arguments,
     required RowMapper<T> mapper,
   }) async {
-    final database = await _database;
+    final database = await _executor;
     final rows = await database.rawQuery(sql, arguments);
     return rows.map(mapper).toList(growable: false);
   }
@@ -98,7 +101,7 @@ abstract class BaseDao {
 
   Future<int> insert(String table, Map<String, Object?> values,
       {ConflictAlgorithm? conflictAlgorithm}) async {
-    final database = await _database;
+    final database = await _executor;
     return database.insert(
       table,
       values,
@@ -113,7 +116,7 @@ abstract class BaseDao {
     List<Object?>? whereArgs,
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
-    final database = await _database;
+    final database = await _executor;
     return database.update(
       table,
       values,
@@ -128,7 +131,7 @@ abstract class BaseDao {
     String? where,
     List<Object?>? whereArgs,
   }) async {
-    final database = await _database;
+    final database = await _executor;
     return database.delete(
       table,
       where: where,
@@ -139,7 +142,8 @@ abstract class BaseDao {
   Future<R> transaction<R>(
     Future<R> Function(Transaction txn) action,
   ) async {
-    final database = await _database;
-    return database.transaction(action);
+    final txn = _txn;
+    if (txn != null) return action(txn);
+    return (await database).transaction(action);
   }
 }

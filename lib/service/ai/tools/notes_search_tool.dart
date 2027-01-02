@@ -13,34 +13,32 @@ class NotesSearchTool
       : super(
           name: 'notes_search',
           description:
-              'Search through the user\'s saved notes. Use this to surface annotations relevant to the current discussion by keyword, book, or time range. Returns matching note entries with chapter context, highlights, and timestamps.',
+              'Search the user\'s notes, highlights, and bookmarks by keyword, book, or time range. Returns chapter context, type, content, reader notes, bookmark progress, and timestamps.',
           inputJsonSchema: const {
             'type': 'object',
             'properties': {
               'keyword': {
                 'type': 'string',
                 'description':
-                    'Optional. Text to match in note body content or chapter titles.',
+                    'Optional. Matches content, reader notes, or chapter titles.',
               },
-              'book_id': {
+              'bookId': {
                 'type': 'integer',
-                'description':
-                    'Optional. Restrict the search to notes belonging to a specific book ID.',
+                'description': 'Optional. Limit to one book ID.',
               },
               'from': {
                 'type': 'string',
                 'description':
-                    'Optional. ISO-8601 timestamp; only notes updated at or after this moment are returned.',
+                    'Optional. ISO-8601 lower bound on updated time.',
               },
               'to': {
                 'type': 'string',
                 'description':
-                    'Optional. ISO-8601 timestamp; only notes updated at or before this moment are returned.',
+                    'Optional. ISO-8601 upper bound on updated time.',
               },
               'limit': {
                 'type': 'integer',
-                'description':
-                    'Optional. Maximum number of results to return (range 1-50).',
+                'description': 'Optional. Maximum results (1-50).',
               },
             },
             // 'required': const <String>[],
